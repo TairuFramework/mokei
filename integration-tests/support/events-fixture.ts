@@ -53,7 +53,7 @@ const TYPES: Array<EventTypeDefinition> = [
   },
 ]
 
-/** Defined after `LIST_CHANGE_AFTER_MS`, to fire `notifications/events/list_changed`. */
+/** Defined by a test after startup, to fire `notifications/events/list_changed`. */
 export const LATE_DEFINITION: EventTypeDefinition = {
   name: LATE_TYPE,
   description: 'Defined after startup.',
@@ -98,6 +98,9 @@ function createStableStore(store: EventStore): EventStore {
     },
     async head(name) {
       return outer(await store.head(name))
+    },
+    async purge(name) {
+      await store.purge?.(name)
     },
   }
 }

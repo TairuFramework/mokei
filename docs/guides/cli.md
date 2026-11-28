@@ -219,8 +219,8 @@ mokei events watch <name> [--args <json>] [--cursor <cursor>] [--max-age <ms>]
   on exit the last cursor (`{"cursor":...}`), to resume from with `--cursor`. Resuming is
   at-least-once: an interrupt mid poll batch repeats that batch's events already printed.
 - `watch` exits 0 on Ctrl-C, SIGTERM or a closed stdout, and 1 on a fatal error, a
-  `terminated` notification (except `ResourceExhausted`, which reconnects) or a lost server. Either command exits 1 when the negotiated
-  revision does not support Events.
+  `terminated` notification (except `ResourceExhausted`, which reconnects) or a lost server.
+  Either command exits 1 when the negotiated revision does not support Events.
 
 ```bash
 mokei events watch order.created --args '{"customer":"acme"}' node server.js | jq .event.data
