@@ -124,6 +124,10 @@ export type HTTPHandlerParams = {
    * {@link DEFAULT_MAX_SUBSCRIPTION_EXCHANGES}). Past the cap a listen POST is refused `503`.
    * Separate from `maxStatelessExchanges` (a listen sits open indefinitely, so it is excluded from
    * that cap) but each still holds a whole per-POST server, so it needs a bound of its own.
+   *
+   * Streaming extension methods (those a server extension declares `streaming`) are held open the
+   * same way and count under this cap too. Such a POST is admitted under `maxStatelessExchanges`
+   * first, since only its built server tells it apart, but holds no slot there once it streams.
    */
   maxSubscriptionExchanges?: number
   /** Optional logger (defaults to the `mokei:http-server` logger) */
@@ -302,6 +306,26 @@ export function insufficientScopeResponse(params: {
   )
 }
 
+/** The `503` JSON-RPC error a request that would start long-lived work gets during shutdown. */
+function shuttingDownResponse(id: unknown): Response {
+  return new Response(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: typeof id === 'string' || typeof id === 'number' ? id : null,
+      error: { code: INTERNAL_ERROR, message: 'Server is shutting down' },
+    }),
+    { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '1' } },
+  )
+}
+
+/** The refusal of a held exchange past `maxSubscriptionExchanges`. */
+function tooManySubscriptionExchanges(): Response {
+  return new Response('Too many subscription exchanges', {
+    status: 503,
+    headers: { 'Retry-After': '1' },
+  })
+}
+
 const DEFAULT_LOCALHOST_ORIGINS = [
   'http://localhost',
   'http://127.0.0.1',
@@ -365,6 +389,11 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
   // from `statelessTeardowns` and is not counted against `maxStatelessExchanges`.
   const listenTeardowns = new Set<() => void>()
   const listenServers = new Set<ContextServer>()
+
+  // The per-POST servers of in-flight streaming extension methods, also tracked in
+  // `listenServers`: `shutdown()` disposes them gracefully, which writes each open stream's
+  // terminal, since the hub's `endAllGracefully()` reaches only listens.
+  const streamServers = new Set<ContextServer>()
 
   // Map session IDs to promises that resolve when a specific request ID gets a response
   // Used for the initialize flow where we need to capture the response synchronously
@@ -513,15 +542,10 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       return new Response('Invalid JSON', { status: 400 })
     }
 
+    // A streaming extension method is refused the same way, once its per-POST server names it
+    // (see `handleStateless`).
     if (shuttingDown && (body.method === 'initialize' || body.method === 'subscriptions/listen')) {
-      return new Response(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          id: typeof body.id === 'string' || typeof body.id === 'number' ? body.id : null,
-          error: { code: INTERNAL_ERROR, message: 'Server is shutting down' },
-        }),
-        { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '1' } },
-      )
+      return shuttingDownResponse(body.id)
     }
 
     // Revisions that require per-request `_meta` carry their version in the request itself
@@ -630,10 +654,7 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       // Refuse before building anything (mirrors the `maxStatelessExchanges` gate below);
       // `listenTeardowns` counts in-flight listens. An id-less frame holds no slot, so let it pass.
       if (requestID != null && listenTeardowns.size >= maxSubscriptionExchanges) {
-        return new Response('Too many subscription exchanges', {
-          status: 503,
-          headers: { 'Retry-After': '1' },
-        })
+        return tooManySubscriptionExchanges()
       }
       return await handleListen(request, body, requestID, auth)
     }
@@ -671,6 +692,32 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       authorize: (server) =>
         validateParamHeaders({ request, body, server }) ??
         denyInsufficientScope(server, body, auth),
+      // A method the per-POST server's extensions declare streaming answers over a held stream,
+      // so it is served like a listen: no response deadline, counted under
+      // `maxSubscriptionExchanges` rather than `maxStatelessExchanges`, refused during shutdown,
+      // and tracked for `shutdown()` and `dispose()`. Only the built server knows its extensions,
+      // so the decision waits for it.
+      hold: (server) => {
+        if (!server._streamingMethods.has(body.method as string)) return null
+        if (shuttingDown) return shuttingDownResponse(requestID)
+        if (listenTeardowns.size >= maxSubscriptionExchanges) {
+          return tooManySubscriptionExchanges()
+        }
+        listenServers.add(server)
+        streamServers.add(server)
+        void server.disposed.finally(() => {
+          listenServers.delete(server)
+          streamServers.delete(server)
+        })
+        return {
+          onStart: (teardown) => {
+            listenTeardowns.add(teardown)
+          },
+          onEnd: (teardown) => {
+            listenTeardowns.delete(teardown)
+          },
+        }
+      },
       replayBufferSize,
       timeoutMs: statelessTimeoutMs,
       // The client hanging up is a stateless exchange's only cancellation channel.
@@ -955,6 +1002,8 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     shutdownPromise ??= (async () => {
       // Complete borrowed subscriptions before disposing the sessions that own their own hubs.
       await subscriptionHub?.endAllGracefully()
+      // A graceful dispose writes the terminal of each open extension stream.
+      await Promise.all(Array.from(streamServers, (server) => server.dispose()))
       await sessions.dispose()
     })()
     return shutdownPromise

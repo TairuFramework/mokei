@@ -213,7 +213,12 @@ export type ExtensionStream = {
   response: HeldResponse<ServerResult>
 }
 
-/** @internal */
+/**
+ * Unlike a bare {@link HeldStream}, `onSinkClose` is also called when the stream ends abruptly
+ * after its first frame, so the end of a borrowed exchange never waits on the client.
+ *
+ * @internal
+ */
 export type OpenExtensionStreamParams = Omit<
   HeldStreamParams,
   'maxPendingFrames' | 'onFailure' | 'onTeardown'
@@ -301,6 +306,9 @@ export function openExtensionStream(params: OpenExtensionStreamParams): OpenedEx
       }
     }
     stop(error)
+    // After a frame nothing more is written, so nothing else would end a borrowed exchange (an
+    // HTTP POST's response). Before it, the error response written above ends it instead.
+    if (held.delivered) params.onSinkClose?.(error)
   }
 
   const terminal = (): ServerResult => params.wrapResult(params.options?.result ?? {})

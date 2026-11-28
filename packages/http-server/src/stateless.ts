@@ -76,6 +76,15 @@ export function readRequestProtocolVersion(body: Record<string, unknown>): strin
   return typeof version === 'string' ? version : null
 }
 
+/**
+ * The tracking of a stateless exchange served held open: a streaming extension method, which
+ * answers over a stream that outlives any response deadline.
+ */
+export type HeldExchange = {
+  onStart?: (teardown: () => void) => void
+  onEnd?: (teardown: () => void) => void
+}
+
 export type StatelessExchangeParams = {
   message: ClientMessage
   /**
@@ -94,6 +103,13 @@ export type StatelessExchangeParams = {
    * `403 insufficient_scope`); `null` lets the exchange proceed.
    */
   authorize?: (server: ContextServer) => Response | null
+  /**
+   * Runs after `authorize`, once the server is built. Returning a {@link HeldExchange} serves the
+   * request as a held exchange: it has no response deadline, and the exchange reports to the held
+   * exchange's `onStart` and `onEnd` instead of this exchange's. A `Response` refuses the request
+   * with it; `null` serves it as usual.
+   */
+  hold?: (server: ContextServer) => HeldExchange | Response | null
   replayBufferSize: number
   timeoutMs: number
   /**
@@ -133,6 +149,7 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
     requestID,
     createServer,
     authorize,
+    hold,
     replayBufferSize,
     timeoutMs,
     signal,
@@ -159,6 +176,8 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
   let finished = false
   let server: ContextServer | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
+  // Swapped for the held exchange's own tracking once `hold` accepts the request.
+  let tracking: HeldExchange = { onStart, onEnd }
 
   let resolveResponse!: (response: Response) => void
   const response = new Promise<Response>((resolve) => {
@@ -204,7 +223,7 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
     // whose exchange ended with nothing written, and in both of those cases -- disconnect
     // and shutdown -- there is no client left to read it.
     settle(new Response(null, { status: 503 }))
-    onEnd?.(finish)
+    tracking.onEnd?.(finish)
   }
 
   function onAbort(): void {
@@ -275,6 +294,14 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
         throw error
       }
     },
+    // A borrower disposes itself when its held stream ends abruptly, closing its transport's
+    // writer -- that reaches here, so finish the exchange (close the SSE body, settle the response).
+    close() {
+      finish()
+    },
+    abort() {
+      finish()
+    },
   })
 
   const transport = new Transport<ClientMessage, ServerMessage>({
@@ -303,16 +330,29 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
     return Promise.resolve(denied)
   }
 
-  signal?.addEventListener('abort', onAbort, { once: true })
-  onStart?.(finish)
-
-  timer = setTimeout(() => {
-    settle(new Response('Request timed out', { status: 504 }))
+  const held = hold?.(server) ?? null
+  if (held instanceof Response) {
     finish()
-  }, timeoutMs)
-  // A pending exchange must not hold the process open.
-  if (typeof timer === 'object' && 'unref' in timer) {
-    timer.unref()
+    return Promise.resolve(held)
+  }
+  if (held != null) {
+    tracking = held
+  }
+
+  signal?.addEventListener('abort', onAbort, { once: true })
+  tracking.onStart?.(finish)
+
+  // A held exchange answers over a stream with no deadline: only its handler, the client hanging
+  // up, or shutdown ends it.
+  if (held == null) {
+    timer = setTimeout(() => {
+      settle(new Response('Request timed out', { status: 504 }))
+      finish()
+    }, timeoutMs)
+    // A pending exchange must not hold the process open.
+    if (typeof timer === 'object' && 'unref' in timer) {
+      timer.unref()
+    }
   }
 
   controller.enqueue(message)

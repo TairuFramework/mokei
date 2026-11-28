@@ -29,6 +29,7 @@ export { type SSEEvent, SSEWriter, type SSEWriterParams } from './sse-writer.js'
 export {
   BAD_REQUEST_CODES,
   DEFAULT_STATELESS_TIMEOUT_MS,
+  type HeldExchange,
   readRequestProtocolVersion,
   runStatelessExchange,
   type StatelessExchangeParams,
