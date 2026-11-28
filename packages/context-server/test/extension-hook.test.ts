@@ -1,20 +1,29 @@
 import { DirectTransports } from '@enkaku/transport'
-import type { ClientMessage, ClientRequest, ServerMessage } from '@mokei/context-protocol'
+import type {
+  ClientMessage,
+  ClientRequest,
+  ServerMessage,
+  ServerNotification,
+} from '@mokei/context-protocol'
 import {
+  EVENTS_LIST_CHANGED_METHOD,
   type ExtensionDefinition,
   INVALID_PARAMS,
   META_CLIENT_CAPABILITIES,
   META_PROTOCOL_VERSION,
+  META_SUBSCRIPTION_ID,
   METHOD_NOT_FOUND,
   TASKS,
   TASKS_EXTENSION,
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
+import { EventEmitter } from '@sozai/event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { applyCacheHints } from '../src/cache.js'
-import type { ServerExtension } from '../src/extension.js'
-import { ContextServer, type ServerConfig } from '../src/server.js'
+import type { ExtensionHub, ServerExtension } from '../src/extension.js'
+import { ContextServer, type ServerConfig, type ServerEvents } from '../src/server.js'
+import { createSubscriptionHub, type SubscriptionHub } from '../src/subscriptions.js'
 import { createTaskManager } from '../src/task-manager.js'
 
 type Response = {
@@ -41,9 +50,14 @@ afterEach(async () => {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
 })
 
-type Setup = Partial<Omit<ServerConfig, 'name' | 'version'>>
+type Setup = Partial<Omit<ServerConfig, 'name' | 'version'>> & {
+  subscriptionHub?: SubscriptionHub
+}
 
-function create(config: Setup = {}): ContextServer {
+function serve(config: Setup = {}): {
+  server: ContextServer
+  transports: DirectTransports<ServerMessage, ClientMessage>
+} {
   const transports = new DirectTransports<ServerMessage, ClientMessage>()
   cleanup.push(() => transports.dispose())
   const server = new ContextServer({
@@ -55,6 +69,11 @@ function create(config: Setup = {}): ContextServer {
     transport: transports.server,
   })
   cleanup.push(() => server.dispose())
+  return { server, transports }
+}
+
+function create(config: Setup = {}): ContextServer {
+  const { server, transports } = serve(config)
   let nextID = 0
   requesters.set(server, async (method, params = {}) => {
     transports.client.write({ jsonrpc: '2.0', id: ++nextID, method, params } as ClientRequest)
@@ -232,5 +251,172 @@ describe('server extension hook', () => {
       },
     })
     expect(response.error).toMatchObject({ code: INVALID_PARAMS, message: 'Task not found' })
+  })
+
+  test('uncached methods get no cache hints', async () => {
+    const request = setup({
+      extensions: [
+        extension({
+          uncached: ['skills/get'],
+          handlers: {
+            'skills/list': () => ({ skills: [] }),
+            'skills/get': () => ({ skill: 'x' }),
+          },
+        }),
+      ],
+    })
+    const cached = await request('skills/list', META)
+    expect(cached.result).toMatchObject({ ttlMs: 0, cacheScope: 'private' })
+    const uncached = await request('skills/get', { uri: 'skill://x/SKILL.md', ...META })
+    expect(uncached.error).toBeUndefined()
+    expect(uncached.result?.skill).toBe('x')
+    expect(uncached.result).not.toHaveProperty('ttlMs')
+    expect(uncached.result).not.toHaveProperty('cacheScope')
+  })
+
+  test('exposes the streaming methods of the configured extensions', () => {
+    const server = create({ extensions: [extension({ streaming: ['skills/get'] })] })
+    expect([...server._streamingMethods]).toEqual(['skills/get'])
+    expect(create()._streamingMethods.size).toBe(0)
+  })
+})
+
+/** Opens a `subscriptions/listen` stream and resolves with the acknowledged filter. */
+async function listen(
+  transports: DirectTransports<ServerMessage, ClientMessage>,
+  id: number,
+  notifications: Record<string, unknown>,
+): Promise<unknown> {
+  transports.client.write({
+    jsonrpc: '2.0',
+    id,
+    method: 'subscriptions/listen',
+    params: { notifications, ...META },
+  } as ClientRequest)
+  const ack = await transports.client.read()
+  const frame = ack.value as unknown as { method: string; params: { notifications: unknown } }
+  expect(frame.method).toBe('notifications/subscriptions/acknowledged')
+  // Registration lands one macrotask after the client reads the ack.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  return frame.params.notifications
+}
+
+/** Disposes the server while reading the frames it still writes, until the stream closes. */
+async function drain(
+  server: ContextServer,
+  transports: DirectTransports<ServerMessage, ClientMessage>,
+): Promise<Array<Record<string, unknown>>> {
+  const frames: Array<Record<string, unknown>> = []
+  const disposing = server.dispose()
+  for (;;) {
+    const next = await transports.client.read()
+    if (next.done) break
+    frames.push(next.value as Record<string, unknown>)
+  }
+  await disposing
+  return frames
+}
+
+const LIST_CHANGED = {
+  jsonrpc: '2.0',
+  method: EVENTS_LIST_CHANGED_METHOD,
+} as unknown as ServerNotification
+
+describe('extension listen filter keys', () => {
+  function listening(hub: { current?: ExtensionHub }): ServerExtension {
+    return extension({
+      listen: { filterKeys: ['eventsListChanged'] },
+      attachHub: (attached) => {
+        hub.current = attached
+        return () => {}
+      },
+    })
+  }
+
+  test('listen echoes a configured extension filter key', async () => {
+    const hub: { current?: ExtensionHub } = {}
+    const { server, transports } = serve({ subscriptions: true, extensions: [listening(hub)] })
+    const filter = { toolsListChanged: true, eventsListChanged: true }
+    expect(await listen(transports, 1, filter)).toEqual(filter)
+    await drain(server, transports)
+  })
+
+  test('listen drops an extension key whose extension is not configured', async () => {
+    const hub: { current?: ExtensionHub } = {}
+    const owned = listening(hub)
+    const shared = createSubscriptionHub({
+      events: new EventEmitter<ServerEvents>(),
+      extensions: [owned],
+    })
+    cleanup.push(() => shared.dispose())
+    // The hub carries the extension, but this server is not configured with it.
+    const { server, transports } = serve({ subscriptionHub: shared })
+    const filter = { toolsListChanged: true, eventsListChanged: true }
+    expect(await listen(transports, 1, filter)).toEqual({ toolsListChanged: true })
+    await hub.current?.notify('eventsListChanged', LIST_CHANGED)
+    // The hub owner ends the stream: the next frame is the terminal, not the notification.
+    const ending = shared.endAllGracefully()
+    const next = await transports.client.read()
+    await ending
+    expect(next.value).toMatchObject({ id: 1, result: {} })
+    await server.dispose()
+  })
+
+  test('core filter keys still echo verbatim', async () => {
+    const { server, transports } = serve({ subscriptions: true })
+    const filter = {
+      toolsListChanged: true,
+      promptsListChanged: false,
+      resourcesListChanged: true,
+      resourceSubscriptions: ['file:///a'],
+    }
+    expect(await listen(transports, 1, filter)).toEqual(filter)
+    await drain(server, transports)
+  })
+
+  test('hub.notify fans out only to opted-in listeners', async () => {
+    const hub: { current?: ExtensionHub } = {}
+    const { server, transports } = serve({ subscriptions: true, extensions: [listening(hub)] })
+    await listen(transports, 1, { toolsListChanged: true })
+    await listen(transports, 2, { eventsListChanged: true })
+    const notifying = hub.current?.notify('eventsListChanged', LIST_CHANGED)
+    const delivered = await transports.client.read()
+    await notifying
+    expect(delivered.value).toMatchObject({
+      method: EVENTS_LIST_CHANGED_METHOD,
+      params: { _meta: { [META_SUBSCRIPTION_ID]: 2 } },
+    })
+    const frames = await drain(server, transports)
+    expect(frames.some((frame) => frame.method === EVENTS_LIST_CHANGED_METHOD)).toBe(false)
+  })
+
+  test('attachHub runs once per hub and detaches on hub dispose', async () => {
+    const detach = vi.fn()
+    const attachHub = vi.fn(() => detach)
+    const ext = extension({ attachHub })
+
+    // A server that owns its hub attaches its own extensions, and detaches on dispose.
+    const owner = serve({ subscriptions: true, extensions: [ext] })
+    expect(attachHub).toHaveBeenCalledOnce()
+    await owner.server.dispose()
+    expect(detach).toHaveBeenCalledOnce()
+
+    attachHub.mockClear()
+    detach.mockClear()
+
+    // A shared hub attaches once; borrowing servers never attach nor detach.
+    const shared = createSubscriptionHub({
+      events: new EventEmitter<ServerEvents>(),
+      extensions: [ext],
+    })
+    const first = serve({ subscriptionHub: shared, extensions: [ext] })
+    const second = serve({ subscriptionHub: shared, extensions: [ext] })
+    shared.attachExtensions([ext])
+    expect(attachHub).toHaveBeenCalledOnce()
+    await first.server.dispose()
+    await second.server.dispose()
+    expect(detach).not.toHaveBeenCalled()
+    await shared.dispose()
+    expect(detach).toHaveBeenCalledOnce()
   })
 })

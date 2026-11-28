@@ -702,6 +702,8 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     const hub: SubscriptionHub = {
       acceptTaskIDs: (taskIDs, auth) => suppliedHub.acceptTaskIDs(taskIDs, auth),
       endAllGracefully: () => suppliedHub.endAllGracefully(),
+      notify: (key, notification) => suppliedHub.notify(key, notification),
+      attachExtensions: (extensions) => suppliedHub.attachExtensions(extensions),
       dispose: () => suppliedHub.dispose(),
       register(entry) {
         const handle = suppliedHub.register(entry)

@@ -31,6 +31,7 @@ import type {
   ServerNotifications,
   ServerRequests,
   ServerResult,
+  SubscriptionFilter,
   SubscriptionsListenRequest,
   Tool,
 } from '@mokei/context-protocol'
@@ -158,6 +159,15 @@ function requireExtension(
   if (readExtension(capabilities, definition) != null) return
   throw new RPCError(missingExtensionErrorParams(definition))
 }
+
+/** `subscriptions/listen` filter keys of the core protocol; any other key belongs to an extension. */
+const CORE_LISTEN_FILTER_KEYS: ReadonlySet<string> = new Set([
+  'toolsListChanged',
+  'promptsListChanged',
+  'resourcesListChanged',
+  'resourceSubscriptions',
+  'taskIds',
+])
 
 /** Returned by `#dispatchExtension` when no extension answers the request. */
 const NOT_HANDLED: unique symbol = Symbol('not handled')
@@ -302,6 +312,10 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   #serverExtensions = new Map<string, ServerExtension>()
   /** Client methods of the configured extensions, cacheable alongside the core ones. */
   #extensionMethods = new Set<string>()
+  /** Client methods of the configured extensions answered over a held stream. */
+  #streamingMethods = new Set<string>()
+  /** `subscriptions/listen` filter keys the configured extensions add. */
+  #listenFilterKeys = new Set<string>()
   /** Whether an extension declares `resources: {}` for a server without its own `resources`. */
   #extensionResources = false
   #registry: ReadonlyArray<ExtensionDefinition>
@@ -348,8 +362,17 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       }
       this.#enableExtension(extension.definition, extension.settings)
       this.#serverExtensions.set(id, extension)
+      const uncached = new Set(extension.uncached)
       for (const method of extension.definition.clientMethods) {
-        this.#extensionMethods.add(method)
+        if (!uncached.has(method)) {
+          this.#extensionMethods.add(method)
+        }
+      }
+      for (const method of extension.streaming ?? []) {
+        this.#streamingMethods.add(method)
+      }
+      for (const key of extension.listen?.filterKeys ?? []) {
+        this.#listenFilterKeys.add(key)
       }
       if (extension.capabilities?.resources === true) {
         this.#extensionResources = true
@@ -415,7 +438,12 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     }
     this.#connectionID = params.connectionID ?? `context-server-${nextConnectionID++}`
     if (params.subscriptions === true) {
-      this.#subscriptionHub = createSubscriptionHub({ events: this.events, tasks: this.#tasks })
+      // The owned hub attaches this server's extensions; a borrowed one is its creator's to attach.
+      this.#subscriptionHub = createSubscriptionHub({
+        events: this.events,
+        tasks: this.#tasks,
+        extensions: params.extensions,
+      })
       this.#ownsHub = true
     } else if (params.subscriptionHub != null) {
       this.#subscriptionHub = params.subscriptionHub
@@ -441,6 +469,15 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     }
 
     this._handle()
+  }
+
+  /**
+   * Client methods of the configured extensions answered over a held stream.
+   *
+   * @internal
+   */
+  get _streamingMethods(): ReadonlySet<string> {
+    return this.#streamingMethods
   }
 
   #enableExtension(definition: ExtensionDefinition, settings?: Record<string, unknown>): void {
@@ -1161,6 +1198,20 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
+   * The listen filter this server serves: core keys verbatim, extension keys only when an
+   * extension configured on this server declares them in `listen.filterKeys`.
+   */
+  #servedFilter(filter: SubscriptionFilter): SubscriptionFilter {
+    const served: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(filter)) {
+      if (CORE_LISTEN_FILTER_KEYS.has(key) || this.#listenFilterKeys.has(key)) {
+        served[key] = value
+      }
+    }
+    return served as SubscriptionFilter
+  }
+
+  /**
    * Serves one `subscriptions/listen` request (SEP-1391). Returns a held response: no result body
    * is written now -- the stream stays open, the acknowledgement is the first frame on it, and the
    * terminal result is written only on graceful teardown.
@@ -1178,7 +1229,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     // Non-null: the dispatch case only reaches here with a hub configured.
     const hub = this.#subscriptionHub as SubscriptionHub
     const id = request.id
-    const filter = request.params.notifications
+    const filter = this.#servedFilter(request.params.notifications)
     const acceptedTaskIDs =
       filter.taskIds === undefined
         ? undefined

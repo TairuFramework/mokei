@@ -2,6 +2,7 @@ import type { RequestID, ServerNotification, SubscriptionFilter } from '@mokei/c
 import { defer } from '@sozai/async'
 import type { EventsSource, UnsubscribeFunction } from '@sozai/event'
 
+import type { ExtensionHub, ServerExtension } from './extension.js'
 import type { ServerEvents } from './server.js'
 import type { TaskManager } from './task-manager.js'
 import type { TaskOwner } from './task-store.js'
@@ -250,13 +251,28 @@ export type SubscriptionHub = {
   register(entry: SubscriptionEntry): SubscriptionHandle
   /** Awaits `handle.complete()` for every currently-registered entry. */
   endAllGracefully(): Promise<void>
-  /** Unsubscribes from the producer events and drops every registered entry. */
+  /**
+   * Delivers `notification` to every entry whose registered filter has `key: true`.
+   *
+   * @internal
+   */
+  notify(key: string, notification: ServerNotification): Promise<void>
+  /**
+   * Calls `attachHub` of each extension not attached to this hub yet (by object identity); the
+   * returned detaches run on {@link dispose}.
+   *
+   * @internal
+   */
+  attachExtensions(extensions: ReadonlyArray<ServerExtension>): void
+  /** Unsubscribes from the producer events, runs extension detaches and drops every entry. */
   dispose(): Promise<void>
 }
 
 export type CreateSubscriptionHubParams = {
   events: EventsSource<ServerEvents>
   tasks?: TaskManager
+  /** @internal Extensions attached to the hub at creation, see `attachExtensions`. */
+  extensions?: ReadonlyArray<ServerExtension>
 }
 
 type SubscriptionRecord = {
@@ -363,6 +379,24 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
     )
   }
 
+  async function notify(key: string, notification: ServerNotification): Promise<void> {
+    await fanOut(notification, (filter) => (filter as Record<string, unknown>)[key] === true)
+  }
+
+  const extensionHub: ExtensionHub = { notify }
+  const attached = new Set<ServerExtension>()
+  const detaches: Array<() => void> = []
+
+  function attachExtensions(extensions: ReadonlyArray<ServerExtension>): void {
+    for (const extension of extensions) {
+      if (attached.has(extension)) continue
+      attached.add(extension)
+      if (extension.attachHub != null) {
+        detaches.push(extension.attachHub(extensionHub))
+      }
+    }
+  }
+
   async function acceptTaskIDs(taskIDs: Array<string>, auth?: TaskOwner): Promise<Array<string>> {
     if (params.tasks === undefined) return []
     const accepted: Array<string> = []
@@ -433,11 +467,16 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
     for (const unsubscribe of unsubscribes) {
       unsubscribe()
     }
+    for (const detach of detaches.splice(0)) {
+      detach()
+    }
     for (const record of allRecords()) {
       if (record.expiryTimer !== undefined) clearTimeout(record.expiryTimer)
     }
     connections.clear()
   }
 
-  return { acceptTaskIDs, register, endAllGracefully, dispose }
+  attachExtensions(params.extensions ?? [])
+
+  return { acceptTaskIDs, register, endAllGracefully, notify, attachExtensions, dispose }
 }

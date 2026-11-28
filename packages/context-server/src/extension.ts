@@ -1,4 +1,8 @@
-import type { ExtensionDefinition, ReadResourceResult } from '@mokei/context-protocol'
+import type {
+  ExtensionDefinition,
+  ReadResourceResult,
+  ServerNotification,
+} from '@mokei/context-protocol'
 
 import type { CacheHints } from './server.js'
 import type { HandlerRequest, ServerClient } from './types.js'
@@ -36,6 +40,16 @@ export type ResourceProvider = {
 }
 
 /**
+ * What an extension's {@link ServerExtension.attachHub} receives: fan-out to the `subscriptions/listen`
+ * streams of the hub whose registered filter has `key: true`.
+ *
+ * @internal
+ */
+export type ExtensionHub = {
+  notify(key: string, notification: ServerNotification): Promise<void>
+}
+
+/**
  * An extension served by a `ContextServer`, matched to the extension registry by
  * `definition.id`.
  *
@@ -48,6 +62,14 @@ export type ResourceProvider = {
  * - `cache` and `scopes` replace the server's for the extension's requests: its methods and the
  *   `resources/read` of a URI it owns. An unset `cache` field falls back to the server's; unset
  *   `scopes` means none.
+ * - `uncached` lists client methods whose results never get cache hints.
+ * - `streaming` lists client methods answered over a held stream rather than one response.
+ * - `listen.filterKeys` are the `subscriptions/listen` filter keys the extension adds. A server
+ *   echoes and registers such a key only when it is configured with the extension; otherwise the
+ *   key is dropped from both.
+ * - `attachHub` is called once by each subscription hub the extension is attached to (a server
+ *   creating its own hub, or `createSubscriptionHub({ extensions })`); the returned detach runs on
+ *   `hub.dispose()`.
  *
  * @internal
  */
@@ -59,4 +81,8 @@ export type ServerExtension = {
   capabilities?: { resources?: true }
   cache?: CacheHints
   scopes?: ReadonlyArray<string>
+  uncached?: ReadonlyArray<string>
+  streaming?: ReadonlyArray<string>
+  listen?: { filterKeys: ReadonlyArray<string> }
+  attachHub?(hub: ExtensionHub): () => void
 }
