@@ -4,17 +4,23 @@ import type {
   ServerNotification,
 } from '@mokei/context-protocol'
 
+import type { ExtensionStream, ExtensionStreamOptions } from './held-stream.js'
 import type { CacheHints } from './server.js'
 import type { HandlerRequest, ServerClient } from './types.js'
 
 /**
  * The request an extension method handler receives.
  *
+ * `stream()` holds the response open and returns a {@link ExtensionStream}; the handler then
+ * returns its `response` in place of a result body. Only a method listed in the serving
+ * extension's `streaming` may call it, once; otherwise it throws a `TypeError`.
+ *
  * @internal
  */
 export type ExtensionHandlerRequest = HandlerRequest<{
   client: ServerClient
   params: Record<string, unknown>
+  stream(options?: ExtensionStreamOptions): ExtensionStream
 }>
 
 /**

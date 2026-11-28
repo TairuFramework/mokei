@@ -25,6 +25,7 @@ import type {
   Prompt,
   ProtocolDefinition,
   ProtocolVersion,
+  RequestID,
   ServerCapabilities,
   ServerMessage,
   ServerNotification,
@@ -70,7 +71,6 @@ import {
   splitRequestOptions,
   type WithRequestOptions,
 } from '@mokei/context-rpc'
-import { defer } from '@sozai/async'
 import { createValidator, type Schema } from '@sozai/schema'
 
 import {
@@ -88,6 +88,12 @@ import { toResourceHandlers } from './definitions.js'
 import { buildDiscoverResult } from './discover.js'
 import type { ExtensionMethodHandler, ServerExtension } from './extension.js'
 import {
+  type ExtensionStreamOptions,
+  HeldStream,
+  type OpenedExtensionStream,
+  openExtensionStream,
+} from './held-stream.js'
+import {
   defaultMintRequestState,
   type InputRequiredResult,
   isInputRequiredResult,
@@ -101,8 +107,6 @@ import {
   createSubscriptionHub,
   type SubscriptionHandle,
   type SubscriptionHub,
-  type SubscriptionSink,
-  SubscriptionWriter,
 } from './subscriptions.js'
 import type { TaskContext, TaskManager } from './task-manager.js'
 import type { JSONValue } from './task-store.js'
@@ -318,6 +322,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   #subscriptionHub?: SubscriptionHub
   // True when this server created the hub (owner) and must dispose it; false when it borrows one.
   #ownsHub = false
+  /** Graceful ends of the open extension streams, run on graceful dispose. */
+  #openStreams = new Set<() => Promise<void>>()
 
   constructor(params: ServerParams) {
     super({
@@ -811,10 +817,11 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     const result = await withRequestMeta(meta, () => {
       return this.#dispatchRequest(liftedRequest, protocol, client, signal, mrtr, handlerMeta, auth)
     })
-    // A held `subscriptions/listen` response is already the wrapped terminal (or, more precisely,
-    // its `terminal` promise resolves to one): the RPC layer writes it verbatim without wrapping,
-    // so it must skip `wrapResult` here -- passing it through `applyCacheHints`/`wrapResult` would
-    // stamp a `resultType`/serverInfo the terminal must not carry.
+    // A held response (`subscriptions/listen` or an extension stream) is already the wrapped
+    // terminal (or, more precisely, its `terminal` promise resolves to one): the RPC layer writes it
+    // verbatim without wrapping, so it must skip `wrapResult` here -- passing it through
+    // `applyCacheHints`/`wrapResult` would stamp a `resultType`/serverInfo a listen terminal must
+    // not carry, and wrap an extension terminal twice.
     if (isHeldResponse(result)) {
       return result
     }
@@ -865,14 +872,18 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         serverInfo: this.#serverInfo,
       }) as ServerResult
     }
+    return this.#wrapResult(request, protocol, result as Record<string, unknown>)
+  }
+
+  /** Wraps a result body: cache hints when the revision requires them, then the envelope. */
+  #wrapResult(
+    request: ClientRequest,
+    protocol: ProtocolDefinition,
+    result: Record<string, unknown>,
+  ): ServerResult {
     const body = protocol.requiresCacheHints
-      ? applyCacheHints(
-          request.method,
-          result as Record<string, unknown>,
-          this.#cacheFor(request),
-          this.#extensionMethods,
-        )
-      : (result as Record<string, unknown>)
+      ? applyCacheHints(request.method, result, this.#cacheFor(request), this.#extensionMethods)
+      : result
     return protocol.wrapResult(body, { serverInfo: this.#serverInfo }) as ServerResult
   }
 
@@ -937,7 +948,15 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         })
       }
     }
-    const handled = await this.#dispatchExtension(request, client, signal, mrtr, meta, auth)
+    const handled = await this.#dispatchExtension(
+      request,
+      protocol,
+      client,
+      signal,
+      mrtr,
+      meta,
+      auth,
+    )
     if (handled !== NOT_HANDLED) {
       return handled as ServerResult
     }
@@ -1054,6 +1073,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
    */
   async #dispatchExtension(
     request: ClientRequest,
+    protocol: ProtocolDefinition,
     client: ServerClient,
     signal: AbortSignal,
     mrtr: MRTRContext,
@@ -1062,15 +1082,36 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   ): Promise<unknown> {
     const extension = this.#extensionFor(request)
     const handler = extension == null ? undefined : this.#handlerFor(extension, request.method)
-    if (handler != null) {
-      return await handler({
-        client,
-        params: (request.params ?? {}) as Record<string, unknown>,
-        signal,
-        meta,
-        auth,
-        ...mrtr,
-      })
+    if (extension != null && handler != null) {
+      let opened: OpenedExtensionStream | undefined
+      const stream = (options?: ExtensionStreamOptions) => {
+        if (extension.streaming?.includes(request.method) !== true) {
+          throw new TypeError(`${request.method} is not a streaming method of its extension`)
+        }
+        if (opened != null) {
+          throw new TypeError(`${request.method} already opened its stream`)
+        }
+        opened = this.#openStream(request, protocol, signal, options)
+        return opened.stream
+      }
+      let result: unknown
+      try {
+        result = await handler({
+          client,
+          params: (request.params ?? {}) as Record<string, unknown>,
+          signal,
+          meta,
+          auth,
+          stream,
+          ...mrtr,
+        })
+      } catch (cause) {
+        // Read through a cast: TypeScript narrows `opened` to `undefined` across the closure.
+        ;(opened as OpenedExtensionStream | undefined)?.discard(cause)
+        throw cause
+      }
+      const openedStream = opened as OpenedExtensionStream | undefined
+      return openedStream == null ? result : openedStream.returned(result)
     }
     if (request.method === 'resources/read' && extension?.resources != null) {
       return { contents: [extension.resources.read(request.params.uri)] }
@@ -1239,58 +1280,20 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     const acceptedFilter =
       acceptedTaskIDs === undefined ? filter : { ...filter, taskIds: acceptedTaskIDs }
 
-    const terminal = defer<ServerResult>()
-    // Suppress unhandled-rejection in the narrow window before `#holdRequest` attaches its own
-    // handler (an `onFailure` firing between `register` and the `_holdResponse` return). It does
-    // not replace that handler -- both fire; `#holdRequest`'s is what actually cleans up.
-    terminal.promise.catch(() => {})
-
-    // Every frame the writer sends is stamped with the per-subscription id (under `params._meta`)
-    // plus this revision's own notification decoration, so the client routes it back to this
-    // listen exchange by `_meta[subscriptionId]`.
-    const decorate = (notification: ServerNotification): ServerNotification => {
-      const decorated = protocol.decorateNotification(notification.params ?? {}) as Record<
-        string,
-        unknown
-      >
-      return {
-        ...notification,
-        params: {
-          ...decorated,
-          _meta: {
-            ...(decorated._meta as Record<string, unknown> | undefined),
-            [META_SUBSCRIPTION_ID]: id,
-          },
-        },
-      } as ServerNotification
-    }
-
-    const sink: SubscriptionSink = {
-      writeNotification: (notification) => this._write(decorate(notification) as ServerMessage),
-      // Fires only on writer failure (backpressure/write rejection), never on request-abort.
-      // A borrower's wire is this one throwaway exchange, so dispose it (closing the transport
-      // finishes the exchange); an owner shares its wire across subscriptions, so keep it open.
-      close: () => {
-        if (this.#subscriptionHub != null && !this.#ownsHub) {
-          void this.dispose()
-        }
-      },
-    }
-
     let handle: SubscriptionHandle | undefined
-    // The abrupt teardown path, shared by backpressure/write failure (`writer.onFailure`) and
-    // request abort/cancel (`signal`): unregister from the hub and reject the held terminal so the
-    // request settles with no terminal result written. Idempotent via the hub handle + deferred.
-    const teardown = (reason: Error): void => {
-      handle?.close(reason)
-      // Reject only once the held response exists: before registration a failure surfaces through
-      // the `enqueue(ack)` rejection below, and rejecting an unheld terminal would strand it.
-      if (handle != null) {
-        terminal.reject(reason)
-      }
-    }
-
-    const writer = new SubscriptionWriter({ sink, onFailure: teardown })
+    // The abrupt teardown path, shared by backpressure/write failure (`onFailure`) and request
+    // abort/cancel (`signal`): unregister from the hub and reject the held terminal so the request
+    // settles with no terminal result written. Idempotent via the hub handle + deferred.
+    const stream: HeldStream = new HeldStream({
+      id,
+      protocol,
+      write: (message) => this._write(message),
+      holdResponse: (params) => this._holdResponse(params),
+      onFailure: (error) => stream.teardown(error),
+      // Fires only on writer failure (backpressure/write rejection), never on request-abort.
+      onSinkClose: () => this.#closeBorrowedExchange(),
+      onTeardown: (reason) => handle?.close(reason),
+    })
 
     // Ack-first: resolves only after the acknowledgement is written. A rejection here (the write
     // failed, or the request was aborted mid-write) throws out of `#listen`, so the listen request
@@ -1298,7 +1301,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     // The acknowledged notification lives only in the `2026-07-28` revision union, not the
     // cross-revision aggregate `ServerNotification` the writer is typed against; the cast bridges
     // that. The wire schema for the revision this listen resolved to admits it.
-    await writer.enqueue({
+    await stream.enqueue({
       jsonrpc: '2.0',
       method: 'notifications/subscriptions/acknowledged',
       params: { notifications: acceptedFilter },
@@ -1306,10 +1309,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
 
     // Build the held response before registering, so `held.written` exists before the entry can be
     // completed (avoids a race with `#holdRequest`, which runs only after `#listen` returns).
-    const held = this._holdResponse({
-      terminal: terminal.promise,
-      beforeTerminal: () => writer.flush(),
-    })
+    const held = stream.hold()
 
     handle = hub.register({
       connectionID: this.#connectionID,
@@ -1320,48 +1320,74 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       expiresAt: auth?.expiresAt,
       expire: () => {
         const reason = new Error('Listen authentication expired')
-        writer.abort(reason)
-        teardown(reason)
-        sink.close(reason)
+        stream.abort(reason)
+        stream.teardown(reason)
+        this.#closeBorrowedExchange()
       },
-      deliver: (notification) => writer.enqueue(notification),
+      deliver: (notification) => stream.enqueue(notification),
       // Graceful teardown: resolve the terminal (only `result._meta[subscriptionId]`, no
       // `resultType`), then await its write so `endAllGracefully()` never reports completion before
       // the result reaches the wire. Bounded by the RPC disposal deadline.
-      complete: async () => {
-        terminal.resolve({ _meta: { [META_SUBSCRIPTION_ID]: id } } as ServerResult)
-        await held.written.promise
-      },
+      complete: () => stream.complete({ _meta: { [META_SUBSCRIPTION_ID]: id } } as ServerResult),
     })
 
     // Request abort (a client `notifications/cancelled`, or `dispose`'s `abortAll`) routes to the
     // same abrupt teardown. On graceful dispose the terminal is already resolved by `complete()`,
-    // so both calls here are no-ops.
-    signal.addEventListener('abort', () => teardown(signal.reason as Error), { once: true })
-    // The listener above cannot observe an abort that already fired during the `enqueue(ack)`
-    // await -- `{ once: true }` only arms for *future* dispatches. Without this check the hub
-    // entry just registered above would be left registered forever (until the owning server's
-    // `endAllGracefully()`), silently delivering to a request the client already cancelled. Both
-    // `teardown` (via `handle`) and `_holdResponse` (via `signal.aborted`) are idempotent/safe to
-    // call in this state, so this synchronous check just closes the window rather than changing
-    // any settlement semantics.
-    if (signal.aborted) {
-      teardown(signal.reason as Error)
-    }
+    // so this is a no-op. An abort that already fired during the `enqueue(ack)` await is caught too:
+    // without it the entry just registered would stay registered, silently delivering to a request
+    // the client already cancelled.
+    stream.bindSignal(signal)
 
     return held
   }
 
   /**
-   * On an explicit `dispose()`, before the transport closes: if this server owns its subscription
-   * hub, resolve every held `subscriptions/listen` terminal (their writes are then awaited by the
-   * RPC layer's held-response flush) and release the hub. A borrower does neither -- the hub's
-   * owner drives graceful teardown.
+   * On an explicit `dispose()`, before the transport closes: end every open extension stream like
+   * its `close()`, and, if this server owns its subscription hub, resolve every held
+   * `subscriptions/listen` terminal (their writes are then awaited by the RPC layer's held-response
+   * flush) and release the hub. A borrower leaves the hub alone -- its owner drives graceful
+   * teardown of listen streams.
    */
   async _beforeTransportClose(_reason: Error): Promise<void> {
-    if (this.#ownsHub && this.#subscriptionHub != null) {
-      await this.#subscriptionHub.endAllGracefully()
-      await this.#subscriptionHub.dispose()
+    const ownedHub = this.#ownsHub ? this.#subscriptionHub : undefined
+    await Promise.all([
+      ...Array.from(this.#openStreams, (end) => end()),
+      ownedHub?.endAllGracefully(),
+    ])
+    await ownedHub?.dispose()
+  }
+
+  /**
+   * A borrower's wire is one throwaway exchange, so dispose it (closing the transport finishes the
+   * exchange); an owner shares its wire across exchanges, so keep it open.
+   */
+  #closeBorrowedExchange(): void {
+    if (this.#subscriptionHub != null && !this.#ownsHub) {
+      void this.dispose()
     }
+  }
+
+  /** Opens the held stream of an extension request; see `ExtensionHandlerRequest.stream`. */
+  #openStream(
+    request: ClientRequest,
+    protocol: ProtocolDefinition,
+    signal: AbortSignal,
+    options: ExtensionStreamOptions | undefined,
+  ): OpenedExtensionStream {
+    return openExtensionStream({
+      id: (request as { id: RequestID }).id,
+      method: request.method,
+      protocol,
+      signal,
+      options,
+      write: (message) => this._write(message),
+      holdResponse: (params) => this._holdResponse(params),
+      wrapResult: (body) => this.#wrapResult(request, protocol, body),
+      onSinkClose: () => this.#closeBorrowedExchange(),
+      register: (end) => {
+        this.#openStreams.add(end)
+        return () => this.#openStreams.delete(end)
+      },
+    })
   }
 }

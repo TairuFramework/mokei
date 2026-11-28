@@ -38,6 +38,7 @@ export type {
   ResourceProvider,
   ServerExtension,
 } from './extension.js'
+export type { ExtensionStream, ExtensionStreamOptions } from './held-stream.js'
 export {
   defaultMintRequestState,
   type InputRequiredResult,

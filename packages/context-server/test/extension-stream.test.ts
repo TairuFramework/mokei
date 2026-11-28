@@ -1,0 +1,299 @@
+import { DirectTransports } from '@enkaku/transport'
+import type {
+  ClientMessage,
+  ClientRequest,
+  ExtensionDefinition,
+  ServerMessage,
+  ServerNotification,
+} from '@mokei/context-protocol'
+import {
+  INTERNAL_ERROR,
+  META_CLIENT_CAPABILITIES,
+  META_PROTOCOL_VERSION,
+  META_SUBSCRIPTION_ID,
+} from '@mokei/context-protocol'
+import { RPCError } from '@mokei/context-rpc'
+import { defer } from '@sozai/async'
+import { afterEach, describe, expect, test } from 'vitest'
+
+import type { ExtensionHandlerRequest, ServerExtension } from '../src/extension.js'
+import type { ExtensionStream, ExtensionStreamOptions } from '../src/held-stream.js'
+import { ContextServer } from '../src/server.js'
+import { SubscriptionBackpressureError } from '../src/subscriptions.js'
+
+/**
+ * The client message validator admits only real wire methods, so the test extension claims two
+ * `2026-07-28` methods the core leaves to an extension: one declared streaming, one not.
+ */
+const STREAM_METHOD = 'skills/list'
+const PLAIN_METHOD = 'skills/get'
+
+const TEST_EXT: ExtensionDefinition = {
+  id: 'test/stream',
+  protocolVersions: new Set(['2026-07-28']),
+  clientMethods: new Set([STREAM_METHOD, PLAIN_METHOD]),
+  serverMethods: new Set(),
+  clientDeclaration: 'none',
+  listenFilterKeys: new Set(),
+}
+
+const META = { [META_PROTOCOL_VERSION]: '2026-07-28', [META_CLIENT_CAPABILITIES]: {} }
+const PARAMS: Record<string, Record<string, unknown>> = {
+  [STREAM_METHOD]: { _meta: META },
+  [PLAIN_METHOD]: { uri: 'skill://x/SKILL.md', _meta: META },
+}
+
+const cleanup: Array<() => Promise<void>> = []
+afterEach(async () => {
+  for (const dispose of cleanup.splice(0).reverse()) await dispose()
+})
+
+/** Yields one macrotask, letting pending writes and handler continuations run. */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+function frame(n: number): ServerNotification {
+  return {
+    jsonrpc: '2.0',
+    method: 'notifications/message',
+    params: { level: 'info', data: n },
+  } as ServerNotification
+}
+
+type Handler = (request: ExtensionHandlerRequest) => unknown
+
+function serve(handlers: Partial<Record<string, Handler>>): {
+  server: ContextServer
+  transports: DirectTransports<ServerMessage, ClientMessage>
+  send: (id: number, method?: string) => void
+} {
+  const transports = new DirectTransports<ServerMessage, ClientMessage>()
+  cleanup.push(() => transports.dispose())
+  const extension: ServerExtension = {
+    definition: TEST_EXT,
+    handlers,
+    streaming: [STREAM_METHOD],
+  }
+  const server = new ContextServer({
+    name: 'extension-stream-test',
+    version: '1.0.0',
+    protocolVersions: ['2026-07-28'],
+    _registry: [TEST_EXT],
+    extensions: [extension],
+    transport: transports.server,
+  })
+  cleanup.push(() => server.dispose())
+  const send = (id: number, method = STREAM_METHOD) => {
+    transports.client.write({
+      jsonrpc: '2.0',
+      id,
+      method,
+      params: PARAMS[method],
+    } as ClientRequest)
+  }
+  return { server, transports, send }
+}
+
+/** A handler that opens a stream, hands it to the test, and returns its response. */
+function streamingHandler(options?: ExtensionStreamOptions): {
+  handler: Handler
+  opened: Promise<{ stream: ExtensionStream; request: ExtensionHandlerRequest }>
+} {
+  const opened = defer<{ stream: ExtensionStream; request: ExtensionHandlerRequest }>()
+  const handler: Handler = (request) => {
+    const stream = request.stream(options)
+    opened.resolve({ stream, request })
+    return stream.response
+  }
+  return { handler, opened: opened.promise }
+}
+
+async function read(transports: DirectTransports<ServerMessage, ClientMessage>) {
+  // biome-ignore lint/suspicious/noExplicitAny: test reads arbitrary message shapes
+  return (await transports.client.read()).value as any
+}
+
+describe('extension request.stream()', () => {
+  test('frames arrive in order, stamped with subscriptionId', async () => {
+    const { handler, opened } = streamingHandler()
+    const { transports, send } = serve({ [STREAM_METHOD]: handler })
+    send(7)
+    const writer = (await opened).stream.writable.getWriter()
+    void writer.write(frame(1))
+    void writer.write(frame(2))
+    void writer.write(frame(3))
+    for (const n of [1, 2, 3]) {
+      const message = await read(transports)
+      expect(message.method).toBe('notifications/message')
+      expect(message.params.data).toBe(n)
+      expect(message.params._meta[META_SUBSCRIPTION_ID]).toBe(7)
+    }
+    await writer.close()
+    await read(transports)
+  })
+
+  test('close writes the terminal result after all frames', async () => {
+    const { handler, opened } = streamingHandler({ result: { resultType: 'complete' } })
+    const { transports, send } = serve({ [STREAM_METHOD]: handler })
+    send(1)
+    const writer = (await opened).stream.writable.getWriter()
+    void writer.write(frame(1))
+    void writer.write(frame(2))
+    const closing = writer.close()
+    expect((await read(transports)).params.data).toBe(1)
+    expect((await read(transports)).params.data).toBe(2)
+    const terminal = await read(transports)
+    expect(terminal.id).toBe(1)
+    // Wrapped like a core result: `resultType` as given, never a raw listen-style terminal.
+    expect(terminal.result.resultType).toBe('complete')
+    expect(terminal.result._meta?.[META_SUBSCRIPTION_ID]).toBeUndefined()
+    await closing
+  })
+
+  test('abort before first frame returns the RPCError response', async () => {
+    const { handler, opened } = streamingHandler()
+    const { transports, send } = serve({ [STREAM_METHOD]: handler })
+    send(2)
+    const { stream } = await opened
+    await settle()
+    const aborting = stream.writable.abort(new RPCError({ code: -32023, message: 'Not found' }))
+    const response = await read(transports)
+    expect(response).toEqual({
+      jsonrpc: '2.0',
+      id: 2,
+      error: { code: -32023, message: 'Not found' },
+    })
+    await aborting
+  })
+
+  test('abort with a plain error before first frame answers INTERNAL_ERROR', async () => {
+    const { handler, opened } = streamingHandler()
+    const { transports, send } = serve({ [STREAM_METHOD]: handler })
+    send(2)
+    const { stream } = await opened
+    await settle()
+    const aborting = stream.writable.abort(new Error('boom'))
+    const response = await read(transports)
+    expect(response.id).toBe(2)
+    expect(response.error.code).toBe(INTERNAL_ERROR)
+    await aborting
+  })
+
+  test('abort before the handler returns answers through the handler result', async () => {
+    const { transports, send } = serve({
+      [STREAM_METHOD]: async (request) => {
+        const stream = request.stream()
+        await stream.writable.abort(new RPCError({ code: -32024, message: 'Forbidden' }))
+        return stream.response
+      },
+    })
+    send(3)
+    expect(await read(transports)).toEqual({
+      jsonrpc: '2.0',
+      id: 3,
+      error: { code: -32024, message: 'Forbidden' },
+    })
+  })
+
+  test('abort after a frame ends abruptly without a terminal', async () => {
+    const { handler, opened } = streamingHandler()
+    const { server, transports, send } = serve({
+      [STREAM_METHOD]: handler,
+      [PLAIN_METHOD]: () => ({}),
+    })
+    send(4)
+    const writer = (await opened).stream.writable.getWriter()
+    void writer.write(frame(1))
+    expect((await read(transports)).params.data).toBe(1)
+    await settle()
+    await writer.abort(new RPCError({ code: -32023, message: 'Not found' }))
+    // Nothing more is written for request 4: the next message answers a later request.
+    send(5, PLAIN_METHOD)
+    const next = await read(transports)
+    expect(next.id).toBe(5)
+    await server.dispose()
+    await expect(transports.client.read()).resolves.toEqual({ done: true, value: undefined })
+  })
+
+  test('client cancel aborts the handler signal and errors the writable', async () => {
+    const { handler, opened } = streamingHandler()
+    const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
+    send(6)
+    const { stream, request } = await opened
+    const writer = stream.writable.getWriter()
+    void writer.write(frame(1))
+    expect((await read(transports)).params.data).toBe(1)
+    transports.client.write({
+      jsonrpc: '2.0',
+      method: 'notifications/cancelled',
+      params: { requestId: 6 },
+    } as ClientMessage)
+    await expect(writer.closed).rejects.toBeDefined()
+    expect(request.signal.aborted).toBe(true)
+    await expect(writer.write(frame(2))).rejects.toBeDefined()
+    // A cancelled request answers nothing.
+    await server.dispose()
+    await expect(transports.client.read()).resolves.toEqual({ done: true, value: undefined })
+  })
+
+  test('exceeding maxPendingFrames tears the stream down', async () => {
+    const { handler, opened } = streamingHandler({ maxPendingFrames: 2 })
+    const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
+    send(8)
+    const writer = (await opened).stream.writable.getWriter()
+    void writer.write(frame(1)).catch(() => {})
+    expect((await read(transports)).params.data).toBe(1)
+    await settle()
+    // The client stops reading: frame 2 stays in flight on the pull-based transport, frame 3 waits
+    // behind it, and frame 4 exceeds the bound.
+    void writer.write(frame(2)).catch(() => {})
+    void writer.write(frame(3)).catch(() => {})
+    void writer.write(frame(4)).catch(() => {})
+    await expect(writer.closed).rejects.toBeInstanceOf(SubscriptionBackpressureError)
+    // Frame 2 was already in flight; frame 3 was dropped, and no terminal follows.
+    expect((await read(transports)).params.data).toBe(2)
+    await server.dispose()
+    await expect(transports.client.read()).resolves.toEqual({ done: true, value: undefined })
+  })
+
+  test('graceful dispose writes the terminal of every open stream', async () => {
+    const first = streamingHandler({ result: { resultType: 'complete' } })
+    const second = streamingHandler({ result: { resultType: 'complete' } })
+    let calls = 0
+    const { server, transports, send } = serve({
+      [STREAM_METHOD]: (request) => (calls++ === 0 ? first.handler : second.handler)(request),
+    })
+    send(10)
+    send(11)
+    await first.opened
+    await second.opened
+    await settle()
+    const disposing = server.dispose()
+    const terminals = [await read(transports), await read(transports)]
+    expect(terminals.map((terminal) => terminal.id).sort()).toEqual([10, 11])
+    for (const terminal of terminals) expect(terminal.result.resultType).toBe('complete')
+    await disposing
+    const writer = (await first.opened).stream.writable.getWriter()
+    await expect(writer.write(frame(1))).rejects.toBeDefined()
+  })
+
+  test('stream() on an undeclared method throws TypeError', async () => {
+    let thrown: unknown
+    const { transports, send } = serve({
+      [PLAIN_METHOD]: (request) => {
+        try {
+          request.stream()
+        } catch (cause) {
+          thrown = cause
+        }
+        return { skill: null }
+      },
+    })
+    send(12, PLAIN_METHOD)
+    const response = await read(transports)
+    expect(response.id).toBe(12)
+    expect(thrown).toBeInstanceOf(TypeError)
+    expect((thrown as TypeError).message).toBe(
+      `${PLAIN_METHOD} is not a streaming method of its extension`,
+    )
+  })
+})
