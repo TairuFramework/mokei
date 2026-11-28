@@ -14,6 +14,7 @@ npm install -g mokei
 |---------|-------------|
 | `mokei chat` | Interactive chat with a model provider (ollama, openai, anthropic) |
 | `mokei inspect` | Inspect/test an MCP server |
+| `mokei events` | List and watch an MCP server's events (Events extension) |
 | `mokei monitor` | Start the monitor UI |
 | `mokei proxy` | Proxy an MCP server for monitoring |
 | `mokei auth` | List and remove stored OAuth sign-ins |
@@ -200,7 +201,30 @@ unsupported-protocol-version error — `✘ Unsupported protocol version` when p
 pinning `2025-11-25` against a `2026-07-28`-only one, since that direction goes through the
 `initialize` handshake.
 
-## `mokei monitor`
+## `mokei events`
+
+Spawns an MCP server the way `mokei inspect` does and uses its Events extension
+(`io.modelcontextprotocol/events`, `2026-07-28` only). Output is JSON lines, so it pipes into
+tools like `jq`; event payloads are printed as data, never interpreted.
+
+```bash
+mokei events list [--protocol <version>] <command> [args...]
+mokei events watch <name> [--args <json>] [--cursor <cursor>] [--max-age <ms>]
+                   [--mode auto|stream|poll] [--protocol <version>] <command> [args...]
+```
+
+- `list` prints one JSON line per event type.
+- `watch` prints `{"event":...,"cursor":...}` per event on stdout. Gaps
+  (`{"gap":true,"cursor":...}`) and recoverable errors (`{"error":{...}}`) go to stderr, and
+  on exit the last cursor (`{"cursor":...}`), to resume from with `--cursor`.
+- `watch` exits 0 on Ctrl-C, SIGTERM or a closed stdout, and 1 on a fatal error, a
+  `terminated` notification or a lost server. Either command exits 1 when the negotiated
+  revision does not support Events.
+
+```bash
+mokei events watch order.created --args '{"customer":"acme"}' node server.js | jq .event.data
+```
+
 
 Starts a local HTTP server serving the Monitor UI for tracking MCP interactions.
 

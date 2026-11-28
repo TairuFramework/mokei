@@ -50,6 +50,48 @@ The default `auto` probes the server and speaks whichever revision it supports. 
 `--protocol` before the server command to pin one instead — anything after the command is
 forwarded to the server.
 
+### `mokei events`
+
+List and watch the events of an MCP context server, through the Events extension
+(`io.modelcontextprotocol/events`, `2026-07-28` only). Both subcommands spawn the server over
+stdio the way `inspect` does, and print JSON lines, so their output pipes into tools like `jq`.
+Event payloads are printed as JSON data, never interpreted or formatted.
+
+```
+Usage: mokei events list [options] <command> [args...]
+
+Options:
+  -p, --protocol <version>  protocol revision to speak: 2026-07-28, 2025-11-25
+                            or auto (default: "auto")
+```
+
+`list` prints one JSON line per event type to stdout.
+
+```
+Usage: mokei events watch [options] <name> <command> [args...]
+
+Options:
+  --args <json>             subscription arguments as a JSON object (or @file)
+  --cursor <cursor>         resume after this cursor
+  --max-age <ms>            skip events older than this many milliseconds
+  --mode <mode>             delivery mode (choices: "auto", "stream", "poll",
+                            default: "auto")
+  -p, --protocol <version>  protocol revision to speak: 2026-07-28, 2025-11-25
+                            or auto (default: "auto")
+```
+
+`watch` prints `{"event":<occurrence>,"cursor":<cursor>}` on stdout for each event. On stderr it
+prints one JSON line for each gap (`{"gap":true,"cursor":<cursor>}`) and each recoverable error
+(`{"error":{...}}`), and on exit the cursor of the last event it printed (`{"cursor":<cursor>}`),
+to resume from with `--cursor`. A fatal error is printed as `{"error":{...},"fatal":true}` just
+before that cursor line.
+
+- Exit 0 on SIGINT, SIGTERM or a closed stdout (`mokei events watch ... | head`).
+- Exit 1 on `terminated`, any other fatal watch error, or when the server process exits.
+- Exit 1 with a message when the negotiated revision does not support Events.
+
+The server's own stderr is not shown.
+
 ### `mokei monitor`
 
 Start a context host monitor.

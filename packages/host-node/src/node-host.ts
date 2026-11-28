@@ -12,6 +12,7 @@ import { isSupportedProtocolVersion } from '@mokei/context-protocol'
 import {
   type ContextFactory,
   ContextHost,
+  type CreateHostedContextParams,
   createHostedContext,
   type HostedContext,
   ReconnectDeclinedError,
@@ -45,6 +46,8 @@ export type SpawnHostedContextParams = SpawnContextServerParams & {
   elicit?: ElicitHandler
   /** Declare the Tasks extension on the client. Default `false`. */
   tasks?: boolean
+  /** Further extensions to declare on the client, as `ContextClient`'s `extensions` option. */
+  extensions?: CreateHostedContextParams['extensions']
 }
 
 export async function spawnHostedContext<T extends ContextTypes = UnknownContextTypes>(
@@ -59,6 +62,7 @@ export async function spawnHostedContext<T extends ContextTypes = UnknownContext
     protocolVersion,
     elicit,
     tasks,
+    extensions,
     ...spawnParams
   } = params
   // Validated before spawning: `ContextClient`'s constructor also rejects an unsupported pin,
@@ -102,6 +106,7 @@ export async function spawnHostedContext<T extends ContextTypes = UnknownContext
     protocolVersion,
     elicit,
     tasks,
+    extensions,
     dispose: async () => {
       // Already exited -- nothing to reap.
       if (childProcess.exitCode != null || childProcess.signalCode != null) {

@@ -953,6 +953,9 @@ importers:
       '@mokei/context-server-node':
         specifier: workspace:^
         version: link:../context-server-node
+      '@mokei/extension-events-client':
+        specifier: workspace:^
+        version: link:../extension-events-client
       '@mokei/flow-client':
         specifier: workspace:^
         version: link:../flow-client

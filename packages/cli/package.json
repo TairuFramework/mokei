@@ -48,6 +48,7 @@
     "@mokei/context-client": "workspace:^",
     "@mokei/context-protocol": "workspace:^",
     "@mokei/context-server-node": "workspace:^",
+    "@mokei/extension-events-client": "workspace:^",
     "@mokei/flow-client": "workspace:^",
     "@mokei/flow-host-node": "workspace:^",
     "@mokei/host": "workspace:^",

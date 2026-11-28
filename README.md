@@ -85,6 +85,7 @@ const response = await session.chat({
 ```bash
 mokei monitor            # Start the monitor UI for MCP server traffic
 mokei inspect            # Inspect an MCP server (prints how it describes itself)
+mokei events watch <name> <command>  # Watch an MCP server's events as JSON lines
 mokei chat -p openai     # Interactive chat
 mokei proxy <command>    # Proxy an MCP server through the daemon
 mokei daemon status      # Manage the per-user daemon

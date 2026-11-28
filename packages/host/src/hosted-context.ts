@@ -1,4 +1,5 @@
 import {
+  type ClientParams,
   type ClientTransport,
   ContextClient,
   type ContextTypes,
@@ -31,6 +32,8 @@ export type CreateHostedContextParams = {
   protocolVersion?: ProtocolVersion | 'auto'
   /** Declare the OAuth client credentials extension on the client. Default `false`. */
   oauthClientCredentials?: boolean
+  /** Further extensions to declare on the client, as `ContextClient`'s `extensions` option. */
+  extensions?: ClientParams['extensions']
 }
 
 export function createHostedContext<T extends ContextTypes = UnknownContextTypes>(
@@ -47,6 +50,7 @@ export function createHostedContext<T extends ContextTypes = UnknownContextTypes
     elicit,
     tasks,
     oauthClientCredentials,
+    extensions,
   } = params
   const client = new ContextClient<T>({
     protocolVersion,
@@ -54,6 +58,7 @@ export function createHostedContext<T extends ContextTypes = UnknownContextTypes
     elicit,
     tasks,
     oauthClientCredentials,
+    extensions,
   })
   const disposer = new Disposer({
     dispose: async () => {

@@ -77,4 +77,9 @@ await catalog.emit('order.created', { orderId: 'o-123' })
   are opaque strings owned by the store; an unknown cursor reads from the oldest retained event
   with `truncated: true`.
 
+## Trying a server
+
+`mokei events list <command> [args...]` and `mokei events watch <name> <command> [args...]`, from
+the `mokei` CLI, spawn a stdio server and print its event types or events as JSON lines.
+
 ## [Documentation](https://mokei.dev)

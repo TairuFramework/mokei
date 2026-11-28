@@ -716,6 +716,7 @@ notifications come from `@mokei/host-desktop` inside the daemon, so the MCP serv
 ```bash
 mokei monitor                      # Monitor MCP server contexts
 mokei inspect <command> [args...]  # Inspect available tools and prompts
+mokei events list|watch ...        # List or watch MCP events (Events extension), JSON lines
 mokei proxy <command> [args...]    # Proxy an MCP server through the daemon
 mokei chat --provider ollama       # Interactive chat (ollama, openai, anthropic, llama)
 mokei chat                         # Interactive chat, pick a provider interactively

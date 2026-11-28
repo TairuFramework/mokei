@@ -4,6 +4,7 @@ import type { Command } from 'commander'
 import { createAuthCommand } from './commands/auth.js'
 import { createChatCommand } from './commands/chat.js'
 import { createDaemonCommand } from './commands/daemon.js'
+import { createEventsCommand } from './commands/events.js'
 import { createFlowsCommand } from './commands/flows.js'
 import { createInboxCommand } from './commands/inbox.js'
 import { createInspectCommand } from './commands/inspect.js'
@@ -22,6 +23,7 @@ export function buildProgram(): Command {
     commands: [
       createChatCommand(),
       createInspectCommand(),
+      createEventsCommand(),
       createMonitorCommand(),
       createProxyCommand(),
       createDaemonCommand(),

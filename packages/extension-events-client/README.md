@@ -86,3 +86,8 @@ for (;;) {
 - `x-mcp-header` annotations on event arguments are not mirrored as `Mcp-Param-*` HTTP headers.
   Over Streamable HTTP, a third-party server that annotates event arguments rejects these requests
   with its `HeaderMismatch` error. Mokei's own Events server never requires the headers.
+
+## Command line
+
+The `mokei` CLI's `mokei events list` and `mokei events watch` are built on this client: they
+spawn a stdio server and print event types, or `watch` items, as JSON lines.
