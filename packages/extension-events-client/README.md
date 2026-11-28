@@ -51,7 +51,10 @@ for (;;) {
   items:
   - `{ type: 'event', event, cursor }`: `cursor` is a safe point to resume from once the item is
     handled.
-  - `{ type: 'gap', cursor }`: the server reported `truncated`, so events may be missing.
+  - `{ type: 'gap', cursor }`: the server reported `truncated`, so events may be missing. When
+    streaming, `cursor` is the `active` cursor, already past the gap: resuming from it does not
+    report the gap again. When polling, it is the request cursor from before the batch that
+    reported the gap: resuming from it reports the gap again.
   - `{ type: 'error', error }`: a recoverable error, such as a malformed frame or a failed poll;
     the watch carries on.
 - `onListChanged(listener)` - Call `listener` on each `notifications/events/list_changed`, received
@@ -65,12 +68,14 @@ for (;;) {
   `events/list` lookup. An explicit `mode` the type does not list fails with `Unsupported`
   (-32026) before any poll or stream request. An unknown type fails with `NotFound` (-32023).
 - **Streaming.** The watch tracks the cursor of every frame. A stream that does not open with
-  `notifications/events/active`, or stays silent for 3 x its granted `heartbeatMs`, is dead. A dead
-  or closed stream reopens from the last cursor after a full-jitter backoff (base 1 s, cap 30 s).
-  `terminated` with `ResourceExhausted` (-32025) reopens the same way. Any other `terminated` ends
-  the watch with `EventsWatchError`.
-- **Transport loss.** Reopens keep backing off (capped at 30 s) without error items and without
-  ending the watch. Cancel the watch when the connection is known to be gone.
+  `notifications/events/active`, or carries no Events frame for 3 x its granted `heartbeatMs`, is
+  dead: other notifications on the stream do not keep it alive. A dead or closed stream reopens
+  from the last cursor after a full-jitter backoff (base 1 s, cap 30 s). `terminated` with
+  `ResourceExhausted` (-32025) reopens the same way. Any other `terminated` ends the watch with
+  `EventsWatchError`.
+- **Transport loss.** Once the type lookup succeeded, reopens and polls keep backing off (capped
+  at 30 s) without ending the watch. Cancel the watch when the connection is known to be gone.
+  Before that, a failed `events/list` lookup on a client whose connection closed ends the watch.
 - **Polling.** With `hasMore: true` the next poll runs at once; otherwise the watch waits
   `max(nextPollMs, 1000)` ms. Failed polls back off like reconnects.
 - **Fatal errors.** Every fatal ending is an `EventsWatchError`. `NotFound`, `Forbidden`,
@@ -78,7 +83,8 @@ for (;;) {
   `data`. A local refusal, such as an undeclared extension, ends with `Unsupported` or
   `Method not found`, with the original error as `cause`. Items already buffered are read before
   the error. A transient failure of the `events/list` lookup yields an error item and is retried
-  with backoff.
+  with backoff, unless the client's connection closed (`closedSignal` aborted): that ends the
+  watch with `Internal error` (-32603), the failure as `cause`.
 - **Dedup.** An event id seen among the last 1000 ids is dropped.
 - **Slow consumers.** Up to 1000 items are buffered. Past that, the stream is cancelled, and it is
   reopened from the last buffered cursor once the consumer has read the buffer down to 500 items.

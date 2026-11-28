@@ -41,7 +41,12 @@ export type WatchParams = {
 export type WatchItem =
   /** An occurrence; `cursor` is a safe resume point once this item is handled. */
   | { type: 'event'; event: EventOccurrence; cursor: string | null }
-  /** The server reported `truncated: true`: events may have been lost before what follows. */
+  /**
+   * The server reported `truncated: true`: events may have been lost before what follows. The
+   * `cursor` differs by delivery. Streaming: the `active` cursor, already past the gap, so
+   * resuming from it does not report the gap again. Polling: the request cursor, from before the
+   * batch that reported it, so resuming from it reports the gap again.
+   */
   | { type: 'gap'; cursor: string | null }
   /** A recoverable error; the watch carries on. */
   | { type: 'error'; error: { code: number; message: string; data?: unknown } }
@@ -90,7 +95,10 @@ const DEDUP_WINDOW = 1_000
 const MAX_BUFFERED_ITEMS = 1_000
 /** Low watermark: a paused stream reopens (or the next poll runs) once at most this many wait. */
 const RESUME_BUFFERED_ITEMS = MAX_BUFFERED_ITEMS / 2
-/** `setTimeout` fires at once for delays beyond a signed 32-bit integer. */
+/**
+ * Largest `setTimeout` delay: beyond a signed 32-bit integer, Node runs the timer after 1 ms (with
+ * a `TimeoutOverflowWarning`), so longer delays are capped here instead.
+ */
 const MAX_TIMER_MS = 2_147_483_647
 
 /** Error codes that end a watch instead of being retried. */
@@ -176,6 +184,15 @@ function fatalError(error: unknown): EventsWatchError | null {
   return null
 }
 
+/** The error a watch ends with when a request failed because the client's connection closed. */
+function closedError(cause: unknown): EventsWatchError {
+  return new EventsWatchError({
+    code: INTERNAL_ERROR,
+    message: 'The client connection is closed',
+    cause,
+  })
+}
+
 /** Any error ending the watch, as an `EventsWatchError`. */
 function toWatchError(error: unknown): EventsWatchError {
   return (
@@ -251,18 +268,22 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-/** Reads the next notification, or `null` if `ms` passes first. */
-function readWithin<T>(
-  reader: ReadableStreamDefaultReader<T>,
-  ms: number,
-): Promise<ReadableStreamReadResult<T> | null> {
+/**
+ * A dead-stream deadline: `expired` resolves `null` once `ms` passes without a `reset`. Only what
+ * proves the stream alive resets it, so other traffic cannot extend its liveness.
+ */
+function createDeadline(ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined
-  return Promise.race([
-    reader.read(),
-    new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), ms)
-    }),
-  ]).finally(() => clearTimeout(timer))
+  let expire: (value: null) => void = () => {}
+  const expired = new Promise<null>((resolve) => {
+    expire = resolve
+  })
+  const reset = (next: number): void => {
+    clearTimeout(timer)
+    timer = setTimeout(() => expire(null), next)
+  }
+  reset(ms)
+  return { expired, reset, clear: () => clearTimeout(timer) }
 }
 
 /**
@@ -321,7 +342,7 @@ export function watchEvents<T extends ContextTypes>(
   }
 
   const run = async () => {
-    const mode = await resolveMode(events, params, watcher)
+    const mode = await resolveMode(client, events, params, watcher)
     if (mode === 'stream') {
       await runStream(client, params, watcher)
     } else {
@@ -372,8 +393,12 @@ export function watchEvents<T extends ContextTypes>(
   )
 }
 
-/** Lists the event types, retrying transient failures with backoff like reconnects. */
+/**
+ * Lists the event types, retrying transient failures with backoff like reconnects. A failure once
+ * the client's connection closed is fatal: a closed `ContextClient` never answers again.
+ */
 async function listTypes(
+  client: Pick<ContextClient, 'closedSignal'>,
   events: Pick<EventsClient, 'listAllEvents'>,
   watcher: Watcher,
 ): Promise<Awaited<ReturnType<EventsClient['listAllEvents']>>> {
@@ -384,6 +409,7 @@ async function listTypes(
       if (watcher.signal.aborted) throw error
       const fatal = fatalError(error)
       if (fatal != null) throw fatal
+      if (client.closedSignal.aborted) throw closedError(error)
       watcher.push(errorItem(error))
       await sleep(backoffDelay(attempt), watcher.signal)
     }
@@ -391,11 +417,12 @@ async function listTypes(
 }
 
 async function resolveMode(
+  client: Pick<ContextClient, 'closedSignal'>,
   events: Pick<EventsClient, 'listAllEvents'>,
   params: WatchParams,
   watcher: Watcher,
 ): Promise<'stream' | 'poll'> {
-  const types = await listTypes(events, watcher)
+  const types = await listTypes(client, events, watcher)
   const type = types.find((candidate) => candidate.name === params.name)
   if (type == null) {
     throw new EventsWatchError({
@@ -459,13 +486,14 @@ async function streamSession<T extends ContextTypes>(
     signal: watcher.signal,
   })
   const reader = notifications.getReader()
-  let deadline = ACTIVE_DEADLINE_MS
+  const deadline = createDeadline(ACTIVE_DEADLINE_MS)
+  let liveness = ACTIVE_DEADLINE_MS
   let active = false
   try {
     for (;;) {
-      const next = await readWithin(reader, deadline)
+      const next = await Promise.race([reader.read(), deadline.expired])
       if (next == null || next.done) {
-        // Silence past the deadline, or a close with or without a terminal result.
+        // No Events frame within the deadline, or a close with or without a terminal result.
         return 'reconnect'
       }
       const frame = toEventStreamFrame(next.value)
@@ -486,7 +514,7 @@ async function streamSession<T extends ContextTypes>(
         }
         active = true
         const heartbeatMs = clampDelay(frame.params.heartbeatMs, MIN_HEARTBEAT_MS)
-        deadline = clampDelay(DEAD_HEARTBEATS * heartbeatMs, MIN_HEARTBEAT_MS)
+        liveness = clampDelay(DEAD_HEARTBEATS * heartbeatMs, MIN_HEARTBEAT_MS)
         state.cursor = frame.params.cursor ?? state.cursor
         if (frame.params.truncated) {
           watcher.push({ type: 'gap', cursor: state.cursor })
@@ -512,6 +540,10 @@ async function streamSession<T extends ContextTypes>(
       } else if (frame.method === EVENTS_ERROR_METHOD) {
         watcher.push({ type: 'error', error: frame.params.error })
       }
+      if (frame != null) {
+        // Only an Events frame proves the stream alive; other notifications on it do not.
+        deadline.reset(liveness)
+      }
       if (watcher.full()) {
         return 'paused'
       }
@@ -523,6 +555,7 @@ async function streamSession<T extends ContextTypes>(
     watcher.push(errorItem(error))
     return 'reconnect'
   } finally {
+    deadline.clear()
     reader.cancel().catch(() => {})
   }
 }

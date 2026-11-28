@@ -72,6 +72,71 @@ describe('watch against a hostile server', () => {
     await watched.reader.cancel()
   })
 
+  test('non-Events frames do not keep a stream alive', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const { events, stream, streams } = fakeSetup()
+    const watched = collect(events.watch({ name: 'ticks' }))
+    const first = await stream(0)
+    // Dead after 3 x 1000 ms without an Events frame.
+    await first.write(...frames.active('c0', 1_000))
+    await settle()
+    for (let index = 0; index < 5; index++) {
+      await advance(500)
+      // Stamped with the stream's subscription id, but not an Events frame.
+      await first.write('notifications/tools/list_changed', {})
+      await settle()
+    }
+    // 2500 ms since `active`: still alive.
+    expect(streams).toHaveLength(1)
+    await advance(500)
+    await settle()
+    // Fires the timers that handling the reopened request schedules.
+    await advance(1)
+    await stream(1)
+    expect(first.request.signal.aborted).toBe(true)
+    await watched.reader.cancel()
+  })
+
+  test('Events frames keep a stream alive', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const { events, stream, streams } = fakeSetup()
+    const watched = collect(events.watch({ name: 'ticks' }))
+    const first = await stream(0)
+    await first.write(...frames.active('c0', 1_000))
+    await settle()
+    for (let index = 0; index < 8; index++) {
+      await advance(2_000)
+      await first.write(...frames.heartbeat('c0'))
+      await settle()
+    }
+    expect(streams).toHaveLength(1)
+    await watched.reader.cancel()
+  })
+
+  test('a closed client ends the watch while listing types instead of retrying', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const { client, events, pair, requests } = fakeSetup()
+    await client.discover()
+    await pair.dispose()
+    await until(() => client.closedSignal.aborted)
+    const reader = events.watch({ name: 'ticks' }).getReader()
+    const outcome = await Promise.race([
+      (async () => {
+        for (;;) {
+          const next = await reader.read()
+          if (next.done) return 'done'
+        }
+      })().catch((error: unknown) => error),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 500)),
+    ])
+    expect(outcome).toBeInstanceOf(EventsWatchError)
+    expect((outcome as EventsWatchError).message).toMatch(/closed/)
+    expect(requests('events/list').length).toBeLessThanOrEqual(1)
+    await reader.cancel().catch(() => {})
+  })
+
   test('oversized eventId set never grows past window', () => {
     const window = new EventIDWindow(1_000)
     for (let i = 0; i < 5_000; i++) {
@@ -99,7 +164,7 @@ describe('watch against a hostile server', () => {
     // Fires the timers that handling the reopened request schedules.
     await advance(1)
     const second = await stream(1)
-    // Beyond the timer range: capped, never fired at once.
+    // Beyond the timer range: capped, never run after 1 ms as an overflowed timer would be.
     await second.write(...frames.active('c0', 1e300))
     await settle()
     await advance(1_000_000)
