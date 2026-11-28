@@ -45,10 +45,15 @@ export type EventsClient = {
    * Opens one `events/stream` request and exposes its frames, each checked against its method's
    * schema; notifications that are not well-formed Events frames are dropped. No reconnects.
    * Cancelling `frames` or aborting `signal` cancels the request.
+   *
+   * Notifications are buffered until `frames` is read, up to `maxBufferedNotifications`
+   * (default 1000). A consumer that falls further behind cancels the request and `frames`
+   * errors with an `RPCError` of code -32025 (`EVENTS_ERROR.RESOURCE_EXHAUSTED`); read
+   * promptly, or use `watch`, which reads continuously and reconnects.
    */
   stream(
     params: StreamEventsParams,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; maxBufferedNotifications?: number },
   ): { frames: ReadableStream<EventStreamFrame>; result: Promise<unknown> }
   /**
    * Watches an event type: streams or polls, reconnects with backoff from the last cursor and

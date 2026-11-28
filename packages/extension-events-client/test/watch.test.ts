@@ -182,6 +182,21 @@ describe('watch: poll pacing', () => {
     await watched.reader.cancel()
   })
 
+  test('hasMore with an unchanged cursor waits the poll floor', async () => {
+    const { events, requests } = fakeSetup({
+      types: [eventType('ticks', ['poll'])],
+      poll: scriptedPoll([pollResult([], 'c0', { hasMore: true })]),
+    })
+    const watched = collect(events.watch({ name: 'ticks', cursor: 'c0' }))
+    await until(() => requests('events/poll').length === 1)
+    await advance(999)
+    await settle()
+    expect(requests('events/poll')).toHaveLength(1)
+    await advance(1)
+    await until(() => requests('events/poll').length === 2)
+    await watched.reader.cancel()
+  })
+
   test('earlier events of a poll batch carry the cursor before the batch', async () => {
     const { events } = fakeSetup({
       types: [eventType('ticks', ['poll'])],
@@ -345,6 +360,35 @@ describe('watch: reconnects and gaps', () => {
     await advance(60_000)
     await settle()
     expect(streams).toHaveLength(1)
+  })
+
+  test('terminated as the first frame, before active, is fatal for other codes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { events, stream, streams } = fakeSetup()
+    const watched = collect(events.watch({ name: 'ticks' }))
+    const first = await stream(0)
+    await first.write(...frames.terminated(EVENTS_ERROR.FORBIDDEN, 'Not allowed'))
+    await watched.finished
+    expect(watched.failure).toBeInstanceOf(EventsWatchError)
+    expect(watched.failure).toMatchObject({ code: EVENTS_ERROR.FORBIDDEN })
+    await advance(60_000)
+    await settle()
+    expect(streams).toHaveLength(1)
+  })
+
+  test('terminated with ResourceExhausted as the first frame reconnects', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const { events, stream, sent } = fakeSetup()
+    const watched = collect(events.watch({ name: 'ticks', cursor: 'c3' }))
+    const first = await stream(0)
+    await first.write(...frames.terminated(EVENTS_ERROR.RESOURCE_EXHAUSTED, 'Too slow'))
+    await settle()
+    await advance(500)
+    await stream(1)
+    expect(sentCursors(sent, 'events/stream')).toEqual(['c3', 'c3'])
+    expect(watched.failure).toBeUndefined()
+    await watched.reader.cancel()
   })
 
   test('a fatal ending is delivered after the buffered items', async () => {

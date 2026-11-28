@@ -1,10 +1,22 @@
-import type { ServerNotification } from '@mokei/context-protocol'
+import { EVENTS_ERROR, type ServerNotification } from '@mokei/context-protocol'
+import { RPCError } from '@mokei/context-rpc'
 
 import { type ContextClient, streamExchangeAccess } from './client.js'
 import type { ContextTypes, UnknownContextTypes } from './types.js'
 
+/** Default bound on the notifications an `openStream` consumer has not read yet. */
+const DEFAULT_MAX_BUFFERED_NOTIFICATIONS = 1000
+
 /** @internal */
-export type OpenStreamOptions = { signal?: AbortSignal }
+export type OpenStreamOptions = {
+  signal?: AbortSignal
+  /**
+   * Most notifications held unread before the stream fails (default
+   * {@link DEFAULT_MAX_BUFFERED_NOTIFICATIONS}). Past it the request is cancelled and
+   * `notifications` errors with an `RPCError` of code -32025 (resource exhausted).
+   */
+  maxBufferedNotifications?: number
+}
 
 /** @internal */
 export type OpenedStream<Result> = {
@@ -24,6 +36,8 @@ export type OpenedStream<Result> = {
  *   (`notifications/cancelled`, or the HTTP request's abort). `notifications` then closes.
  * - An error response errors `notifications` and rejects `result` with the `RPCError`.
  * - A close with no terminal result closes `notifications`; `result` rejects.
+ * - Unread notifications are bounded by `maxBufferedNotifications`: a consumer that falls that
+ *   far behind cancels the request and `notifications` errors with -32025.
  *
  * @internal
  */
@@ -56,16 +70,21 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
     }
   }
 
-  const notifications = new ReadableStream<ServerNotification>({
-    start: (streamController) => {
-      sink = streamController
+  const maxBuffered = options?.maxBufferedNotifications ?? DEFAULT_MAX_BUFFERED_NOTIFICATIONS
+  const notifications = new ReadableStream<ServerNotification>(
+    {
+      start: (streamController) => {
+        sink = streamController
+      },
+      cancel: (reason) => {
+        finished = true
+        signal?.removeEventListener('abort', onAbort)
+        controller.abort(reason ?? new Error('Stream cancelled'))
+      },
     },
-    cancel: (reason) => {
-      finished = true
-      signal?.removeEventListener('abort', onAbort)
-      controller.abort(reason ?? new Error('Stream cancelled'))
-    },
-  })
+    // A zero high-water mark makes `desiredSize` the negated count of unread notifications.
+    { highWaterMark: 0 },
+  )
 
   const result = streamExchangeAccess(
     client,
@@ -73,7 +92,17 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
     params,
     {
       onNotification: (notification) => {
-        if (!finished) sink?.enqueue(notification)
+        if (finished || sink == null) return
+        if (-(sink.desiredSize ?? 0) >= maxBuffered) {
+          const error = new RPCError({
+            code: EVENTS_ERROR.RESOURCE_EXHAUSTED,
+            message: `Stream consumer fell behind by more than ${maxBuffered} notifications`,
+          })
+          finish(error)
+          controller.abort(error)
+          return
+        }
+        sink.enqueue(notification)
       },
       onSettle: (reason, error) => {
         finish(reason === 'error' ? error : undefined)

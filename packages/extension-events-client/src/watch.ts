@@ -469,6 +469,16 @@ async function streamSession<T extends ContextTypes>(
         return 'reconnect'
       }
       const frame = toEventStreamFrame(next.value)
+      // Checked before the `active` gate: a stream may be terminated before it opens.
+      if (frame?.method === EVENTS_TERMINATED_METHOD) {
+        const { error } = frame.params
+        if (error.code === EVENTS_ERROR.RESOURCE_EXHAUSTED) {
+          // Fell behind the server's retention: resume from the last cursor; the next
+          // `active` reports the gap.
+          return 'reconnect'
+        }
+        throw new EventsWatchError(error)
+      }
       if (!active) {
         if (frame?.method !== EVENTS_ACTIVE_METHOD) {
           // A stream must open with `active`: treat anything else as a dead stream.
@@ -501,14 +511,6 @@ async function streamSession<T extends ContextTypes>(
         state.cursor = frame.params.cursor ?? state.cursor
       } else if (frame.method === EVENTS_ERROR_METHOD) {
         watcher.push({ type: 'error', error: frame.params.error })
-      } else if (frame.method === EVENTS_TERMINATED_METHOD) {
-        const { error } = frame.params
-        if (error.code === EVENTS_ERROR.RESOURCE_EXHAUSTED) {
-          // Fell behind the server's retention: resume from the last cursor; the next
-          // `active` reports the gap.
-          return 'reconnect'
-        }
-        throw new EventsWatchError(error)
       }
       if (watcher.full()) {
         return 'paused'
@@ -571,6 +573,9 @@ async function runPoll(
     cursor = after
     if (!result.hasMore) {
       await sleep(clampDelay(result.nextPollMs, POLL_FLOOR_MS), watcher.signal)
+    } else if (after === before) {
+      // `hasMore` without progress: polling again at once would spin on the same cursor.
+      await sleep(POLL_FLOOR_MS, watcher.signal)
     }
   }
 }

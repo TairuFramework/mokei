@@ -453,6 +453,23 @@ describe('events/stream', () => {
     expect(frames.at(-2)).toBe(terminated)
   })
 
+  test('a store tail that ends terminates the stream with INTERNAL_ERROR', async () => {
+    const store = createMemoryEventStore()
+    store.tail = () => new ReadableStream({ start: (controller) => controller.close() })
+    const { send, frame } = setup({ store })
+    const id = send('events/stream', stream(null))
+    expect((await frame(id)).method).toBe(EVENTS_ACTIVE_METHOD)
+    const terminated = await frame(id)
+    expect(terminated.method).toBe(EVENTS_TERMINATED_METHOD)
+    expect(terminated.params.error).toEqual({
+      code: INTERNAL_ERROR,
+      message: 'Event store tail ended',
+    })
+    const terminal = await frame(id)
+    expect(terminal.id).toBe(id)
+    expect(terminal.result.resultType).toBe('complete')
+  })
+
   test('client cancel mid-replay releases the tail and writes nothing after', async () => {
     const store = createMemoryEventStore()
     const tail = store.tail.bind(store)

@@ -42,8 +42,11 @@ for (;;) {
 - `listEvents({ cursor? })` - Fetch one page of event types.
 - `listAllEvents()` - Fetch every page of event types.
 - `poll(params)` - One `events/poll` request; rejects if the result is not a poll result.
-- `stream(params, { signal? })` - One `events/stream` request as `{ frames, result }`. Frames are
-  checked against their method's schema; anything else is dropped. No reconnects.
+- `stream(params, { signal?, maxBufferedNotifications? })` - One `events/stream` request as
+  `{ frames, result }`. Frames are checked against their method's schema; anything else is
+  dropped. No reconnects. Unread notifications are buffered up to `maxBufferedNotifications`
+  (default 1000); a consumer that falls further behind cancels the request and `frames` errors
+  with `ResourceExhausted` (-32025).
 - `watch({ name, arguments?, cursor?, maxAgeMs?, mode? }, { signal? })` - A `ReadableStream` of
   items:
   - `{ type: 'event', event, cursor }`: `cursor` is a safe point to resume from once the item is

@@ -271,7 +271,12 @@ export type SubscriptionHub = {
 export type CreateSubscriptionHubParams = {
   events: EventsSource<ServerEvents>
   tasks?: TaskManager
-  /** @internal Extensions attached to the hub at creation, see `attachExtensions`. */
+  /**
+   * Extensions attached to the hub at creation (by object identity), so their hub-wide
+   * notifications -- such as the Events extension's `notifications/events/list_changed` -- reach
+   * `subscriptions/listen` streams. Over HTTP, pass the same extension objects given to every
+   * per-POST server's `extensions`; a hub without them never sees those notifications.
+   */
   extensions?: ReadonlyArray<ServerExtension>
 }
 

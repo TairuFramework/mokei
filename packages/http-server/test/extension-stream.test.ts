@@ -463,4 +463,17 @@ describe('streaming extension methods on shutdown', () => {
     expect(terminal.result.resultType).toBe('complete')
     expect(await reader.next()).toBeUndefined()
   })
+
+  test('a stream server whose dispose rejects does not fail shutdown', async () => {
+    const context = setup()
+    const { response, writer } = await openStream(context, 1)
+    void writer.write(frame(1))
+    await response
+    const server = context.servers.at(-1) as ContextServer
+    const dispose = vi.spyOn(server, 'dispose').mockRejectedValueOnce(new Error('dispose failed'))
+    await expect(context.handler.shutdown()).resolves.toBeUndefined()
+    expect(dispose).toHaveBeenCalled()
+    dispose.mockRestore()
+    await server.dispose()
+  })
 })

@@ -173,7 +173,9 @@ async function watchEvents(
   const onStdoutError = () => end({ exitCode: 0 })
   process.stdout.on('error', onStdoutError)
 
-  // The cursor of the last event line flushed to stdout: resuming from it repeats nothing printed.
+  // The cursor of the last event line flushed to stdout. Resuming from it is at-least-once: in
+  // poll mode, events before the end of a batch carry the cursor from before the batch, so an
+  // interrupt mid-batch repeats the batch's events already printed.
   let cursor: string | null = params.cursor ?? null
   let hosted: HostedContext | undefined
   try {

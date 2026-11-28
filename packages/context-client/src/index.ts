@@ -18,7 +18,6 @@ export type {
   ClientTasks,
   ListenContribution,
   PagedResult,
-  StreamExchangeHandlers,
 } from './client.js'
 export { ContextClient, DEFAULT_LIST_MAX_PAGES } from './client.js'
 export {

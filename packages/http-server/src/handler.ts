@@ -1005,7 +1005,8 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       // Complete borrowed subscriptions before disposing the sessions that own their own hubs.
       await subscriptionHub?.endAllGracefully()
       // A graceful dispose writes the terminal of each open extension stream.
-      await Promise.all(Array.from(streamServers, (server) => server.dispose()))
+      // Settled, not all: one failing dispose must not skip the sessions below.
+      await Promise.allSettled(Array.from(streamServers, (server) => server.dispose()))
       await sessions.dispose()
     })()
     return shutdownPromise

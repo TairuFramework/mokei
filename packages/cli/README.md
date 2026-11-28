@@ -83,11 +83,13 @@ Options:
 `watch` prints `{"event":<occurrence>,"cursor":<cursor>}` on stdout for each event. On stderr it
 prints one JSON line for each gap (`{"gap":true,"cursor":<cursor>}`) and each recoverable error
 (`{"error":{...}}`), and on exit the cursor of the last event it printed (`{"cursor":<cursor>}`),
-to resume from with `--cursor`. A fatal error is printed as `{"error":{...},"fatal":true}` just
-before that cursor line.
+to resume from with `--cursor`. Resuming is at-least-once: an interrupt in the middle of a poll
+batch repeats the events of that batch already printed (dedupe on `eventId` if that matters). A
+fatal error is printed as `{"error":{...},"fatal":true}` just before that cursor line.
 
 - Exit 0 on SIGINT, SIGTERM or a closed stdout (`mokei events watch ... | head`).
-- Exit 1 on `terminated`, any other fatal watch error, or when the server process exits.
+- Exit 1 on a fatal watch error, including `terminated` with any code but `ResourceExhausted`
+  (-32025, which reconnects from the last cursor), or when the server process exits.
 - Exit 1 with a message when the negotiated revision does not support Events.
 
 The server's own stderr is not shown.

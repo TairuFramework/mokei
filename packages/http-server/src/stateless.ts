@@ -79,6 +79,8 @@ export function readRequestProtocolVersion(body: Record<string, unknown>): strin
 /**
  * The tracking of a stateless exchange served held open: a streaming extension method, which
  * answers over a stream that outlives any response deadline.
+ *
+ * @internal
  */
 export type HeldExchange = {
   onStart?: (teardown: () => void) => void
@@ -108,6 +110,8 @@ export type StatelessExchangeParams = {
    * request as a held exchange: it has no response deadline, and the exchange reports to the held
    * exchange's `onStart` and `onEnd` instead of this exchange's. A `Response` refuses the request
    * with it; `null` serves it as usual.
+   *
+   * @internal
    */
   hold?: (server: ContextServer) => HeldExchange | Response | null
   replayBufferSize: number

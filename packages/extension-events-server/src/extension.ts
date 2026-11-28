@@ -245,7 +245,12 @@ export function eventsServerExtension(
           await terminate(toErrorObject(error))
           return
         }
-        if (next.done || ended) return
+        if (ended) return
+        if (next.done) {
+          // A store's tail never ends on its own; ending here would leave heartbeats running.
+          await terminate({ code: INTERNAL_ERROR, message: 'Event store tail ended' })
+          return
+        }
         const event = next.value
         latest = event.cursor
         let matched: boolean

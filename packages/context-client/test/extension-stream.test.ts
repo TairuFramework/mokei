@@ -2,6 +2,7 @@ import { DirectTransports } from '@enkaku/transport'
 import type { ClientMessage, ServerMessage, ServerNotification } from '@mokei/context-protocol'
 import {
   EVENTS,
+  EVENTS_ERROR,
   EVENTS_HEARTBEAT_METHOD,
   EVENTS_LIST_CHANGED_METHOD,
   EVENTS_STREAM_METHOD,
@@ -213,6 +214,44 @@ describe('openStream', () => {
     const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS)
     await expect(result).rejects.toMatchObject({ code: -32023 })
     await expect(notifications.getReader().read()).rejects.toMatchObject({ code: -32023 })
+  })
+
+  test('overflowing maxBufferedNotifications errors notifications and cancels', async () => {
+    const { handler, opened } = streamingHandler()
+    const { client, sent } = setup({ handler })
+    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, {
+      maxBufferedNotifications: 3,
+    })
+    const { writer, request } = await opened
+    const aborted = defer<void>()
+    request.signal.addEventListener('abort', () => aborted.resolve())
+    for (const cursor of ['a', 'b', 'c', 'd']) {
+      await writer.write(heartbeat(cursor))
+    }
+    await aborted.promise
+    const reader = notifications.getReader()
+    await expect(reader.read()).rejects.toMatchObject({
+      code: EVENTS_ERROR.RESOURCE_EXHAUSTED,
+    })
+    expect(sent).toContainEqual(expect.objectContaining({ method: 'notifications/cancelled' }))
+    await expect(result).rejects.toThrow()
+  })
+
+  test('a consumer reading as it goes never overflows', async () => {
+    const { handler, opened } = streamingHandler()
+    const { client } = setup({ handler })
+    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, {
+      maxBufferedNotifications: 1,
+    })
+    const reader = notifications.getReader()
+    const { writer } = await opened
+    for (const cursor of ['a', 'b', 'c']) {
+      await writer.write(heartbeat(cursor))
+      expect((await reader.read()).value).toMatchObject({ params: { cursor } })
+    }
+    await writer.close()
+    expect((await reader.read()).done).toBe(true)
+    await expect(result).resolves.toMatchObject({ resultType: 'complete' })
   })
 
   test('a stream outlives the default request timeout', async () => {

@@ -15,7 +15,7 @@ npm install @mokei/extension-events-server
 ## Usage
 
 ```typescript
-import { ContextServer } from '@mokei/context-server'
+import { serveProcess } from '@mokei/context-server-node'
 import { createEventCatalog, eventsServerExtension } from '@mokei/extension-events-server'
 
 const catalog = createEventCatalog({
@@ -33,15 +33,49 @@ const catalog = createEventCatalog({
   ],
 })
 
-const server = new ContextServer({
+// Serves over stdio.
+serveProcess({
   name: 'orders',
   version: '1.0.0',
-  transport,
+  // Needed for `notifications/events/list_changed`, delivered over `subscriptions/listen`.
+  subscriptions: true,
   extensions: [eventsServerExtension(catalog)],
 })
 
 await catalog.emit('order.created', { orderId: 'o-123' })
 ```
+
+### List changes over HTTP
+
+`notifications/events/list_changed` travels on `subscriptions/listen` streams, so it needs a
+subscription hub. On stdio, `subscriptions: true` (as above) is enough. On Streamable HTTP, build
+the hub with `createSubscriptionHub` and give it the same extension object as every per-POST
+server; the hub attaches extensions by identity, and one it was not given never reaches listen
+streams:
+
+```typescript
+import { ContextServer, createSubscriptionHub } from '@mokei/context-server'
+import { serveHTTP } from '@mokei/http-server'
+
+const extension = eventsServerExtension(catalog)
+const subscriptionHub = createSubscriptionHub({ events, extensions: [extension] })
+
+await serveHTTP({
+  subscriptionHub,
+  createServer: ({ transport, subscriptionHub, connectionID }) =>
+    new ContextServer({
+      name: 'orders',
+      version: '1.0.0',
+      transport,
+      subscriptionHub,
+      connectionID,
+      extensions: [extension],
+    }),
+})
+```
+
+Here `events` is the hub's producer events source (`EventsSource<ServerEvents>`), shared by every
+per-POST server.
 
 ## API
 
