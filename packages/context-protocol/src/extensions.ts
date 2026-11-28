@@ -1,3 +1,4 @@
+import { EVENTS_EXTENSION } from './events.js'
 import { MISSING_REQUIRED_CLIENT_CAPABILITY } from './rpc.js'
 import { SKILLS_EXTENSION } from './skills.js'
 import { TASKS_EXTENSION } from './versions/2026-07-28.js'
@@ -37,10 +38,19 @@ export const SKILLS: ExtensionDefinition = {
   clientDeclaration: 'none',
 }
 
+export const EVENTS: ExtensionDefinition = {
+  id: EVENTS_EXTENSION,
+  protocolVersions: new Set<ProtocolVersion>(['2026-07-28']),
+  clientMethods: new Set(['events/list', 'events/poll', 'events/stream']),
+  serverMethods: new Set(),
+  clientDeclaration: 'none',
+}
+
 export const EXTENSIONS: ReadonlyArray<ExtensionDefinition> = [
   TASKS,
   OAUTH_CLIENT_CREDENTIALS,
   SKILLS,
+  EVENTS,
 ]
 
 export function extensionForClientMethod(

@@ -1,0 +1,218 @@
+import type { FromSchema, Schema } from '@sozai/schema'
+
+import { metadata, paginatedResult, result } from './rpc.js'
+
+/** Extension identifier of the Events extension. */
+export const EVENTS_EXTENSION = 'io.modelcontextprotocol/events'
+
+/** Error codes of the Events extension. */
+export const EVENTS_ERROR = {
+  NOT_FOUND: -32023,
+  FORBIDDEN: -32024,
+  RESOURCE_EXHAUSTED: -32025,
+  UNSUPPORTED: -32026,
+  CALLBACK_ENDPOINT_ERROR: -32027,
+} as const
+
+export const EVENTS_ACTIVE_METHOD = 'notifications/events/active'
+export const EVENTS_EVENT_METHOD = 'notifications/events/event'
+export const EVENTS_HEARTBEAT_METHOD = 'notifications/events/heartbeat'
+export const EVENTS_ERROR_METHOD = 'notifications/events/error'
+export const EVENTS_TERMINATED_METHOD = 'notifications/events/terminated'
+export const EVENTS_LIST_CHANGED_METHOD = 'notifications/events/list_changed'
+
+const nullableCursor = {
+  anyOf: [{ type: 'string' }, { type: 'null' }],
+} as const satisfies Schema
+
+const eventArguments = {
+  additionalProperties: {},
+  description: 'Arguments matching the event type `inputSchema`.',
+  type: 'object',
+} as const satisfies Schema
+
+export const eventDeliverySchema = {
+  description: 'Delivery mechanism an event type supports.',
+  enum: ['poll', 'push', 'webhook'],
+  type: 'string',
+} as const satisfies Schema
+export type EventDelivery = FromSchema<typeof eventDeliverySchema>
+
+export const eventTypeSchema = {
+  description: 'Description of an event type a server offers.',
+  properties: {
+    _meta: metadata,
+    name: { description: 'Unique event type name.', type: 'string' },
+    description: { type: 'string' },
+    delivery: { items: eventDeliverySchema, minItems: 1, type: 'array' },
+    inputSchema: {
+      additionalProperties: {},
+      description: 'JSON Schema of the arguments a subscription takes.',
+      type: 'object',
+    },
+    payloadSchema: {
+      additionalProperties: {},
+      description: 'JSON Schema of the `data` of an occurrence.',
+      type: 'object',
+    },
+  },
+  required: ['name', 'description', 'delivery', 'inputSchema', 'payloadSchema'],
+  type: 'object',
+} as const satisfies Schema
+export type EventType = FromSchema<typeof eventTypeSchema>
+
+export const eventOccurrenceSchema = {
+  description: 'A single occurrence of an event.',
+  properties: {
+    _meta: metadata,
+    eventId: { type: 'string' },
+    name: { type: 'string' },
+    timestamp: { description: 'ISO 8601 timestamp.', type: 'string' },
+    data: { additionalProperties: {}, type: 'object' },
+  },
+  required: ['eventId', 'name', 'timestamp', 'data'],
+  type: 'object',
+} as const satisfies Schema
+export type EventOccurrence = FromSchema<typeof eventOccurrenceSchema>
+
+export const listEventsParamsSchema = {
+  description: 'Params of an events/list request.',
+  properties: { cursor: { type: 'string' }, _meta: metadata },
+  additionalProperties: {},
+  type: 'object',
+} as const satisfies Schema
+export type ListEventsParams = FromSchema<typeof listEventsParamsSchema>
+
+export const listEventsResultSchema = {
+  description: 'Result of an events/list request.',
+  allOf: [
+    paginatedResult,
+    {
+      properties: { events: { items: eventTypeSchema, type: 'array' } },
+      required: ['events'],
+      type: 'object',
+    },
+  ],
+} as const satisfies Schema
+export type ListEventsResult = FromSchema<typeof listEventsResultSchema>
+
+export const pollEventsParamsSchema = {
+  description: 'Params of an events/poll request.',
+  properties: {
+    _meta: metadata,
+    name: { type: 'string' },
+    arguments: eventArguments,
+    cursor: nullableCursor,
+    maxAgeMs: { type: 'number' },
+    maxEvents: { type: 'number' },
+  },
+  required: ['name', 'arguments', 'cursor'],
+  type: 'object',
+} as const satisfies Schema
+export type PollEventsParams = FromSchema<typeof pollEventsParamsSchema>
+
+export const pollEventsResultSchema = {
+  description: 'Result of an events/poll request.',
+  allOf: [
+    result,
+    {
+      properties: {
+        events: { items: eventOccurrenceSchema, type: 'array' },
+        cursor: nullableCursor,
+        truncated: { type: 'boolean' },
+        hasMore: { type: 'boolean' },
+        nextPollMs: { type: 'number' },
+      },
+      required: ['events', 'cursor', 'truncated', 'hasMore', 'nextPollMs'],
+      type: 'object',
+    },
+  ],
+} as const satisfies Schema
+export type PollEventsResult = FromSchema<typeof pollEventsResultSchema>
+
+export const streamEventsParamsSchema = {
+  description: 'Params of an events/stream request.',
+  properties: {
+    _meta: metadata,
+    name: { type: 'string' },
+    arguments: eventArguments,
+    cursor: nullableCursor,
+    maxAgeMs: { type: 'number' },
+    heartbeatMs: { type: 'number' },
+  },
+  required: ['name', 'arguments', 'cursor'],
+  type: 'object',
+} as const satisfies Schema
+export type StreamEventsParams = FromSchema<typeof streamEventsParamsSchema>
+
+export const streamEventsResultSchema = {
+  description: 'Terminal result of an events/stream request.',
+  allOf: [
+    result,
+    {
+      properties: { resultType: { const: 'complete', type: 'string' } },
+      type: 'object',
+    },
+  ],
+} as const satisfies Schema
+export type StreamEventsResult = FromSchema<typeof streamEventsResultSchema>
+
+export const eventsActiveSchema = {
+  description: 'Params of notifications/events/active.',
+  properties: {
+    _meta: metadata,
+    cursor: nullableCursor,
+    truncated: { type: 'boolean' },
+    heartbeatMs: { type: 'number' },
+  },
+  required: ['cursor', 'truncated', 'heartbeatMs'],
+  type: 'object',
+} as const satisfies Schema
+export type EventsActive = FromSchema<typeof eventsActiveSchema>
+
+export const eventsEventSchema = {
+  description: 'Params of notifications/events/event: an occurrence plus the resume cursor.',
+  allOf: [
+    eventOccurrenceSchema,
+    {
+      properties: { cursor: nullableCursor },
+      required: ['cursor'],
+      type: 'object',
+    },
+  ],
+} as const satisfies Schema
+export type EventsEvent = FromSchema<typeof eventsEventSchema>
+
+export const eventsHeartbeatSchema = {
+  description: 'Params of notifications/events/heartbeat.',
+  properties: { _meta: metadata, cursor: nullableCursor },
+  required: ['cursor'],
+  type: 'object',
+} as const satisfies Schema
+export type EventsHeartbeat = FromSchema<typeof eventsHeartbeatSchema>
+
+const eventsErrorObject = {
+  properties: {
+    code: { type: 'integer' },
+    message: { type: 'string' },
+    data: {},
+  },
+  required: ['code', 'message'],
+  type: 'object',
+} as const satisfies Schema
+
+export const eventsErrorSchema = {
+  description: 'Params of notifications/events/error. Recoverable: the stream stays open.',
+  properties: { _meta: metadata, error: eventsErrorObject },
+  required: ['error'],
+  type: 'object',
+} as const satisfies Schema
+export type EventsError = FromSchema<typeof eventsErrorSchema>
+
+export const eventsTerminatedSchema = {
+  description: 'Params of notifications/events/terminated. Ends the stream.',
+  properties: { _meta: metadata, error: eventsErrorObject },
+  required: ['error'],
+  type: 'object',
+} as const satisfies Schema
+export type EventsTerminated = FromSchema<typeof eventsTerminatedSchema>
