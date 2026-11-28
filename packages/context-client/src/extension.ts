@@ -3,6 +3,8 @@ import type { RequestOptions } from '@mokei/context-rpc'
 
 import {
   type ContextClient,
+  type ListenContribution,
+  listenContributionAccess,
   listPagedAccess,
   type PagedResult,
   requireExtensionAccess,
@@ -41,4 +43,22 @@ export function listPaged<T extends ContextTypes>(
   listParams: ListParams<Record<string, unknown>>,
 ): Promise<PagedResult> {
   return listPagedAccess(client, method, key, send, listParams)
+}
+
+/**
+ * Contributes an extension's `subscriptions/listen` filter key and receives its notifications.
+ *
+ * - `filterKey: true` joins the listen filter while `enabled()` returns true; it is read each
+ *   time a listen opens. Registering an enabled contribution once the client is set up opens or
+ *   extends the listen, open-before-retire, as a `subscribeResource` change does.
+ * - Notifications of `method` delivered on the listen stream go to `listener`.
+ * - The returned function stops delivery at once; the key drops from the next listen opened.
+ *
+ * @internal
+ */
+export function onListenNotification<T extends ContextTypes>(
+  client: ContextClient<T>,
+  params: ListenContribution,
+): () => void {
+  return listenContributionAccess(client, params)
 }

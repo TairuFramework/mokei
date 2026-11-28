@@ -362,6 +362,44 @@ type ListPagedAccess = <T extends ContextTypes>(
 ) => Promise<PagedResult>
 
 /**
+ * How an extension stream's exchange settled: `result` on its terminal response, `error` on an
+ * error response, `cancel` when aborted locally, `closed` when the transport closed first.
+ *
+ * @internal
+ */
+export type StreamExchangeHandlers = {
+  onNotification: (notification: ServerNotification) => void
+  onSettle: (reason: 'result' | 'error' | 'cancel' | 'closed', error?: Error) => void
+}
+
+type StreamExchangeAccess = <T extends ContextTypes>(
+  client: ContextClient<T>,
+  method: string,
+  params: Record<string, unknown>,
+  handlers: StreamExchangeHandlers,
+  signal: AbortSignal,
+) => Promise<unknown>
+
+/**
+ * An extension's contribution to the client's `subscriptions/listen`: `filterKey: true` joins the
+ * filter of every listen opened while `enabled()` returns true, and notifications of `method`
+ * delivered on the listen stream go to `listener`.
+ *
+ * @internal
+ */
+export type ListenContribution = {
+  filterKey: string
+  method: string
+  enabled: () => boolean
+  listener: (notification: ServerNotification) => void
+}
+
+type ListenContributionAccess = <T extends ContextTypes>(
+  client: ContextClient<T>,
+  contribution: ListenContribution,
+) => () => void
+
+/**
  * Reach `ContextClient`'s private extension gate and pager without making them public. Installed
  * by the class's static block; only `extension.ts` calls them.
  *
@@ -370,6 +408,10 @@ type ListPagedAccess = <T extends ContextTypes>(
 export let requireExtensionAccess: RequireExtensionAccess
 /** @internal See {@link requireExtensionAccess}. */
 export let listPagedAccess: ListPagedAccess
+/** @internal See {@link requireExtensionAccess}. Only `stream.ts` calls it. */
+export let streamExchangeAccess: StreamExchangeAccess
+/** @internal See {@link requireExtensionAccess}. */
+export let listenContributionAccess: ListenContributionAccess
 
 const FIRST_EXCHANGE = Symbol('firstExchange')
 const ROUND = Symbol('round')
@@ -407,6 +449,8 @@ export class ContextClient<
   // Lazily created on auto-open (or a first `subscribeResource`), then reused. Owns the client's
   // one `subscriptions/listen` state machine (SEP-1391).
   #subscriptionDriver: SubscriptionDriver | null = null
+  // Extension listen contributions (`onListenNotification`), merged into every listen filter.
+  #listenContributions: Set<ListenContribution> = new Set()
   // Per-URI `resources/updated` listeners registered via `onResourceUpdated`.
   #resourceListeners: Map<string, Set<(notification: SubscriptionNotification) => void>> = new Map()
   // The filter the server acknowledged on the most recent listen, from the `acknowledged` frame.
@@ -462,6 +506,9 @@ export class ContextClient<
       client.#requireExtension(definition, method, options)
     listPagedAccess = (client, method, key, send, listParams) =>
       client.#listPaged(method, key, send, listParams)
+    streamExchangeAccess = (client, method, params, handlers, signal) =>
+      client.#openStreamExchange(method, params, handlers, signal)
+    listenContributionAccess = (client, contribution) => client.#addListenContribution(contribution)
   }
 
   get tasks(): ClientTasks {
@@ -725,19 +772,10 @@ export class ContextClient<
     })
     const first = firstContext ?? exchange.span.spanContext()
     return withActiveContext(exchange.context, async () => {
-      const trace = currentTraceMeta()
-      const base =
-        params != null && typeof params === 'object'
-          ? { ...(params as Record<string, unknown>) }
-          : {}
-      if (trace.traceparent != null) {
-        base._meta = { ...(base._meta as Record<string, unknown> | undefined), ...trace }
-      }
-      const decorated = protocol.decorateRequest(base, {
-        capabilities: this.#capabilitiesFor(protocol),
-        clientInfo: this.#clientInfo,
-        logLevel: this.#logLevel,
-      })
+      const decorated = this.#decorateParams(
+        protocol,
+        params != null && typeof params === 'object' ? (params as Record<string, unknown>) : {},
+      )
       // Charges the leg below against `maxTotalTimeout` too: that budget is documented (and, via
       // `runInputRequiredFlow`'s `startedAt`, implemented) as covering the leg that produced the
       // first suspension, not just the retries after it.
@@ -978,7 +1016,10 @@ export class ContextClient<
     if (protocol == null || !protocol.clientMethods.has('subscriptions/listen')) {
       return
     }
-    if (this.#serverCapabilitySnapshot?.resources?.subscribe !== true) {
+    if (
+      this.#serverCapabilitySnapshot?.resources?.subscribe !== true &&
+      !this.#hasEnabledListenContribution()
+    ) {
       return
     }
     this.#ensureSubscriptionDriver()
@@ -1404,6 +1445,7 @@ export class ContextClient<
       driver = new SubscriptionDriver({
         openListen: (filter, handlers) => this.#openResourceListen(filter, handlers),
         filter: this.#autoOpenFilter(),
+        extraFilter: () => this.#contributedListenFilter(),
         onNotification: (notification) => this.#handleSubscriptionNotification(notification),
         onError: (error) => this.#reportSubscriptionError(error),
         onRetry: (retry) => {
@@ -1432,6 +1474,121 @@ export class ContextClient<
     return filter
   }
 
+  /**
+   * The listen filter keys of every enabled extension contribution, read at each listen open.
+   * Kept apart from {@link ContextClient.#autoOpenFilter}, which the driver snapshots once: the
+   * core keys must survive a `*_list_changed` clearing the capability snapshot.
+   */
+  #contributedListenFilter(): SubscriptionFilter {
+    const filter: Record<string, unknown> = {}
+    for (const contribution of this.#listenContributions) {
+      if (contribution.enabled()) {
+        filter[contribution.filterKey] = true
+      }
+    }
+    return filter as SubscriptionFilter
+  }
+
+  #hasEnabledListenContribution(): boolean {
+    for (const contribution of this.#listenContributions) {
+      if (contribution.enabled()) return true
+    }
+    return false
+  }
+
+  /**
+   * Registers an extension listen contribution. Once setup is done, an enabled contribution opens
+   * (or re-opens, open-before-retire) the listen so its key takes effect; before that, setup's
+   * auto-open picks it up. Removal only stops routing: the key drops on the next listen.
+   */
+  #addListenContribution(contribution: ListenContribution): () => void {
+    const entry = { ...contribution }
+    this.#listenContributions.add(entry)
+    const protocol = this.#protocol
+    if (
+      this.#reading &&
+      !this.#closed.signal.aborted &&
+      protocol?.clientMethods.has('subscriptions/listen') === true &&
+      entry.enabled()
+    ) {
+      this.#ensureSubscriptionDriver()
+        .open()
+        .catch(() => {})
+    }
+    return () => {
+      this.#listenContributions.delete(entry)
+    }
+  }
+
+  /**
+   * Opens a held extension request (`ServerExtension.streaming` on the server) as a stream
+   * exchange: gated like the extension's other methods, no request timeout, and its frames routed
+   * by `_meta[subscriptionId]` through the same correlator as listen.
+   */
+  async #openStreamExchange(
+    method: string,
+    params: Record<string, unknown>,
+    handlers: StreamExchangeHandlers,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    await this.#ready
+    const protocol = this.#requireProtocol()
+    const definition = extensionForClientMethod(method, this.#registry)
+    if (definition == null || !protocol.clientMethods.has(method)) {
+      throw new MethodNotInRevisionError({ method, version: protocol.version })
+    }
+    await this.#requireExtension(definition, method, { signal })
+    signal.throwIfAborted()
+    const traced = this.#exchangeTracer.startOutgoing(method, params)
+    return withActiveContext(traced.context, () => {
+      const exchange = this._registerStreamExchange(
+        method,
+        this.#decorateParams(protocol, params),
+        {
+          onProgress: (value) => handlers.onNotification(value as ServerNotification),
+          onSettle: (settle) => {
+            if (settle.reason === 'error' && settle.error instanceof RPCError) {
+              traced.failRPC(settle.error)
+            } else if (settle.reason !== 'result') {
+              traced.fail(
+                settle.reason === 'cancel'
+                  ? 'cancelled'
+                  : settle.reason === 'closed'
+                    ? 'context.lost'
+                    : '_OTHER',
+                settle.error?.message,
+              )
+            }
+            handlers.onSettle(settle.reason, settle.error)
+          },
+        },
+        { signal, onRequestID: (id) => traced.setID(id) },
+      )
+      exchange.then(
+        (value) => traced.succeed(value),
+        () => {},
+      )
+      return exchange
+    })
+  }
+
+  /** Request params with the active trace context merged into `_meta`, then revision-decorated. */
+  #decorateParams(
+    protocol: ProtocolDefinition,
+    params: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const trace = currentTraceMeta()
+    const base = { ...params }
+    if (trace.traceparent != null) {
+      base._meta = { ...(base._meta as Record<string, unknown> | undefined), ...trace }
+    }
+    return protocol.decorateRequest(base, {
+      capabilities: this.#capabilitiesFor(protocol),
+      clientInfo: this.#clientInfo,
+      logLevel: this.#logLevel,
+    }) as Record<string, unknown>
+  }
+
   #openResourceListen(filter: SubscriptionFilter, handlers: ListenHandlers): ListenHandle {
     return this.#openListen(filter, {
       ...handlers,
@@ -1457,17 +1614,7 @@ export class ContextClient<
       notifications: filter,
     })
     return withActiveContext(traced.context, () => {
-      const protocol = this.#requireProtocol()
-      const trace = currentTraceMeta()
-      const base: Record<string, unknown> = { notifications: filter }
-      if (trace.traceparent != null) {
-        base._meta = { ...trace }
-      }
-      const params = protocol.decorateRequest(base, {
-        capabilities: this.#capabilitiesFor(protocol),
-        clientInfo: this.#clientInfo,
-        logLevel: this.#logLevel,
-      })
+      const params = this.#decorateParams(this.#requireProtocol(), { notifications: filter })
 
       const controller = new AbortController()
       let subscriptionId: RequestID | undefined
@@ -1575,6 +1722,15 @@ export class ContextClient<
         // Emitted in addition to the per-URI listeners above and the `#notifications` buffer push
         // below, so a consumer wiring on the client rather than per-URI still sees every update.
         void this.events.emit('resourceUpdated', { uri }).catch(() => {})
+      }
+    }
+    for (const contribution of this.#listenContributions) {
+      if (contribution.method === method) {
+        try {
+          contribution.listener(notification)
+        } catch (error) {
+          this.#reportSubscriptionError(toError(error))
+        }
       }
     }
     this.#pushNotification(notification)

@@ -52,6 +52,11 @@ export type SubscriptionDriverParams = {
   openListen: OpenListen
   /** Base filter (listChanged opt-ins); `resourceSubscriptions` is managed by the driver. */
   filter?: SubscriptionFilter
+  /**
+   * Filter keys merged over `filter` each time a stream opens (extension listen contributions),
+   * so a contribution registered or removed after construction reaches the next open.
+   */
+  extraFilter?: () => SubscriptionFilter
   /** Notification sink for delivered (non-`acknowledged`) frames. */
   onNotification?: (notification: SubscriptionNotification) => void
   /** Error sink for protocol errors and non-retryable reconnect failures. */
@@ -139,6 +144,7 @@ function realDelay(ms: number): Promise<void> {
 export class SubscriptionDriver {
   #openListen: OpenListen
   #baseFilter: SubscriptionFilter
+  #extraFilter?: () => SubscriptionFilter
   #onError?: (error: Error) => void
   #onRetry?: (retry: SubscriptionRetry) => void
   #backoffBaseMs: number
@@ -162,6 +168,7 @@ export class SubscriptionDriver {
   constructor(params: SubscriptionDriverParams) {
     this.#openListen = params.openListen
     this.#baseFilter = params.filter ?? {}
+    this.#extraFilter = params.extraFilter
     this.#onError = params.onError
     this.#onRetry = params.onRetry
     this.#backoffBaseMs = params.backoffBaseMs ?? DEFAULT_BACKOFF_BASE_MS
@@ -262,7 +269,11 @@ export class SubscriptionDriver {
   }
 
   #filterFor(resources: Set<string>): SubscriptionFilter {
-    return { ...this.#baseFilter, resourceSubscriptions: Array.from(resources).sort() }
+    return {
+      ...this.#baseFilter,
+      ...this.#extraFilter?.(),
+      resourceSubscriptions: Array.from(resources).sort(),
+    }
   }
 
   /**
