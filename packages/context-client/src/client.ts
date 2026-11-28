@@ -81,7 +81,7 @@ import {
 import { getMokeiLogger } from '@mokei/logger'
 import type { SpanContext } from '@opentelemetry/api'
 import { ROOT_CONTEXT, trace } from '@opentelemetry/api'
-import { lazy } from '@sozai/async'
+import { lazy, raceSignal } from '@sozai/async'
 import { withActiveContext } from '@sozai/otel'
 import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
@@ -1439,6 +1439,15 @@ export class ContextClient<
     return this.#honoredFilter
   }
 
+  /**
+   * Aborted once the transport closed, by `dispose()` or by the server ending the connection,
+   * with the close cause as its reason. The connection does not come back: every request sent
+   * from then on fails.
+   */
+  get closedSignal(): AbortSignal {
+    return this.#closed.signal
+  }
+
   #ensureSubscriptionDriver(): SubscriptionDriver {
     let driver = this.#subscriptionDriver
     if (driver == null) {
@@ -1531,7 +1540,9 @@ export class ContextClient<
     handlers: StreamExchangeHandlers,
     signal: AbortSignal,
   ): Promise<unknown> {
-    await this.#ready
+    // Raced against the signal: an abort while setup is pending ends the stream at once, before
+    // anything is sent.
+    await raceSignal(this.#ready, signal)
     const protocol = this.#requireProtocol()
     const definition = extensionForClientMethod(method, this.#registry)
     if (definition == null || !protocol.clientMethods.has(method)) {

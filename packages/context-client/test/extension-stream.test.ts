@@ -254,6 +254,68 @@ describe('openStream', () => {
     await expect(result).resolves.toMatchObject({ resultType: 'complete' })
   })
 
+  test('an abort before setup completes ends the stream without sending it', async () => {
+    // No server answers, so setup's `server/discover` never completes.
+    const pair = new DirectTransports<ServerMessage, ClientMessage>()
+    cleanup.push(() => pair.dispose())
+    const sent: Array<ClientMessage> = []
+    const clientWrite = pair.client.write.bind(pair.client)
+    pair.client.write = ((message: ClientMessage) => {
+      sent.push(message)
+      return clientWrite(message)
+    }) as typeof pair.client.write
+    const client = new ContextClient({
+      protocolVersion: '2026-07-28',
+      transport: pair.client,
+      extensions: [EVENTS],
+    })
+    cleanup.push(() => client.dispose())
+    const controller = new AbortController()
+    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, {
+      signal: controller.signal,
+    })
+    const reason = new Error('stop')
+    controller.abort(reason)
+    const settled = await Promise.race([
+      result.then(
+        () => 'resolved',
+        (error: unknown) => error,
+      ),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 200)),
+    ])
+    expect(settled).toBe(reason)
+    expect(await readAll(notifications)).toEqual([])
+    expect(sent.some((m) => (m as { method?: string }).method === EVENTS_STREAM_METHOD)).toBe(false)
+  })
+
+  test('a close without a terminal closes notifications and rejects result', async () => {
+    const { handler, opened } = streamingHandler()
+    const { client, server } = setup({ handler })
+    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS)
+    const reader = notifications.getReader()
+    const { writer } = await opened
+    await writer.write(heartbeat('a'))
+    expect((await reader.read()).value).toMatchObject({ params: { cursor: 'a' } })
+    // An abrupt end after a frame writes no terminal; closing the wire ends the exchange.
+    await writer.abort(new Error('gone'))
+    await server.dispose()
+    expect((await reader.read()).done).toBe(true)
+    await expect(result).rejects.toThrow()
+  })
+
+  test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    'maxBufferedNotifications %s throws TypeError',
+    (maxBufferedNotifications) => {
+      const { client, sent } = setup()
+      expect(() =>
+        openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, { maxBufferedNotifications }),
+      ).toThrow(TypeError)
+      expect(sent.some((m) => (m as { method?: string }).method === EVENTS_STREAM_METHOD)).toBe(
+        false,
+      )
+    },
+  )
+
   test('a stream outlives the default request timeout', async () => {
     const { handler, opened } = streamingHandler()
     const { client } = setup({ handler, requestTimeout: 50 })
@@ -317,6 +379,55 @@ describe('onListenNotification', () => {
     expect(last).not.toHaveProperty('eventsListChanged')
   })
 
+  test('a contribution registered before setup joins the auto-opened listen', async () => {
+    const { client, listens } = setup()
+    onListenNotification(client, {
+      filterKey: 'eventsListChanged',
+      method: EVENTS_LIST_CHANGED_METHOD,
+      enabled: () => true,
+      listener: () => {},
+    })
+    await client.discover()
+    await vi.waitFor(() => {
+      expect(client.subscriptionFilter).toMatchObject({ eventsListChanged: true })
+    })
+    expect(listens()).toHaveLength(1)
+    expect(listens()[0]).toMatchObject({ eventsListChanged: true })
+  })
+
+  test('an unsubscribed listener receives nothing more', async () => {
+    const { client, hub } = setup()
+    await client.discover()
+    const removed = vi.fn()
+    const kept = vi.fn()
+    const unsubscribe = onListenNotification(client, {
+      filterKey: 'eventsListChanged',
+      method: EVENTS_LIST_CHANGED_METHOD,
+      enabled: () => true,
+      listener: removed,
+    })
+    onListenNotification(client, {
+      filterKey: 'eventsListChanged',
+      method: EVENTS_LIST_CHANGED_METHOD,
+      enabled: () => true,
+      listener: kept,
+    })
+    await vi.waitFor(() => {
+      expect(client.subscriptionFilter).toMatchObject({ eventsListChanged: true })
+    })
+    unsubscribe()
+    await (await hub).notify('eventsListChanged', {
+      jsonrpc: '2.0',
+      method: EVENTS_LIST_CHANGED_METHOD,
+      params: {},
+    } as unknown as ServerNotification)
+    // Delivered to the listener still registered, so the notification did arrive.
+    await vi.waitFor(() => {
+      expect(kept).toHaveBeenCalledOnce()
+    })
+    expect(removed).not.toHaveBeenCalled()
+  })
+
   test('no contributions leaves the auto-open filter unchanged', async () => {
     const { client, listens } = setup({ resources: true })
     await client.discover()
@@ -339,5 +450,24 @@ describe('onListenNotification', () => {
       expect(client.subscriptionFilter).not.toBeNull()
     })
     expect(listens()).toEqual([{ resourcesListChanged: true, resourceSubscriptions: [] }])
+  })
+})
+
+describe('closedSignal', () => {
+  test('aborts when the client is disposed', async () => {
+    const { client } = setup()
+    await client.discover()
+    expect(client.closedSignal.aborted).toBe(false)
+    await client.dispose()
+    expect(client.closedSignal.aborted).toBe(true)
+  })
+
+  test('aborts when the server ends the connection', async () => {
+    const { client, server } = setup()
+    await client.discover()
+    await server.dispose()
+    await vi.waitFor(() => {
+      expect(client.closedSignal.aborted).toBe(true)
+    })
   })
 })

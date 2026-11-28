@@ -13,7 +13,8 @@ export type OpenStreamOptions = {
   /**
    * Most notifications held unread before the stream fails (default
    * {@link DEFAULT_MAX_BUFFERED_NOTIFICATIONS}). Past it the request is cancelled and
-   * `notifications` errors with an `RPCError` of code -32025 (resource exhausted).
+   * `notifications` errors with an `RPCError` of code -32025 (resource exhausted). Must be a
+   * positive integer: `openStream` throws a `TypeError` otherwise.
    */
   maxBufferedNotifications?: number
 }
@@ -37,7 +38,9 @@ export type OpenedStream<Result> = {
  * - An error response errors `notifications` and rejects `result` with the `RPCError`.
  * - A close with no terminal result closes `notifications`; `result` rejects.
  * - Unread notifications are bounded by `maxBufferedNotifications`: a consumer that falls that
- *   far behind cancels the request and `notifications` errors with -32025.
+ *   far behind cancels the request and `notifications` errors with -32025. A value that is not a
+ *   positive integer throws a `TypeError` before anything is sent.
+ * - An abort before the client finished its setup ends the stream at once, sending nothing.
  *
  * @internal
  */
@@ -47,6 +50,12 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
   params: Record<string, unknown>,
   options?: OpenStreamOptions,
 ): OpenedStream<Result> {
+  const maxBuffered = options?.maxBufferedNotifications ?? DEFAULT_MAX_BUFFERED_NOTIFICATIONS
+  if (!Number.isInteger(maxBuffered) || maxBuffered < 1) {
+    throw new TypeError(
+      `maxBufferedNotifications must be a positive integer, got ${String(maxBuffered)}`,
+    )
+  }
   const controller = new AbortController()
   const signal = options?.signal
   const onAbort = () => controller.abort(signal?.reason)
@@ -70,7 +79,6 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
     }
   }
 
-  const maxBuffered = options?.maxBufferedNotifications ?? DEFAULT_MAX_BUFFERED_NOTIFICATIONS
   const notifications = new ReadableStream<ServerNotification>(
     {
       start: (streamController) => {
