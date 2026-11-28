@@ -217,10 +217,18 @@ async function watchEvents(
           // The watch ends as soon as the server's stdout closes; the process exit, usually
           // reported just after, gets a moment to give the real reason first.
           if (client.closedSignal.aborted) {
-            await Promise.race([
-              stopped,
-              new Promise((resolve) => setTimeout(resolve, SERVER_EXIT_GRACE_MS).unref()),
-            ])
+            let timer: ReturnType<typeof setTimeout> | undefined
+            try {
+              await Promise.race([
+                stopped,
+                new Promise((resolve) => {
+                  timer = setTimeout(resolve, SERVER_EXIT_GRACE_MS)
+                  timer.unref()
+                }),
+              ])
+            } finally {
+              clearTimeout(timer)
+            }
           }
           end({ exitCode: 1, error: toErrorLine(error, client) })
           break

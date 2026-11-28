@@ -683,10 +683,12 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       throw new RPCError({
         code: UNSUPPORTED_PROTOCOL_VERSION,
         message: 'Unsupported protocol version',
-        data: {
-          supported: this.#protocolVersions,
-          requested,
-        },
+        // A request that failed the wire schema reaches here unvalidated (`#gateRequest`), so
+        // only a string `requested` is echoed back to the peer.
+        data:
+          typeof requested === 'string'
+            ? { supported: this.#protocolVersions, requested }
+            : { supported: this.#protocolVersions },
       })
     } else {
       protocol = PROTOCOLS[requested as ProtocolVersion]

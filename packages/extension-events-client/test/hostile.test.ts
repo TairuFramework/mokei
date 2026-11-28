@@ -156,6 +156,21 @@ describe('watch against a hostile server', () => {
     expect(requests('events/stream')).toHaveLength(1)
   })
 
+  test('an external abort removes the closed-client listener', async () => {
+    const { client, events, stream } = fakeSetup()
+    const added = vi.spyOn(client.closedSignal, 'addEventListener')
+    const removed = vi.spyOn(client.closedSignal, 'removeEventListener')
+    const controller = new AbortController()
+    const watched = collect(events.watch({ name: 'ticks' }, { signal: controller.signal }))
+    const first = await stream(0)
+    await first.write(...frames.active('c0'))
+    const listener = added.mock.calls.find(([type]) => type === 'abort')?.[1]
+    expect(listener).toBeDefined()
+    controller.abort()
+    await watched.finished
+    expect(removed).toHaveBeenCalledWith('abort', listener)
+  })
+
   test('a closed client ends a polling watch instead of retrying', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
     const { client, events, pair, requests } = fakeSetup({

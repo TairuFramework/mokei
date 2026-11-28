@@ -8,6 +8,7 @@ import {
   META_PROTOCOL_VERSION,
   METHOD_NOT_FOUND,
   type ProtocolVersion,
+  UNSUPPORTED_PROTOCOL_VERSION,
 } from '@mokei/context-protocol'
 import { afterEach, describe, expect, test } from 'vitest'
 
@@ -132,6 +133,36 @@ describe('2026-07-28', () => {
     expect(response.error).toMatchObject({
       code: INVALID_PARAMS,
       data: { [ENVELOPE_VIOLATION]: true },
+    })
+  })
+
+  test.each([
+    ['an object', { injected: '<script>' }],
+    ['a number', 7],
+  ])('a non-string protocol version (%s) is not echoed back', async (_, version) => {
+    // The `_meta` of a request that failed the wire schema is unvalidated: the error names the
+    // supported revisions but does not reflect a non-string value back to the peer.
+    const send = setup(['2026-07-28'])
+    const response = await send({
+      method: 'tools/call',
+      params: { _meta: { [META_PROTOCOL_VERSION]: version, [META_CLIENT_CAPABILITIES]: {} } },
+    })
+    expect(response.error).toEqual({
+      code: UNSUPPORTED_PROTOCOL_VERSION,
+      message: 'Unsupported protocol version',
+      data: { supported: ['2026-07-28'] },
+    })
+  })
+
+  test('a string protocol version is echoed back', async () => {
+    const send = setup(['2026-07-28'])
+    const response = await send({
+      method: 'tools/list',
+      params: { _meta: { [META_PROTOCOL_VERSION]: '2099-01-01', [META_CLIENT_CAPABILITIES]: {} } },
+    })
+    expect(response.error).toMatchObject({
+      code: UNSUPPORTED_PROTOCOL_VERSION,
+      data: { supported: ['2026-07-28'], requested: '2099-01-01' },
     })
   })
 
