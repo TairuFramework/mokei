@@ -21,7 +21,12 @@ import {
   streamEventsParamsSchema,
   streamEventsResultSchema,
 } from '../src/events.js'
-import { EVENTS, extensionForClientMethod, MCP_NAME_HEADER_SOURCE } from '../src/index.js'
+import {
+  EVENTS,
+  extensionForClientMethod,
+  MCP_NAME_HEADER_SOURCE,
+  PROTOCOLS,
+} from '../src/index.js'
 import { subscriptionFilter } from '../src/subscriptions.js'
 
 function ok(schema: Parameters<typeof createValidator>[0], value: unknown) {
@@ -149,5 +154,94 @@ describe('events schemas', () => {
   test('listen filter accepts eventsListChanged', () => {
     ok(subscriptionFilter, { eventsListChanged: true })
     bad(subscriptionFilter, { eventsListChanged: 'yes' })
+  })
+})
+
+describe('events on protocol revisions', () => {
+  const current = PROTOCOLS['2026-07-28']
+  const previous = PROTOCOLS['2025-11-25']
+  const validateClient = createValidator(current.clientMessage)
+  const validateServer = createValidator(current.serverMessage)
+  const Meta = {
+    'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+    'io.modelcontextprotocol/clientInfo': { name: 'ExampleClient', version: '1.0.0' },
+    'io.modelcontextprotocol/clientCapabilities': {},
+  }
+  const Sub = { 'io.modelcontextprotocol/subscriptionId': 7 }
+  const clientOk = (value: unknown) => expect(validateClient(value).issues).toBeUndefined()
+  const serverOk = (value: unknown) => expect(validateServer(value).issues).toBeUndefined()
+
+  test('clientMessage accepts events requests', () => {
+    clientOk({ jsonrpc: '2.0', id: 1, method: 'events/list', params: { _meta: Meta } })
+    clientOk({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'events/poll',
+      params: { _meta: Meta, name: 'build.finished', arguments: {}, cursor: null },
+    })
+    clientOk({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'events/stream',
+      params: { _meta: Meta, name: 'build.finished', arguments: {}, cursor: 'c' },
+    })
+    expect(
+      validateClient({ jsonrpc: '2.0', id: 4, method: 'events/poll', params: { _meta: Meta } })
+        .issues,
+    ).toBeDefined()
+  })
+
+  test('clientMethods lists events methods on 2026-07-28 only', () => {
+    for (const method of ['events/list', 'events/poll', 'events/stream']) {
+      expect(current.clientMethods.has(method)).toBe(true)
+      expect(previous.clientMethods.has(method)).toBe(false)
+    }
+    const rejected = createValidator(previous.clientMessage)({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'events/poll',
+      params: { name: 'build.finished', arguments: {}, cursor: null },
+    })
+    expect(rejected.issues).toBeDefined()
+  })
+
+  test('serverMessage accepts events results', () => {
+    serverOk({
+      jsonrpc: '2.0',
+      id: 1,
+      result: { resultType: 'complete', events: [EVENT_TYPE] },
+    })
+    serverOk({
+      jsonrpc: '2.0',
+      id: 2,
+      result: {
+        resultType: 'complete',
+        events: [OCCURRENCE],
+        cursor: 'c',
+        truncated: false,
+        hasMore: false,
+        nextPollMs: 5000,
+      },
+    })
+    serverOk({ jsonrpc: '2.0', id: 3, result: { resultType: 'complete' } })
+  })
+
+  test('serverMessage accepts events notifications', () => {
+    const error = { code: EVENTS_ERROR.NOT_FOUND, message: 'gone' }
+    const frames: Array<[string, Record<string, unknown>]> = [
+      ['active', { cursor: null, truncated: false, heartbeatMs: 30000 }],
+      ['event', { ...OCCURRENCE, cursor: 'c' }],
+      ['heartbeat', { cursor: 'c' }],
+      ['error', { error }],
+      ['terminated', { error }],
+      ['list_changed', {}],
+    ]
+    for (const [name, params] of frames) {
+      serverOk({
+        jsonrpc: '2.0',
+        method: `notifications/events/${name}`,
+        params: { ...params, _meta: Sub },
+      })
+    }
   })
 })

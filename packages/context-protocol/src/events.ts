@@ -1,6 +1,13 @@
 import type { FromSchema, Schema } from '@sozai/schema'
 
-import { metadata, paginatedResult, result } from './rpc.js'
+import {
+  metadata,
+  notification,
+  paginatedRequest,
+  paginatedResult,
+  request,
+  result,
+} from './rpc.js'
 
 /** Extension identifier of the Events extension. */
 export const EVENTS_EXTENSION = 'io.modelcontextprotocol/events'
@@ -216,3 +223,95 @@ export const eventsTerminatedSchema = {
   type: 'object',
 } as const satisfies Schema
 export type EventsTerminated = FromSchema<typeof eventsTerminatedSchema>
+
+export const EVENTS_LIST_METHOD = 'events/list'
+export const EVENTS_POLL_METHOD = 'events/poll'
+export const EVENTS_STREAM_METHOD = 'events/stream'
+
+export const listEventsRequest = {
+  description: 'Sent from the client to request the event types the server offers.',
+  allOf: [
+    paginatedRequest,
+    {
+      properties: {
+        method: { const: EVENTS_LIST_METHOD, type: 'string' },
+        params: listEventsParamsSchema,
+      },
+      required: ['method'],
+      type: 'object',
+    },
+  ],
+} as const satisfies Schema
+export type ListEventsRequest = FromSchema<typeof listEventsRequest>
+
+export const pollEventsRequest = {
+  description: 'Sent from the client to poll for occurrences of an event type.',
+  allOf: [
+    request,
+    {
+      properties: {
+        method: { const: EVENTS_POLL_METHOD, type: 'string' },
+        params: pollEventsParamsSchema,
+      },
+      required: ['method', 'params'],
+      type: 'object',
+    },
+  ],
+} as const satisfies Schema
+export type PollEventsRequest = FromSchema<typeof pollEventsRequest>
+
+export const streamEventsRequest = {
+  description: 'Sent from the client to stream occurrences of an event type.',
+  allOf: [
+    request,
+    {
+      properties: {
+        method: { const: EVENTS_STREAM_METHOD, type: 'string' },
+        params: streamEventsParamsSchema,
+      },
+      required: ['method', 'params'],
+      type: 'object',
+    },
+  ],
+} as const satisfies Schema
+export type StreamEventsRequest = FromSchema<typeof streamEventsRequest>
+
+function eventsNotification<M extends string, P extends Schema>(method: M, params: P) {
+  return {
+    allOf: [
+      notification,
+      {
+        properties: { method: { const: method, type: 'string' }, params },
+        required: ['method', 'params'],
+        type: 'object',
+      },
+    ],
+  } as const satisfies Schema
+}
+
+export const eventsActiveNotification = eventsNotification(EVENTS_ACTIVE_METHOD, eventsActiveSchema)
+export type EventsActiveNotification = FromSchema<typeof eventsActiveNotification>
+
+export const eventsEventNotification = eventsNotification(EVENTS_EVENT_METHOD, eventsEventSchema)
+export type EventsEventNotification = FromSchema<typeof eventsEventNotification>
+
+export const eventsHeartbeatNotification = eventsNotification(
+  EVENTS_HEARTBEAT_METHOD,
+  eventsHeartbeatSchema,
+)
+export type EventsHeartbeatNotification = FromSchema<typeof eventsHeartbeatNotification>
+
+export const eventsErrorNotification = eventsNotification(EVENTS_ERROR_METHOD, eventsErrorSchema)
+export type EventsErrorNotification = FromSchema<typeof eventsErrorNotification>
+
+export const eventsTerminatedNotification = eventsNotification(
+  EVENTS_TERMINATED_METHOD,
+  eventsTerminatedSchema,
+)
+export type EventsTerminatedNotification = FromSchema<typeof eventsTerminatedNotification>
+
+export const eventsListChangedNotification = eventsNotification(EVENTS_LIST_CHANGED_METHOD, {
+  properties: { _meta: metadata },
+  type: 'object',
+} as const satisfies Schema)
+export type EventsListChangedNotification = FromSchema<typeof eventsListChangedNotification>
