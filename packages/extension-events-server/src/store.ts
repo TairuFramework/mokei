@@ -50,7 +50,7 @@ export type EventStore = {
 }
 
 export type MemoryEventStoreOptions = {
-  /** Events retained per event type, also the bound of each tail. Default 1000. */
+  /** Events retained per event type, also how far a tail consumer may fall behind. Default 1000. */
   maxEventsPerType?: number
   /** Retention by age, in milliseconds since append. Default 1 hour. */
   maxAgeMs?: number
@@ -61,7 +61,12 @@ export const DEFAULT_MAX_EVENT_AGE_MS = 3_600_000
 
 type Entry = { event: StoredEvent; seq: number; appendedAt: number }
 
-type Tail = { push: (entry: Entry) => void }
+type Tail = {
+  /** An entry was appended to the stream. */
+  appended: () => void
+  /** An entry was evicted from the stream by retention. */
+  evicted: (entry: Entry) => void
+}
 
 type Stream = {
   entries: Array<Entry>
@@ -79,8 +84,9 @@ const CURSOR_SEQ = /^[1-9]\d*$/
 /**
  * In-memory `EventStore`. Each event type keeps a ring of up to `maxEventsPerType` events,
  * pruned by `maxAgeMs` on append and read. Cursors encode a per-store epoch plus a monotonic
- * sequence. Each tail is bounded by `maxEventsPerType` unread events: a consumer falling further
- * behind errors its stream with `RESOURCE_EXHAUSTED` instead of growing memory.
+ * sequence. Tails read lazily from the ring and buffer nothing of their own: a consumer whose
+ * next unread event is evicted (by count or age) errors its stream with `RESOURCE_EXHAUSTED`
+ * instead of growing memory.
  */
 export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): EventStore {
   const maxEventsPerType = options.maxEventsPerType ?? DEFAULT_MAX_EVENTS_PER_TYPE
@@ -104,6 +110,9 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
     const evicted = stream.entries.shift()
     if (evicted != null) {
       stream.evictedThrough = evicted.seq
+      for (const tail of stream.tails) {
+        tail.evicted(evicted)
+      }
     }
   }
 
@@ -114,6 +123,21 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
       evictFirst(stream)
       oldestEntry = stream.entries[0]
     }
+  }
+
+  /** The first retained entry after `seq`, by binary search over the ordered ring. */
+  const firstAfter = (stream: Stream, seq: number): Entry | undefined => {
+    let low = 0
+    let high = stream.entries.length
+    while (low < high) {
+      const middle = (low + high) >>> 1
+      if ((stream.entries[middle]?.seq ?? 0) <= seq) {
+        low = middle + 1
+      } else {
+        high = middle
+      }
+    }
+    return stream.entries[low]
   }
 
   const parse = (cursor: string | null): Position => {
@@ -173,7 +197,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
       }
       prune(stream)
       for (const tail of stream.tails) {
-        tail.push(entry)
+        tail.appended()
       }
       return entry.event
     },
@@ -220,54 +244,100 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
     },
 
     tail({ name, after, notBefore, signal }) {
-      let unregister = (): void => {}
+      const stream = getStream(name)
+      prune(stream)
+      // The position is the sequence of the last event delivered or skipped. Events are pulled
+      // lazily from the ring by position, so the retained replay and the live events are read
+      // the same way: no seam, no gap, no duplicate, and no buffer beyond the ring itself.
+      let position = startOf(stream, after, parse(after))
+      // `notBefore` applies to the replay: the events retained when the tail opens.
+      const replayThrough = stream.headSeq
+      const floor = notBefore == null ? Number.NaN : Date.parse(notBefore)
+      const skips = (entry: Entry): boolean => {
+        return (
+          entry.seq <= replayThrough &&
+          !Number.isNaN(floor) &&
+          Date.parse(entry.event.timestamp) < floor
+        )
+      }
+
+      let done = false
+      let waiting: (() => void) | null = null
+      let controller: ReadableStreamDefaultController<StoredEvent> | null = null
+      const wake = (): void => {
+        const resolve = waiting
+        waiting = null
+        resolve?.()
+      }
+      const finish = (error?: RPCError): void => {
+        if (done) {
+          return
+        }
+        done = true
+        stream.tails.delete(tail)
+        signal.removeEventListener('abort', onAbort)
+        if (error == null) {
+          controller?.close()
+        } else {
+          controller?.error(error)
+        }
+        wake()
+      }
+      const tail: Tail = {
+        appended: wake,
+        evicted(entry) {
+          if (entry.seq > position && !skips(entry)) {
+            finish(
+              new RPCError({
+                code: EVENTS_ERROR.RESOURCE_EXHAUSTED,
+                message: `Event stream consumer for ${name} fell behind the retained events`,
+              }),
+            )
+          }
+        },
+      }
+      const onAbort = (): void => {
+        finish()
+      }
+
       return new ReadableStream<StoredEvent>(
         {
-          // Called synchronously by the constructor: the replay snapshot and the live
-          // registration happen in the same turn, so no append falls between them.
-          start(controller) {
+          start(streamController) {
+            controller = streamController
             if (signal.aborted) {
-              controller.close()
+              finish()
               return
-            }
-            const stream = getStream(name)
-            prune(stream)
-            const start = startOf(stream, after, parse(after))
-            for (const entry of select(stream, start, notBefore).kept) {
-              controller.enqueue(entry.event)
-            }
-
-            const tail: Tail = {
-              push(entry) {
-                if ((controller.desiredSize ?? 0) <= 0) {
-                  unregister()
-                  controller.error(
-                    new RPCError({
-                      code: EVENTS_ERROR.RESOURCE_EXHAUSTED,
-                      message: `Event stream consumer for ${name} fell ${maxEventsPerType} events behind`,
-                    }),
-                  )
-                  return
-                }
-                controller.enqueue(entry.event)
-              },
-            }
-            const onAbort = (): void => {
-              unregister()
-              controller.close()
-            }
-            unregister = () => {
-              stream.tails.delete(tail)
-              signal.removeEventListener('abort', onAbort)
             }
             stream.tails.add(tail)
             signal.addEventListener('abort', onAbort, { once: true })
           },
+          async pull(streamController) {
+            while (!done) {
+              prune(stream)
+              const next = done ? undefined : firstAfter(stream, position)
+              if (next == null) {
+                if (!done) {
+                  await new Promise<void>((resolve) => {
+                    waiting = resolve
+                  })
+                }
+                continue
+              }
+              position = next.seq
+              if (!skips(next)) {
+                streamController.enqueue(next.event)
+                return
+              }
+            }
+          },
           cancel() {
-            unregister()
+            done = true
+            stream.tails.delete(tail)
+            signal.removeEventListener('abort', onAbort)
+            wake()
           },
         },
-        new CountQueuingStrategy({ highWaterMark: maxEventsPerType }),
+        new CountQueuingStrategy({ highWaterMark: 0 }),
       )
     },
 

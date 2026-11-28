@@ -62,6 +62,7 @@ const response = await session.chat({
 | `@mokei/extension-skills-server` | Skills MCP extension server support |
 | `@mokei/extension-skills-client` | Skills MCP extension client support |
 | `@mokei/extension-skills-node` | Skills MCP extension Node loader |
+| `@mokei/extension-events-server` | Events MCP extension server support |
 | `@mokei/host` | Multi-context orchestrator |
 | `@mokei/session` | Portable chat and agent sessions |
 | `@mokei/session-node` | Node stdio session support |

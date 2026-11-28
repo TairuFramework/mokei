@@ -374,7 +374,54 @@ describe('createMemoryEventStore', () => {
     await expect(store.append(occurrence())).resolves.toBeDefined()
   })
 
-  test('a full replay counts against the tail bound', async () => {
+  test('a tail opened over a full ring survives a live append and delivers every event', async () => {
+    const store = createMemoryEventStore()
+    const appended: Array<StoredEvent> = []
+    for (let i = 0; i < 1000; i++) {
+      appended.push(await store.append(occurrence()))
+    }
+    const controller = new AbortController()
+    const reader = store
+      .tail({ name: 'test.event', after: null, signal: controller.signal })
+      .getReader()
+    // Reading has started, so the live append evicts an event already delivered
+    const received = await readAll(reader, 1)
+    appended.push(await store.append(occurrence()))
+    received.push(...(await readAll(reader, 1000)))
+    expect(received.map((event) => event.cursor)).toEqual(appended.map((event) => event.cursor))
+    controller.abort()
+  })
+
+  test('a slow consumer of a large replay is safe until its position is evicted', async () => {
+    const store = createMemoryEventStore({ maxEventsPerType: 10 })
+    for (let i = 0; i < 10; i++) {
+      await store.append(occurrence())
+    }
+    const controller = new AbortController()
+    const reader = store
+      .tail({ name: 'test.event', after: null, signal: controller.signal })
+      .getReader()
+    // Opening a tail over a full ring buffers nothing and errors nothing
+    const replayed = await readAll(reader, 5)
+    expect(replayed).toHaveLength(5)
+    // Five evictions only drop events already read
+    for (let i = 0; i < 5; i++) {
+      await store.append(occurrence())
+    }
+    expect(await readAll(reader, 3)).toHaveLength(3)
+    // The consumer stops reading: the fourth eviction drops its next unread event
+    for (let i = 0; i < 4; i++) {
+      await store.append(occurrence())
+    }
+    const error = await reader.read().then(
+      () => null,
+      (reason: unknown) => reason,
+    )
+    expect(error).toBeInstanceOf(RPCError)
+    expect((error as RPCError).code).toBe(EVENTS_ERROR.RESOURCE_EXHAUSTED)
+  })
+
+  test('a tail that never reads errors once its position is evicted', async () => {
     const store = createMemoryEventStore({ maxEventsPerType: 3 })
     for (let i = 0; i < 3; i++) {
       await store.append(occurrence())
@@ -384,6 +431,24 @@ describe('createMemoryEventStore', () => {
       .tail({ name: 'test.event', after: null, signal: controller.signal })
       .getReader()
     await store.append(occurrence())
+    const error = await reader.read().then(
+      () => null,
+      (reason: unknown) => reason,
+    )
+    expect(error).toBeInstanceOf(RPCError)
+    expect((error as RPCError).code).toBe(EVENTS_ERROR.RESOURCE_EXHAUSTED)
+  })
+
+  test('an unread event aging out errors the tail', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const store = createMemoryEventStore({ maxAgeMs: 1000 })
+    await store.append(occurrence())
+    const controller = new AbortController()
+    const reader = store
+      .tail({ name: 'test.event', after: null, signal: controller.signal })
+      .getReader()
+    vi.setSystemTime(new Date('2026-01-01T00:00:02Z'))
     await expect(reader.read()).rejects.toBeInstanceOf(RPCError)
   })
 })

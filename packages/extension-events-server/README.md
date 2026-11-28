@@ -41,8 +41,9 @@ await catalog.emit('order.created', { orderId: 'o-123' })
   types. Delivery defaults to `poll` and `push`; webhook delivery is not supported. An
   `inputSchema` carrying an `x-mcp-header` annotation is rejected.
 - `createMemoryEventStore({ maxEventsPerType?, maxAgeMs? })` - In-memory `EventStore` keeping up
-  to 1000 events per type for 1 hour by default. A live tail consumer falling `maxEventsPerType`
-  events behind gets a `ResourceExhausted` error instead of growing memory.
+  to 1000 events per type for 1 hour by default. Tails read lazily from the retained events; a
+  consumer whose next unread event is evicted gets a `ResourceExhausted` error instead of growing
+  memory.
 - `EventStore` - The interface for custom backends: `append`, `read`, `tail` and `head`. Cursors
   are opaque strings owned by the store; an unknown cursor reads from the oldest retained event
   with `truncated: true`.
