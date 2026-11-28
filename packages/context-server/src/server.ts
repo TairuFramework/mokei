@@ -151,10 +151,18 @@ const LOGGING_LEVELS: Record<LoggingLevel, number> = {
  * `2026-07-28`-only server) must fail with `METHOD_NOT_FOUND`/`UNSUPPORTED_PROTOCOL_VERSION`
  * from `#resolveProtocol` -- a semantic decision -- rather than `INVALID_REQUEST` from the wire
  * parser, which cannot tell "malformed" from "not what this server was configured to speak."
+ * A request this union rejects is classified by `#gateRequest` (the RPC layer's
+ * `assertMethodServed` hook): `METHOD_NOT_FOUND` when its method is not served,
+ * `INVALID_PARAMS` when it is; only a malformed JSON-RPC envelope stays `INVALID_REQUEST`.
  */
 const validateClientMessage = createValidator<Schema, ClientMessage>({
   anyOf: PROTOCOL_VERSIONS.map((version) => PROTOCOLS[version].clientMessage),
 } as Schema)
+
+/** Request methods any registered revision defines -- every other method is unknown outright. */
+const KNOWN_CLIENT_METHODS: ReadonlySet<string> = new Set(
+  PROTOCOL_VERSIONS.flatMap((version) => Array.from(PROTOCOLS[version].clientMethods)),
+)
 
 function requireExtension(
   definition: ExtensionDefinition,
@@ -330,6 +338,10 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     super({
       transport: params.transport,
       validateMessageIn: validateClientMessage,
+      // The same gate a valid request passes, so "is this method served" has one answer.
+      assertMethodServed: (request) => {
+        this.#gateRequest(request as ClientRequest)
+      },
       maxConcurrentRequests: params.maxConcurrentRequests,
       maxQueuedRequests: params.maxQueuedRequests,
       onError: params.onError,
@@ -751,19 +763,30 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     }
   }
 
-  async _handleRequest(
-    request: ClientRequest,
-    signal: AbortSignal,
-  ): Promise<ServerResult | HeldResponse<ServerResult>> {
-    const protocol = this.#resolveProtocol(request)
-    if (!protocol.clientMethods.has(request.method)) {
-      throw new RPCError({
+  /**
+   * Decides whether this server serves `request`'s method, before anything reads its params:
+   * resolves the revision, then refuses a method that revision (or this server's extension
+   * configuration) does not serve with `METHOD_NOT_FOUND`, and an extension method the client did
+   * not declare with `MISSING_REQUIRED_CLIENT_CAPABILITY`. `#resolveProtocol`'s own errors pass
+   * through. Shared by `_handleRequest` and the RPC layer's `assertMethodServed`, which runs it on
+   * a request that failed the wire schema -- so it reads nothing beyond the method and `_meta`.
+   */
+  #gateRequest(request: ClientRequest): {
+    protocol: ProtocolDefinition
+    clientCapabilities: ClientCapabilities
+  } {
+    const unsupported = () =>
+      new RPCError({
         code: METHOD_NOT_FOUND,
         message: `Unsupported method: ${request.method}`,
       })
+    // Unknown to every revision: no revision to resolve could serve it.
+    if (!KNOWN_CLIENT_METHODS.has(request.method)) {
+      throw unsupported()
     }
-    if (request.method === 'ping') {
-      return {}
+    const protocol = this.#resolveProtocol(request)
+    if (!protocol.clientMethods.has(request.method)) {
+      throw unsupported()
     }
     const clientCapabilities = this.#clientCapabilitiesFor(request, protocol)
     const definition = extensionForClientMethod(request.method, this.#registry)
@@ -772,10 +795,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         !this.#extensions.has(definition.id) ||
         !definition.protocolVersions.has(protocol.version)
       ) {
-        throw new RPCError({
-          code: METHOD_NOT_FOUND,
-          message: `Unsupported method: ${request.method}`,
-        })
+        throw unsupported()
       }
       // An extension whose clients declare nothing is served to any client once advertised.
       if (definition.clientDeclaration !== 'none') {
@@ -784,11 +804,19 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       // A configured extension answers only the methods it has handlers for, never the core.
       const extension = this.#serverExtensions.get(definition.id)
       if (extension != null && this.#handlerFor(extension, request.method) == null) {
-        throw new RPCError({
-          code: METHOD_NOT_FOUND,
-          message: `Unsupported method: ${request.method}`,
-        })
+        throw unsupported()
       }
+    }
+    return { protocol, clientCapabilities }
+  }
+
+  async _handleRequest(
+    request: ClientRequest,
+    signal: AbortSignal,
+  ): Promise<ServerResult | HeldResponse<ServerResult>> {
+    const { protocol, clientCapabilities } = this.#gateRequest(request)
+    if (request.method === 'ping') {
+      return {}
     }
     const meta = (request.params as Record<string, unknown> | undefined)?._meta as
       | Record<string, unknown>

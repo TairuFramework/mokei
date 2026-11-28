@@ -164,6 +164,11 @@ const SERVER_MESSAGE_VALIDATORS: Record<ProtocolVersion, Validator<ServerMessage
  */
 const validateAnyServerMessage = createValidator<Schema, ServerMessage>(serverMessage)
 
+/** Request methods any registered revision lets a server send, for an unresolved revision. */
+const ANY_SERVER_METHODS: ReadonlySet<string> = new Set(
+  PROTOCOL_VERSIONS.flatMap((version) => Array.from(PROTOCOLS[version].serverMethods)),
+)
+
 export const DEFAULT_CLIENT_INFO: Implementation = {
   name: 'Mokei',
   version: MOKEI_VERSION,
@@ -530,6 +535,18 @@ export class ContextClient<
     super({
       defaultRequestTimeout: params.requestTimeout,
       validateMessageIn: (message) => this.#validateServerMessage(message),
+      // A server request that failed the wire schema: METHOD_NOT_FOUND when the resolved
+      // revision has no such server-initiated request, INVALID_PARAMS (from the RPC layer) when
+      // it does.
+      assertMethodServed: (request) => {
+        const served = this.#protocol?.serverMethods ?? ANY_SERVER_METHODS
+        if (!served.has(request.method)) {
+          throw new RPCError({
+            code: METHOD_NOT_FOUND,
+            message: `Unsupported method: ${request.method}`,
+          })
+        }
+      },
       transport: params.transport,
       maxConcurrentRequests: params.maxConcurrentRequests,
       maxQueuedRequests: params.maxQueuedRequests,

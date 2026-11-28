@@ -8,7 +8,12 @@ import type {
   RequestID,
   Response,
 } from '@mokei/context-protocol'
-import { INTERNAL_ERROR, INVALID_REQUEST, SERVER_SHUTTING_DOWN } from '@mokei/context-protocol'
+import {
+  INTERNAL_ERROR,
+  INVALID_PARAMS,
+  INVALID_REQUEST,
+  SERVER_SHUTTING_DOWN,
+} from '@mokei/context-protocol'
 import { type Deferred, Disposer, defer, toPromise } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 import type { Validator } from '@sozai/schema'
@@ -25,6 +30,22 @@ import { RequestScheduler } from './scheduler.js'
 
 function isRequestID(id: unknown): id is RequestID {
   return typeof id === 'string' || typeof id === 'number'
+}
+
+/**
+ * Whether `message` is a well-formed JSON-RPC 2.0 request envelope -- `jsonrpc: '2.0'`, a string
+ * `method`, a request id and, when present, object `params` (MCP has no by-position params).
+ * Says nothing about whether the method exists or its params fit: that is the protocol's call.
+ */
+function isRequestEnvelope(message: Record<string, unknown>): message is Request {
+  const params = message.params
+  return (
+    message.jsonrpc === '2.0' &&
+    typeof message.method === 'string' &&
+    isRequestID(message.id) &&
+    (params === undefined ||
+      (params !== null && typeof params === 'object' && !Array.isArray(params)))
+  )
 }
 
 /**
@@ -154,6 +175,18 @@ export type StreamEventsTransport = {
 
 export type RPCParams<T extends RPCTypes> = {
   /**
+   * Classifies an inbound request that failed `validateMessageIn` although its JSON-RPC
+   * envelope is well formed, so the peer learns *why* it was refused:
+   * - throw an `RPCError` (typically `METHOD_NOT_FOUND`) when the method is not served -- that
+   *   error is the response;
+   * - return when the method is served, and the request is answered `INVALID_PARAMS`.
+   *
+   * Any other throw is reported through `onError` and answered `INVALID_REQUEST`. Without this
+   * hook every such request is answered `INVALID_REQUEST`, as is a malformed envelope always.
+   * The request has not been validated: the hook must not trust anything beyond the envelope.
+   */
+  assertMethodServed?: (request: Request) => void
+  /**
    * Timeout applied to a request that passes none of its own. Unset means unbounded, which
    * is the historical behaviour: a blanket default would cut off a long-running `tools/call`.
    */
@@ -210,6 +243,7 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
   #pendingWrites: Set<Promise<void>> = new Set()
   #transport: TransportType<T['MessageIn'], T['MessageOut']> & Partial<StreamEventsTransport>
   #validateMessageIn: Validator<T['MessageIn']>
+  #assertMethodServed?: (request: Request) => void
   #onError?: (error: Error) => void
   #routeStreamNotification?: (
     notification: ProgressNotification | T['HandleNotification'],
@@ -228,6 +262,7 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
     this.#defaultRequestTimeout = params.defaultRequestTimeout
     this.#transport = params.transport
     this.#validateMessageIn = params.validateMessageIn
+    this.#assertMethodServed = params.assertMethodServed
     this.#onError = params.onError
     this.#routeStreamNotification = params.routeStreamNotification
     if (params.transport.streamEvents != null) {
@@ -483,7 +518,7 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
       const id = message.id
       if (message.method != null && isRequestID(id)) {
         // Send an error response if incoming message is a request
-        return new RPCError({ code: INVALID_REQUEST, message: 'Invalid request' }).toResponse(id)
+        return this.#rejectInvalidRequest(message as Record<string, unknown>, id)
       }
       if (isRequestID(id) && this.#exchanges.has(id)) {
         // A frame carrying an id and no method is a response. Dropping it left its caller's
@@ -575,6 +610,29 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
         },
       )
     })
+  }
+
+  /**
+   * The error response for a request that failed `validateMessageIn`, staged as JSON-RPC 2.0
+   * prescribes: a malformed envelope is `INVALID_REQUEST`; otherwise `assertMethodServed`
+   * decides between its own error (`METHOD_NOT_FOUND` for a method not served) and
+   * `INVALID_PARAMS` (a served method whose message failed its schema).
+   */
+  #rejectInvalidRequest(message: Record<string, unknown>, id: RequestID): Response {
+    const invalidRequest = new RPCError({ code: INVALID_REQUEST, message: 'Invalid request' })
+    if (this.#assertMethodServed == null || !isRequestEnvelope(message)) {
+      return invalidRequest.toResponse(id)
+    }
+    try {
+      this.#assertMethodServed(message)
+    } catch (cause) {
+      if (cause instanceof RPCError) {
+        return cause.toResponse(id)
+      }
+      this.#reportError(cause instanceof Error ? cause : new Error(String(cause)))
+      return invalidRequest.toResponse(id)
+    }
+    return new RPCError({ code: INVALID_PARAMS, message: 'Invalid params' }).toResponse(id)
   }
 
   // TODO: handle cancel notification, delegate to handler for other notifications

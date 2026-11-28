@@ -3,7 +3,9 @@ import type { ContextClient } from '@mokei/context-client'
 import {
   type ClientMessage,
   EVENTS,
+  INVALID_PARAMS,
   INVALID_REQUEST,
+  METHOD_NOT_FOUND,
   type ServerMessage,
 } from '@mokei/context-protocol'
 import { ContextServer, createSubscriptionHub, type ServerTransport } from '@mokei/context-server'
@@ -140,7 +142,7 @@ describe('Events over Streamable HTTP', () => {
     expect(polled[0]).toMatchObject({ type: 'event', event: { name: POLL_ONLY_TYPE } })
   }, 30_000)
 
-  test('events/* over a 2025-11-25 HTTP session is refused like an unknown method', async () => {
+  test('events/* over a 2025-11-25 HTTP session is METHOD_NOT_FOUND like an unknown method', async () => {
     // Raw fetch: a `ContextClient` on `2025-11-25` refuses `events/*` locally, so it would never
     // reach the server this test is about.
     const { server } = await setup()
@@ -180,24 +182,45 @@ describe('Events over Streamable HTTP', () => {
     })
     expect(acknowledged.status).toBe(202)
 
-    // A `2025-11-25` message for a method outside that revision fails message validation before
-    // dispatch, so `events/*` gets the same `INVALID_REQUEST` as a made-up method.
+    // A `2025-11-25` message for a method outside that revision fails message validation, and is
+    // then classified: `events/*` and `skills/*` get the same `METHOD_NOT_FOUND` as a made-up
+    // method, in a `200` like any other JSON-RPC error on a session.
     const calls = [
       { method: 'unknown/method', params: {} },
       { method: 'events/list', params: {} },
       { method: 'events/poll', params: { name: TICK_TYPE, arguments: {}, cursor: null } },
       { method: 'events/stream', params: { name: TICK_TYPE, arguments: {}, cursor: null } },
+      { method: 'skills/list', params: {} },
     ]
-    for (const [index, call] of calls.entries()) {
+    let id = 2
+    for (const call of calls) {
       const response = await fetch(server.url, {
         method: 'POST',
         headers: sessionHeaders,
-        body: JSON.stringify({ jsonrpc: '2.0', id: index + 2, ...call }),
+        body: JSON.stringify({ jsonrpc: '2.0', id, ...call }),
       })
+      expect(response.status).toBe(200)
       expect(await readRPCResponse(response)).toMatchObject({
-        id: index + 2,
-        error: { code: INVALID_REQUEST },
+        id,
+        error: { code: METHOD_NOT_FOUND, message: `Unsupported method: ${call.method}` },
       })
+      id++
+    }
+
+    // A served method whose message fails its schema is INVALID_PARAMS; a malformed envelope
+    // stays INVALID_REQUEST.
+    for (const [frame, code] of [
+      [{ method: 'tools/call', params: { arguments: {} } }, INVALID_PARAMS],
+      [{ method: 'tools/list', params: [] }, INVALID_REQUEST],
+    ] as const) {
+      const response = await fetch(server.url, {
+        method: 'POST',
+        headers: sessionHeaders,
+        body: JSON.stringify({ jsonrpc: '2.0', id, ...frame }),
+      })
+      expect(response.status).toBe(200)
+      expect(await readRPCResponse(response)).toMatchObject({ id, error: { code } })
+      id++
     }
   }, 30_000)
 

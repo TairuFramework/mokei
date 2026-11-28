@@ -574,6 +574,30 @@ describe('gating and list changes', () => {
     }
   })
 
+  test('events/* in a bare 2025-11-25 envelope is METHOD_NOT_FOUND', async () => {
+    // No protocol `_meta`: the frame fits no revision's request schema, yet the method is what is
+    // wrong. (`send` stamps the `2026-07-28` `_meta` unless `params` carries its own.)
+    const { take, send } = setup({ protocolVersions: ['2025-11-25', '2026-07-28'] })
+    const init = send('initialize', {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1.0.0' },
+    })
+    await take((m) => m.id === init)
+    for (const method of ['events/list', 'events/poll', 'events/stream']) {
+      const subscription = { name: 'order.created', arguments: {}, cursor: null }
+      const id = send(
+        method,
+        method === 'events/list' ? { _meta: {} } : { ...subscription, _meta: {} },
+      )
+      const response = await take((m) => m.id === id)
+      expect(response.error).toEqual({
+        code: METHOD_NOT_FOUND,
+        message: `Unsupported method: ${method}`,
+      })
+    }
+  })
+
   test('attachHub notifies once per list change and detaches', async () => {
     const catalog = createEventCatalog({ types: [ORDER] })
     const extension = eventsServerExtension(catalog)

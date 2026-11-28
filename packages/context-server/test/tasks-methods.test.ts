@@ -458,7 +458,8 @@ describe('task methods', () => {
       requestState: 'not allowed',
       _meta: declared,
     })
-    expect(response.error?.code).toBe(-32600)
+    // A served method whose message fails its schema: invalid params, not an invalid request.
+    expect(response.error?.code).toBe(-32602)
   })
 })
 

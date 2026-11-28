@@ -268,6 +268,19 @@ describe('skills extension', () => {
       }
     })
 
+    test('skills methods in a bare envelope are METHOD_NOT_FOUND', async () => {
+      // No `_meta`: the frame fits no revision's request schema, yet the method is what is wrong.
+      const { request } = await initialized()
+      for (const [method, params] of [
+        ['skills/list', {}],
+        ['skills/get', { uri: 'skill://acme/pdf/SKILL.md' }],
+        ['resources/directory/read', { uri: 'skill://acme/pdf' }],
+      ] as const) {
+        const { error } = await request(method, params)
+        expect(error).toEqual({ code: METHOD_NOT_FOUND, message: `Unsupported method: ${method}` })
+      }
+    })
+
     test('initialize carries no skills extension', async () => {
       const { init } = await initialized()
       expect(init.result?.capabilities.extensions?.[SKILLS_EXTENSION]).toBeUndefined()

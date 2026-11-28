@@ -612,6 +612,23 @@ describe('stateless 2026-07-28 POST path', () => {
     }
   })
 
+  test.each([
+    ['an unknown method', 'unknown/method', {}, -32601],
+    ['a served method failing its schema', 'tools/call', { arguments: {} }, -32602],
+  ])('answers %s in a 200 stream, not a 400', async (_, method, params, code) => {
+    // Neither is an envelope failure: no `ENVELOPE_VIOLATION`, so no transport-level `400`.
+    const handler = createHandler()
+    try {
+      const response = await handler.handleRequest(statelessRequest(method, params))
+      expect(response.status).toBe(200)
+      const messages = await readSSEData(response)
+      expect(messages).toHaveLength(1)
+      expect(messages[0]).toMatchObject({ id: 1, error: { code } })
+    } finally {
+      handler.dispose()
+    }
+  })
+
   test('surfaces an unsupported revision as 400 with the JSON-RPC error body', async () => {
     // A server that serves only 2025-11-25, asked for 2026-07-28.
     const handler = createHTTPHandler({

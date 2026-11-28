@@ -17,6 +17,7 @@ import type {
   ServerRequest,
 } from '@mokei/context-protocol'
 import {
+  INVALID_PARAMS,
   INVALID_REQUEST,
   isInputRequiredResult,
   METHOD_NOT_FOUND,
@@ -1509,7 +1510,8 @@ describe('protocol version selection', () => {
 
   // The wire parser, not the handler switch, is where a peer sending something its own revision
   // cannot produce must be refused: `2026-07-28` has an empty `serverMethods`, so
-  // `sampling/createMessage` is not a request that revision admits at all.
+  // `sampling/createMessage` is not a request that revision admits at all -- a method the
+  // revision does not serve, answered METHOD_NOT_FOUND.
   test('2026-07-28 rejects a server request its revision cannot produce', async () => {
     const transports = await createReady20260728Transports()
 
@@ -1521,10 +1523,41 @@ describe('protocol version selection', () => {
     } as ServerMessage)
     await expect(transports.server.read()).resolves.toMatchObject({
       done: false,
-      value: { jsonrpc: '2.0', id: 99, error: { code: INVALID_REQUEST } },
+      value: {
+        jsonrpc: '2.0',
+        id: 99,
+        error: { code: METHOD_NOT_FOUND, message: 'Unsupported method: sampling/createMessage' },
+      },
     })
 
     await transports.dispose()
+  })
+
+  test('2025-11-25 answers an unknown server request METHOD_NOT_FOUND', async () => {
+    await expectClientResponse(
+      { protocolVersion: '2025-11-25' },
+      { method: 'unknown/method', params: {} } as unknown as Omit<ServerRequest, 'jsonrpc' | 'id'>,
+      { error: { code: METHOD_NOT_FOUND, message: 'Unsupported method: unknown/method' } },
+    )
+  })
+
+  test('2025-11-25 answers a served server request with invalid params INVALID_PARAMS', async () => {
+    await expectClientResponse(
+      { protocolVersion: '2025-11-25', listRoots: [] },
+      { method: 'sampling/createMessage', params: { maxTokens: 'many' } } as unknown as Omit<
+        ServerRequest,
+        'jsonrpc' | 'id'
+      >,
+      { error: { code: INVALID_PARAMS, message: 'Invalid params' } },
+    )
+  })
+
+  test('2025-11-25 answers a malformed server request envelope INVALID_REQUEST', async () => {
+    await expectClientResponse(
+      { protocolVersion: '2025-11-25' },
+      { method: 'roots/list', params: [] } as unknown as Omit<ServerRequest, 'jsonrpc' | 'id'>,
+      { error: { code: INVALID_REQUEST, message: 'Invalid request' } },
+    )
   })
 
   test('2025-11-25 still accepts a server request its revision does produce', async () => {
