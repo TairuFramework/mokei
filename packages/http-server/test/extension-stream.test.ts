@@ -33,7 +33,7 @@ type Opened = { stream: ExtensionStream; signal: AbortSignal }
  * A test Events extension whose `events/stream` handler opens a stream and hands it to the test,
  * with an `attachHub` spy so hub attachment can be observed.
  */
-function createExtension() {
+function createExtension(overrides: Partial<ServerExtension> = {}) {
   const opened: Array<Opened> = []
   const waiters: Array<(value: Opened) => void> = []
   const detach = vi.fn()
@@ -52,6 +52,7 @@ function createExtension() {
       },
     },
     attachHub,
+    ...overrides,
   }
   function nextOpened(): Promise<Opened> {
     const entry = opened.shift()
@@ -66,8 +67,14 @@ afterEach(async () => {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
 })
 
-function setup(options: { hub?: boolean; overrides?: Partial<HTTPHandlerParams> } = {}) {
-  const ext = createExtension()
+function setup(
+  options: {
+    hub?: boolean
+    overrides?: Partial<HTTPHandlerParams>
+    extension?: Partial<ServerExtension>
+  } = {},
+) {
+  const ext = createExtension(options.extension)
   const hub: SubscriptionHub | undefined =
     options.hub === false
       ? undefined
@@ -103,6 +110,23 @@ function setup(options: { hub?: boolean; overrides?: Partial<HTTPHandlerParams> 
 }
 
 const STREAM_PARAMS = { name: 'tick', arguments: {}, cursor: null }
+
+function initializeRequest(): Request {
+  return new Request('http://localhost/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 'init',
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-11-25',
+        capabilities: {},
+        clientInfo: { name: 'test-client', version: '1.0.0' },
+      },
+    }),
+  })
+}
 
 function streamRequest(
   id: string | number,
@@ -466,14 +490,52 @@ describe('streaming extension methods on shutdown', () => {
 
   test('a stream server whose dispose rejects does not fail shutdown', async () => {
     const context = setup()
+    // A session, whose server only the `sessions.dispose()` after the stream servers disposes.
+    const initialized = await context.handler.handleRequest(initializeRequest())
+    expect(initialized.status).toBe(200)
+    const session = context.servers.at(-1) as ContextServer
     const { response, writer } = await openStream(context, 1)
     void writer.write(frame(1))
     await response
     const server = context.servers.at(-1) as ContextServer
+    expect(server).not.toBe(session)
     const dispose = vi.spyOn(server, 'dispose').mockRejectedValueOnce(new Error('dispose failed'))
+    let sessionDisposed = false
+    void session.disposed.then(() => {
+      sessionDisposed = true
+    })
     await expect(context.handler.shutdown()).resolves.toBeUndefined()
     expect(dispose).toHaveBeenCalled()
+    await settle()
+    expect(sessionDisposed).toBe(true)
     dispose.mockRestore()
     await server.dispose()
+  })
+
+  test('events/stream answers 403 insufficient_scope before its handler runs', async () => {
+    const context = setup({ extension: { scopes: ['events:read'] } })
+    const response = await context.handler.handleRequest(streamRequest(7), {
+      auth: { subject: 'alice', scopes: ['other'] },
+    })
+    expect(response.status).toBe(403)
+    expect(response.headers.get('WWW-Authenticate')).toContain('error="insufficient_scope"')
+    const body = (await response.json()) as { id: unknown; error: { data: unknown } }
+    expect(body.id).toBe(7)
+    expect(body.error.data).toEqual({ error: 'insufficient_scope', scopes: ['events:read'] })
+    expect(await raceTimeout(context.nextOpened(), 50)).toBe('timeout')
+  })
+
+  test('events/stream runs for a token holding the extension scopes', async () => {
+    const context = setup({ extension: { scopes: ['events:read'] } })
+    const response = context.handler.handleRequest(streamRequest(8), {
+      auth: { subject: 'alice', scopes: ['events:read'] },
+    })
+    const opened = await context.nextOpened()
+    const writer = opened.stream.writable.getWriter()
+    void writer.write(frame(1))
+    const reader = createReader(await response)
+    expect((await reader.next()).params.data).toBe(1)
+    await writer.close()
+    expect((await reader.next()).id).toBe(8)
   })
 })
