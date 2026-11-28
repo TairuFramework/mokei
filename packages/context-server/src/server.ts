@@ -322,6 +322,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   #subscriptionHub?: SubscriptionHub
   // True when this server created the hub (owner) and must dispose it; false when it borrows one.
   #ownsHub = false
+  #singleExchange = false
   /** Graceful ends of the open extension streams, run on graceful dispose. */
   #openStreams = new Set<() => Promise<void>>()
 
@@ -485,6 +486,17 @@ export class ContextServer extends ContextRPC<ServerTypes> {
    */
   get _streamingMethods(): ReadonlySet<string> {
     return this.#streamingMethods
+  }
+
+  /**
+   * Marks this server's wire as one throwaway exchange, like a borrower's: the HTTP per-POST
+   * server of a streaming extension method, which may have no hub to borrow. An abrupt end of its
+   * stream then disposes the server, ending the exchange.
+   *
+   * @internal
+   */
+  _markSingleExchange(): void {
+    this.#singleExchange = true
   }
 
   #enableExtension(definition: ExtensionDefinition, settings?: Record<string, unknown>): void {
@@ -1359,10 +1371,11 @@ export class ContextServer extends ContextRPC<ServerTypes> {
 
   /**
    * A borrower's wire is one throwaway exchange, so dispose it (closing the transport finishes the
-   * exchange); an owner shares its wire across exchanges, so keep it open.
+   * exchange); an owner shares its wire across exchanges, so keep it open. A server marked by
+   * {@link _markSingleExchange} is disposed the same way.
    */
   #closeBorrowedExchange(): void {
-    if (this.#subscriptionHub != null && !this.#ownsHub) {
+    if (this.#singleExchange || (this.#subscriptionHub != null && !this.#ownsHub)) {
       void this.dispose()
     }
   }

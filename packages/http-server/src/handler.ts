@@ -703,6 +703,8 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
         if (listenTeardowns.size >= maxSubscriptionExchanges) {
           return tooManySubscriptionExchanges()
         }
+        // Its stream's abrupt end must end this exchange even without a hub to borrow.
+        server._markSingleExchange()
         listenServers.add(server)
         streamServers.add(server)
         void server.disposed.finally(() => {

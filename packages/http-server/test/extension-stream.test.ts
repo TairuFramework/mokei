@@ -375,6 +375,65 @@ describe('stateless streaming extension methods', () => {
     expect((await pending).result.resultType).toBe('complete')
     expect(await reader.next()).toBeUndefined()
   })
+
+  test('handler abort() after a frame ends the response without a configured hub', async () => {
+    const context = setup({ hub: false })
+    const { response, writer } = await openStream(context, 1)
+    void writer.write(frame(1))
+    const reader = createReader(await response)
+    expect((await reader.next()).params.data).toBe(1)
+    await writer.abort(new Error('gone'))
+    expect(await raceTimeout(reader.next(), 1000)).toBeUndefined()
+    await context.servers[0]?.disposed
+  })
+
+  test('a stream silent past the stateless response deadline is not timed out', async () => {
+    const context = setup()
+    const { response, writer } = await openStream(context, 1)
+    // `statelessTimeoutMs` is 50: an ordinary exchange would have answered `504` by now.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    void writer.write(frame(1))
+    const opened = await response
+    expect(opened.status).toBe(200)
+    const reader = createReader(opened)
+    expect((await reader.next()).params.data).toBe(1)
+    await reader.cancel()
+  })
+
+  test('an open stream holds a maxSubscriptionExchanges slot, not a maxStatelessExchanges one', async () => {
+    const context = setup({
+      overrides: { maxSubscriptionExchanges: 1, maxStatelessExchanges: 1 },
+    })
+    const { response, writer } = await openStream(context, 1)
+    void writer.write(frame(1))
+    const reader = createReader(await response)
+    expect((await reader.next()).params.data).toBe(1)
+
+    const listen = await context.handler.handleRequest(listenRequest('listen'))
+    expect(listen.status).toBe(503)
+    expect(await listen.text()).toBe('Too many subscription exchanges')
+
+    const discover = await context.handler.handleRequest(
+      new Request('http://localhost/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          'MCP-Protocol-Version': '2026-07-28',
+          ...mcpHeaders('server/discover'),
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'server/discover',
+          params: { _meta: META },
+        }),
+      }),
+    )
+    expect(discover.status).toBe(200)
+    await discover.text()
+    await reader.cancel()
+  })
 })
 
 describe('streaming extension methods on shutdown', () => {
