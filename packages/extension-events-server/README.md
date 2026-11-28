@@ -2,7 +2,8 @@
 
 Server support for the Events MCP extension (`io.modelcontextprotocol/events`, revision
 `2026-07-28`). An event catalog declares the event types a server offers and records occurrences
-with `emit`. Occurrences are kept in a pluggable `EventStore`; the in-memory store is the only
+with `emit`; `eventsServerExtension` serves it on a `ContextServer` as `events/list`,
+`events/poll` and `events/stream`. Occurrences are kept in a pluggable `EventStore`; the in-memory store is the only
 backend shipped. The package is portable: it has no Node.js-specific imports.
 
 ## Installation
@@ -14,7 +15,8 @@ npm install @mokei/extension-events-server
 ## Usage
 
 ```typescript
-import { createEventCatalog } from '@mokei/extension-events-server'
+import { ContextServer } from '@mokei/context-server'
+import { createEventCatalog, eventsServerExtension } from '@mokei/extension-events-server'
 
 const catalog = createEventCatalog({
   types: [
@@ -31,11 +33,38 @@ const catalog = createEventCatalog({
   ],
 })
 
+const server = new ContextServer({
+  name: 'orders',
+  version: '1.0.0',
+  transport,
+  extensions: [eventsServerExtension(catalog)],
+})
+
 await catalog.emit('order.created', { orderId: 'o-123' })
 ```
 
 ## API
 
+- `eventsServerExtension(catalog, { heartbeatMs?, nextPollMs?, maxEventsPerPoll? })` - Serve the
+  catalog through a `ContextServer`'s `extensions` option, on `2026-07-28` only.
+  - `events/list` returns every type on one page, with the server's cache hints.
+  - `events/poll` reads up to `maxEventsPerPoll` (default 100) events after the cursor, and
+    returns `nextPollMs` (default 5000). A `null` cursor returns no events and the head cursor.
+    Poll results are never cached.
+  - `events/stream` writes `notifications/events/active` first, then the retained events after
+    the cursor, then live events, with a heartbeat carrying the latest cursor. The heartbeat
+    interval is the requested `heartbeatMs` clamped to `heartbeatMs.min`-`heartbeatMs.max`
+    (default 30000, clamped to 5000-300000).
+  - Removing a type, or a consumer falling behind the store's retention, ends its open streams
+    with `notifications/events/terminated` (`NotFound` -32023, `ResourceExhausted` -32025), then
+    the terminal `{ resultType: 'complete' }`.
+  - Unknown types answer `NotFound` (-32023), a type without the requested delivery `Unsupported`
+    (-32026), and invalid arguments `INVALID_PARAMS`. An `authorize` hook may throw `Forbidden`
+    (-32024).
+  - `matches` filters occurrences by subscription arguments. A `matches` that throws sends
+    `notifications/events/error` on a stream, which stays open; a poll skips that occurrence.
+  - Catalog `define` and `remove` send `notifications/events/list_changed` to
+    `subscriptions/listen` streams opted in with `eventsListChanged`.
 - `createEventCatalog({ types, store? })` - Build an `EventCatalog` from `EventTypeDefinition`s.
   `emit` validates the payload against `payloadSchema`; `define` and `remove` change the served
   types. Delivery defaults to `poll` and `push`; webhook delivery is not supported. An

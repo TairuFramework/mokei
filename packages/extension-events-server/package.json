@@ -49,6 +49,7 @@
     "@sozai/schema": "catalog:"
   },
   "devDependencies": {
+    "@enkaku/transport": "catalog:",
     "@types/node": "catalog:"
   }
 }

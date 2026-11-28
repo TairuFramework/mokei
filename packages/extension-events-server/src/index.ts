@@ -7,6 +7,14 @@ export {
   type EventTypeDelivery,
 } from './catalog.js'
 export {
+  DEFAULT_HEARTBEAT_MS,
+  DEFAULT_MAX_EVENTS_PER_POLL,
+  DEFAULT_NEXT_POLL_MS,
+  type EventsServerExtensionOptions,
+  eventsServerExtension,
+  type HeartbeatOptions,
+} from './extension.js'
+export {
   createMemoryEventStore,
   DEFAULT_MAX_EVENT_AGE_MS,
   DEFAULT_MAX_EVENTS_PER_TYPE,
