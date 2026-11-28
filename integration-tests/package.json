@@ -44,6 +44,8 @@
     "@modelcontextprotocol/server": "catalog:",
     "@mokei/app-node": "workspace:^",
     "@mokei/context-rpc": "workspace:^",
+    "@mokei/extension-events-client": "workspace:^",
+    "@mokei/extension-events-server": "workspace:^",
     "@mokei/extension-skills": "workspace:^",
     "@mokei/extension-skills-client": "workspace:^",
     "@mokei/extension-skills-server": "workspace:^",

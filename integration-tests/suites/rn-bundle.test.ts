@@ -18,6 +18,8 @@ const BANNED = [
 // Packages documented as React Native / Metro safe.
 const PORTABLE = [
   '@mokei/context-server',
+  '@mokei/extension-events-client',
+  '@mokei/extension-events-server',
   '@mokei/extension-skills',
   '@mokei/extension-skills-client',
   '@mokei/extension-skills-server',

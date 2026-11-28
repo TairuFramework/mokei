@@ -578,6 +578,12 @@ importers:
       '@mokei/context-rpc':
         specifier: workspace:^
         version: link:../packages/context-rpc
+      '@mokei/extension-events-client':
+        specifier: workspace:^
+        version: link:../packages/extension-events-client
+      '@mokei/extension-events-server':
+        specifier: workspace:^
+        version: link:../packages/extension-events-server
       '@mokei/extension-skills':
         specifier: workspace:^
         version: link:../packages/extension-skills
@@ -1250,6 +1256,37 @@ importers:
       '@mokei/mcp-system-one':
         specifier: workspace:^
         version: link:../../mcp-servers/system-one
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+
+  packages/extension-events-client:
+    dependencies:
+      '@mokei/context-client':
+        specifier: workspace:^
+        version: link:../context-client
+      '@mokei/context-protocol':
+        specifier: workspace:^
+        version: link:../context-protocol
+      '@mokei/context-rpc':
+        specifier: workspace:^
+        version: link:../context-rpc
+      '@sozai/schema':
+        specifier: 'catalog:'
+        version: 0.1.6
+    devDependencies:
+      '@enkaku/transport':
+        specifier: 'catalog:'
+        version: 0.23.3(@logtape/logtape@2.4.2)
+      '@mokei/context-server':
+        specifier: workspace:^
+        version: link:../context-server
+      '@mokei/extension-events-server':
+        specifier: workspace:^
+        version: link:../extension-events-server
+      '@sozai/async':
+        specifier: 'catalog:'
+        version: 0.4.3
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6

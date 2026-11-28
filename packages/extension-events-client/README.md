@@ -1,0 +1,84 @@
+# Mokei Events extension client
+
+Uses the Events MCP extension (`io.modelcontextprotocol/events`, revision `2026-07-28`) from a
+`ContextClient`: list event types, poll, stream, and a resilient `watch` that reconnects, falls back
+to polling and drops duplicates. Event payloads are untrusted data: they are passed through as
+received and never checked against the type's `payloadSchema`. The package is portable: it has no
+Node.js-specific imports.
+
+## Installation
+
+```sh
+npm install @mokei/extension-events-client
+```
+
+## Usage
+
+```typescript
+import { ContextClient } from '@mokei/context-client'
+import { EVENTS } from '@mokei/context-protocol'
+import { createEventsClient } from '@mokei/extension-events-client'
+
+const client = new ContextClient({
+  protocolVersion: '2026-07-28',
+  transport,
+  extensions: [EVENTS],
+})
+const events = createEventsClient(client)
+
+const reader = events.watch({ name: 'order.created', arguments: { customer: 'acme' } }).getReader()
+for (;;) {
+  const next = await reader.read()
+  if (next.done) break
+  const item = next.value
+  if (item.type === 'event') console.log(item.event.data, item.cursor)
+}
+```
+
+## API
+
+- `createEventsClient(client)` - Wrap a `ContextClient` built with `extensions: [EVENTS]`. Without
+  it, every request is refused locally before anything is sent.
+- `listEvents({ cursor? })` - Fetch one page of event types.
+- `listAllEvents()` - Fetch every page of event types.
+- `poll(params)` - One `events/poll` request; rejects if the result is not a poll result.
+- `stream(params, { signal? })` - One `events/stream` request as `{ frames, result }`. Frames are
+  checked against their method's schema; anything else is dropped. No reconnects.
+- `watch({ name, arguments?, cursor?, maxAgeMs?, mode? }, { signal? })` - A `ReadableStream` of
+  items:
+  - `{ type: 'event', event, cursor }`: `cursor` is a safe point to resume from once the item is
+    handled.
+  - `{ type: 'gap', cursor }`: the server reported `truncated`, so events may be missing.
+  - `{ type: 'error', error }`: a recoverable error, such as a malformed frame or a failed poll;
+    the watch carries on.
+- `onListChanged(listener)` - Call `listener` on each `notifications/events/list_changed`, received
+  over `subscriptions/listen`. Returns a function that stops delivery.
+- `EventsWatchError` - The error a watch ends with when the server refuses it for good. It has
+  `code` and `data`.
+
+### Watch behaviour
+
+- **Mode.** `auto` (the default) streams when the type lists `push` delivery, else polls, after one
+  `events/list` lookup. An explicit `mode` the type does not list fails with `Unsupported`
+  (-32026) before any poll or stream request. An unknown type fails with `NotFound` (-32023).
+- **Streaming.** The watch tracks the cursor of every frame. A stream that does not open with
+  `notifications/events/active`, or stays silent for 3 x its granted `heartbeatMs`, is dead. A dead
+  or closed stream reopens from the last cursor after a full-jitter backoff (base 1 s, cap 30 s).
+  `terminated` with `ResourceExhausted` (-32025) reopens the same way. Any other `terminated` ends
+  the watch with `EventsWatchError`.
+- **Transport loss.** Reopens keep backing off (capped at 30 s) without error items and without
+  ending the watch. Cancel the watch when the connection is known to be gone.
+- **Polling.** With `hasMore: true` the next poll runs at once; otherwise the watch waits
+  `max(nextPollMs, 1000)` ms. Failed polls back off like reconnects.
+- **Fatal errors.** `NotFound`, `Forbidden`, `Unsupported`, `Invalid params` and `Method not found`
+  end the watch with `EventsWatchError`, as do local refusals such as an undeclared extension. Items already buffered are read before
+  the error.
+- **Dedup.** An event id seen among the last 1000 ids is dropped.
+- **Slow consumers.** Up to 1000 items are buffered. Past that, the stream is cancelled and reopened
+  from the last buffered cursor once the consumer catches up; polling waits for room.
+
+### Limitations
+
+- `x-mcp-header` annotations on event arguments are not mirrored as `Mcp-Param-*` HTTP headers.
+  Over Streamable HTTP, a third-party server that annotates event arguments rejects these requests
+  with its `HeaderMismatch` error. Mokei's own Events server never requires the headers.
