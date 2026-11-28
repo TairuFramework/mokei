@@ -259,12 +259,17 @@ export type SubscriptionHub = {
   notify(key: string, notification: ServerNotification): Promise<void>
   /**
    * Calls `attachHub` of each extension not attached to this hub yet (by object identity); the
-   * returned detaches run on {@link dispose}.
+   * returned detaches run on {@link SubscriptionHub.dispose}. A throwing `attachHub` leaves its
+   * extension unattached and rethrows; a no-op once the hub is disposed.
    *
    * @internal
    */
   attachExtensions(extensions: ReadonlyArray<ServerExtension>): void
-  /** Unsubscribes from the producer events, runs extension detaches and drops every entry. */
+  /**
+   * Unsubscribes from the producer events, runs extension detaches and drops every entry. Every
+   * step runs even when a detach throws; the promise then rejects with that error, or an
+   * `AggregateError` when several threw.
+   */
   dispose(): Promise<void>
 }
 
@@ -275,7 +280,8 @@ export type CreateSubscriptionHubParams = {
    * Extensions attached to the hub at creation (by object identity), so their hub-wide
    * notifications -- such as the Events extension's `notifications/events/list_changed` -- reach
    * `subscriptions/listen` streams. Over HTTP, pass the same extension objects given to every
-   * per-POST server's `extensions`; a hub without them never sees those notifications.
+   * per-POST server's `extensions`; a hub without them never sees those notifications. A
+   * throwing `attachHub` fails creation, after detaching the extensions already attached.
    */
   extensions?: ReadonlyArray<ServerExtension>
 }
@@ -391,13 +397,22 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
   const extensionHub: ExtensionHub = { notify }
   const attached = new Set<ServerExtension>()
   const detaches: Array<() => void> = []
+  let disposed = false
 
   function attachExtensions(extensions: ReadonlyArray<ServerExtension>): void {
+    // A disposed hub runs no detach anymore: attaching now would leak the subscription.
+    if (disposed) return
     for (const extension of extensions) {
       if (attached.has(extension)) continue
       attached.add(extension)
       if (extension.attachHub != null) {
-        detaches.push(extension.attachHub(extensionHub))
+        try {
+          detaches.push(extension.attachHub(extensionHub))
+        } catch (cause) {
+          // Not attached, so a later call may try again.
+          attached.delete(extension)
+          throw cause
+        }
       }
     }
   }
@@ -468,20 +483,51 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
     await Promise.all(records.map((record) => record.handle.complete()))
   }
 
-  async function dispose(): Promise<void> {
-    for (const unsubscribe of unsubscribes) {
-      unsubscribe()
+  /**
+   * Runs every teardown step even when one throws: unsubscribes the producers, detaches every
+   * extension, clears the expiry timers and drops the entries. Returns the errors thrown.
+   */
+  function teardown(): Array<unknown> {
+    disposed = true
+    const errors: Array<unknown> = []
+    const run = (step: () => void): void => {
+      try {
+        step()
+      } catch (cause) {
+        errors.push(cause)
+      }
+    }
+    for (const unsubscribe of unsubscribes.splice(0)) {
+      run(unsubscribe)
     }
     for (const detach of detaches.splice(0)) {
-      detach()
+      run(detach)
     }
     for (const record of allRecords()) {
       if (record.expiryTimer !== undefined) clearTimeout(record.expiryTimer)
     }
     connections.clear()
+    return errors
   }
 
-  attachExtensions(params.extensions ?? [])
+  /** Rejects with the error a teardown step threw, or an `AggregateError` of several. */
+  async function dispose(): Promise<void> {
+    const errors = teardown()
+    if (errors.length === 1) {
+      throw errors[0]
+    }
+    if (errors.length > 1) {
+      throw new AggregateError(errors, 'Subscription hub teardown failed')
+    }
+  }
+
+  try {
+    attachExtensions(params.extensions ?? [])
+  } catch (cause) {
+    // Nothing else holds this hub to dispose it: undo what was attached, then fail creation.
+    teardown()
+    throw cause
+  }
 
   return { acceptTaskIDs, register, endAllGracefully, notify, attachExtensions, dispose }
 }

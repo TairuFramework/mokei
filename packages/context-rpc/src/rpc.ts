@@ -325,6 +325,16 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
     }
   }
 
+  /**
+   * @internal Writes `response` out of band, the way the RPC writes a handler's answer: tracked
+   * in `#pendingWrites`, so an explicit `dispose()` waits for it (within its flush deadline), and
+   * never rejecting -- a failed write is dropped. For a subclass answering a request whose
+   * handler already returned.
+   */
+  _writeResponse(response: Response): Promise<void> {
+    return this.#writeResponse(response)
+  }
+
   async #writeResponse(response: Response): Promise<void> {
     const write = (async () => {
       try {

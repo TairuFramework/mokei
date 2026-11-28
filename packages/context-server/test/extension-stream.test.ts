@@ -328,6 +328,103 @@ describe('extension request.stream()', () => {
     await expect(writer.write(frame(1))).rejects.toBeDefined()
   })
 
+  test('graceful dispose awaits an error answer written after the handler returned', async () => {
+    const { handler, opened } = streamingHandler()
+    const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
+    // Holds error responses until released, so the dispose below races a write in flight.
+    const write = server._write.bind(server)
+    const gate = defer<void>()
+    server._write = async (message) => {
+      if ('error' in message) await gate.promise
+      await write(message)
+    }
+    send(13)
+    const { stream } = await opened
+    await settle()
+    const aborting = stream.writable.abort(new RPCError({ code: -32023, message: 'Not found' }))
+    await settle()
+    let disposed = false
+    const disposing = server.dispose().then(() => {
+      disposed = true
+    })
+    await settle()
+    expect(disposed).toBe(false)
+    gate.resolve()
+    expect(await read(transports)).toEqual({
+      jsonrpc: '2.0',
+      id: 13,
+      error: { code: -32023, message: 'Not found' },
+    })
+    await disposing
+    await aborting
+  })
+
+  test('a client cancel before the first frame answers nothing', async () => {
+    const { handler, opened } = streamingHandler()
+    const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
+    send(14)
+    const { stream, request } = await opened
+    await settle()
+    transports.client.write({
+      jsonrpc: '2.0',
+      method: 'notifications/cancelled',
+      params: { requestId: 14 },
+    } as ClientMessage)
+    const writer = stream.writable.getWriter()
+    await expect(writer.closed).rejects.toBeDefined()
+    expect(request.signal.aborted).toBe(true)
+    await server.dispose()
+    await expect(transports.client.read()).resolves.toEqual({ done: true, value: undefined })
+  })
+
+  test('a failed first frame write answers the error and ends the stream', async () => {
+    const { handler, opened } = streamingHandler()
+    const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
+    const write = server._write.bind(server)
+    server._write = async (message) => {
+      if ('method' in message) throw new Error('write failed')
+      await write(message)
+    }
+    send(15)
+    const writer = (await opened).stream.writable.getWriter()
+    await settle()
+    await expect(writer.write(frame(1))).rejects.toThrow('write failed')
+    const response = await read(transports)
+    expect(response.id).toBe(15)
+    expect(response.error).toEqual({ code: INTERNAL_ERROR, message: 'write failed' })
+    await expect(writer.closed).rejects.toBeDefined()
+  })
+
+  test('stream() after the handler returned throws TypeError', async () => {
+    const returned = defer<ExtensionHandlerRequest>()
+    const { transports, send } = serve({
+      [STREAM_METHOD]: (request) => {
+        returned.resolve(request)
+        return {}
+      },
+    })
+    send(16)
+    expect((await read(transports)).id).toBe(16)
+    const request = await returned.promise
+    expect(() => request.stream()).toThrow(
+      new TypeError(`${STREAM_METHOD} cannot open its stream after its handler returned`),
+    )
+  })
+
+  test('stream() after the handler threw throws TypeError', async () => {
+    const returned = defer<ExtensionHandlerRequest>()
+    const { transports, send } = serve({
+      [STREAM_METHOD]: (request) => {
+        returned.resolve(request)
+        throw new RPCError({ code: -32024, message: 'Forbidden' })
+      },
+    })
+    send(17)
+    expect((await read(transports)).error.code).toBe(-32024)
+    const request = await returned.promise
+    expect(() => request.stream()).toThrow(TypeError)
+  })
+
   test('stream() on an undeclared method throws TypeError', async () => {
     let thrown: unknown
     const { transports, send } = serve({

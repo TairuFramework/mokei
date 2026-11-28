@@ -428,3 +428,129 @@ describe('extension listen filter keys', () => {
     expect(detach).toHaveBeenCalledOnce()
   })
 })
+
+describe('hub extension lifecycle', () => {
+  const producerEvents = [
+    'resourceUpdated',
+    'toolsListChanged',
+    'promptsListChanged',
+    'resourcesListChanged',
+  ] as const
+
+  function listeners(events: EventEmitter<ServerEvents>): number {
+    return producerEvents.reduce((count, name) => count + events.listenerCount(name), 0)
+  }
+
+  test('dispose runs every detach and teardown when a detach throws', async () => {
+    const events = new EventEmitter<ServerEvents>()
+    const failing = new Error('detach failed')
+    const first = vi.fn(() => {
+      throw failing
+    })
+    const second = vi.fn()
+    const hub = createSubscriptionHub({
+      events,
+      extensions: [extension({ attachHub: () => first }), extension({ attachHub: () => second })],
+    })
+    expect(listeners(events)).toBe(producerEvents.length)
+    await expect(hub.dispose()).rejects.toBe(failing)
+    expect(first).toHaveBeenCalledOnce()
+    expect(second).toHaveBeenCalledOnce()
+    expect(listeners(events)).toBe(0)
+  })
+
+  test('dispose reports every throwing detach together', async () => {
+    const hub = createSubscriptionHub({
+      events: new EventEmitter<ServerEvents>(),
+      extensions: [
+        extension({
+          attachHub: () => () => {
+            throw new Error('first')
+          },
+        }),
+        extension({
+          attachHub: () => () => {
+            throw new Error('second')
+          },
+        }),
+      ],
+    })
+    const error = await hub.dispose().then(
+      () => null,
+      (cause: unknown) => cause,
+    )
+    expect(error).toBeInstanceOf(AggregateError)
+    expect((error as AggregateError).errors.map((cause: Error) => cause.message)).toEqual([
+      'first',
+      'second',
+    ])
+  })
+
+  test('an attachHub throw at creation detaches the attached ones and unsubscribes', () => {
+    const events = new EventEmitter<ServerEvents>()
+    const detach = vi.fn()
+    const failing = new Error('attach failed')
+    const later = vi.fn(() => () => {})
+    expect(() =>
+      createSubscriptionHub({
+        events,
+        extensions: [
+          extension({ attachHub: () => detach }),
+          extension({
+            attachHub: () => {
+              throw failing
+            },
+          }),
+          extension({ attachHub: later }),
+        ],
+      }),
+    ).toThrow(failing)
+    expect(detach).toHaveBeenCalledOnce()
+    expect(later).not.toHaveBeenCalled()
+    expect(listeners(events)).toBe(0)
+  })
+
+  test('a server whose owned hub fails to attach throws and detaches the attached ones', () => {
+    const detach = vi.fn()
+    expect(() =>
+      serve({
+        subscriptions: true,
+        extensions: [
+          extension({ attachHub: () => detach }),
+          extension({
+            definition: { ...TEST_EXT, id: 'test/other' },
+            attachHub: () => {
+              throw new Error('attach failed')
+            },
+          }),
+        ],
+      }),
+    ).toThrow('attach failed')
+    expect(detach).toHaveBeenCalledOnce()
+  })
+
+  test('attachExtensions after dispose is a no-op', async () => {
+    const hub = createSubscriptionHub({ events: new EventEmitter<ServerEvents>() })
+    await hub.dispose()
+    const attachHub = vi.fn(() => () => {})
+    hub.attachExtensions([extension({ attachHub })])
+    expect(attachHub).not.toHaveBeenCalled()
+  })
+
+  test('a later attachExtensions throw leaves the extension attachable again', async () => {
+    const hub = createSubscriptionHub({ events: new EventEmitter<ServerEvents>() })
+    const detach = vi.fn()
+    let fail = true
+    const ext = extension({
+      attachHub: () => {
+        if (fail) throw new Error('attach failed')
+        return detach
+      },
+    })
+    expect(() => hub.attachExtensions([ext])).toThrow('attach failed')
+    fail = false
+    hub.attachExtensions([ext])
+    await hub.dispose()
+    expect(detach).toHaveBeenCalledOnce()
+  })
+})

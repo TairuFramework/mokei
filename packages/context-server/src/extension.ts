@@ -13,7 +13,14 @@ import type { HandlerRequest, ServerClient } from './types.js'
  *
  * `stream()` holds the response open and returns a {@link ExtensionStream}; the handler then
  * returns its `response` in place of a result body. Only a method listed in the serving
- * extension's `streaming` may call it, once; otherwise it throws a `TypeError`.
+ * extension's `streaming` may call it, once, before the handler returns or throws; otherwise it
+ * throws a `TypeError`.
+ *
+ * Return `response` promptly and write frames afterwards. The response is held only once the
+ * handler returns: until then the request keeps its concurrency slot, and a graceful dispose
+ * waits for the handler to return, up to the RPC's disposal deadline, before writing the
+ * terminal. A handler that awaits its own frames' delivery, or anything else that may never
+ * settle, before returning stalls that dispose until the deadline.
  *
  * @internal
  */

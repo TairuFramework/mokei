@@ -6,8 +6,10 @@ import {
   paginatedRequest,
   paginatedResult,
   request,
+  requestId,
   result,
 } from './rpc.js'
+import { META_SUBSCRIPTION_ID } from './subscriptions.js'
 
 /** Extension identifier of the Events extension. */
 export const EVENTS_EXTENSION = 'io.modelcontextprotocol/events'
@@ -152,6 +154,12 @@ export const streamEventsParamsSchema = {
 } as const satisfies Schema
 export type StreamEventsParams = FromSchema<typeof streamEventsParamsSchema>
 
+/**
+ * Not a member of the revision's `serverResult` union, by design: the terminal is
+ * `{ resultType: 'complete' }` with no other field, which the union's closed `emptyResult` already
+ * admits, and `events/stream` is uncached, so it never carries cache hints that would need a
+ * dedicated member. Exported for consumers that check a terminal on its own.
+ */
 export const streamEventsResultSchema = {
   description: 'Terminal result of an events/stream request.',
   allOf: [
@@ -276,12 +284,32 @@ export const streamEventsRequest = {
 } as const satisfies Schema
 export type StreamEventsRequest = FromSchema<typeof streamEventsRequest>
 
-function eventsNotification<M extends string, P extends Schema>(method: M, params: P) {
+/** `params._meta` of a frame on an `events/stream` exchange: it names the exchange it rides on. */
+const streamFrameMeta = {
+  properties: {
+    _meta: {
+      properties: { [META_SUBSCRIPTION_ID]: requestId },
+      required: [META_SUBSCRIPTION_ID],
+      type: 'object',
+    },
+  },
+  required: ['_meta'],
+  type: 'object',
+} as const satisfies Schema
+
+/**
+ * A notification sent on an `events/stream` exchange. Its `params._meta` must carry the
+ * `subscriptionId` naming that exchange: without it the frame cannot be routed to its stream.
+ */
+function streamFrameNotification<M extends string, P extends Schema>(method: M, params: P) {
   return {
     allOf: [
       notification,
       {
-        properties: { method: { const: method, type: 'string' }, params },
+        properties: {
+          method: { const: method, type: 'string' },
+          params: { allOf: [params, streamFrameMeta] },
+        },
         required: ['method', 'params'],
         type: 'object',
       },
@@ -289,29 +317,48 @@ function eventsNotification<M extends string, P extends Schema>(method: M, param
   } as const satisfies Schema
 }
 
-export const eventsActiveNotification = eventsNotification(EVENTS_ACTIVE_METHOD, eventsActiveSchema)
+export const eventsActiveNotification = streamFrameNotification(
+  EVENTS_ACTIVE_METHOD,
+  eventsActiveSchema,
+)
 export type EventsActiveNotification = FromSchema<typeof eventsActiveNotification>
 
-export const eventsEventNotification = eventsNotification(EVENTS_EVENT_METHOD, eventsEventSchema)
+export const eventsEventNotification = streamFrameNotification(
+  EVENTS_EVENT_METHOD,
+  eventsEventSchema,
+)
 export type EventsEventNotification = FromSchema<typeof eventsEventNotification>
 
-export const eventsHeartbeatNotification = eventsNotification(
+export const eventsHeartbeatNotification = streamFrameNotification(
   EVENTS_HEARTBEAT_METHOD,
   eventsHeartbeatSchema,
 )
 export type EventsHeartbeatNotification = FromSchema<typeof eventsHeartbeatNotification>
 
-export const eventsErrorNotification = eventsNotification(EVENTS_ERROR_METHOD, eventsErrorSchema)
+export const eventsErrorNotification = streamFrameNotification(
+  EVENTS_ERROR_METHOD,
+  eventsErrorSchema,
+)
 export type EventsErrorNotification = FromSchema<typeof eventsErrorNotification>
 
-export const eventsTerminatedNotification = eventsNotification(
+export const eventsTerminatedNotification = streamFrameNotification(
   EVENTS_TERMINATED_METHOD,
   eventsTerminatedSchema,
 )
 export type EventsTerminatedNotification = FromSchema<typeof eventsTerminatedNotification>
 
-export const eventsListChangedNotification = eventsNotification(EVENTS_LIST_CHANGED_METHOD, {
-  properties: { _meta: metadata },
-  type: 'object',
-} as const satisfies Schema)
+/** Sent over `subscriptions/listen`; `params` is optional, as for the core `list_changed`. */
+export const eventsListChangedNotification = {
+  allOf: [
+    notification,
+    {
+      properties: {
+        method: { const: EVENTS_LIST_CHANGED_METHOD, type: 'string' },
+        params: { properties: { _meta: metadata }, type: 'object' },
+      },
+      required: ['method'],
+      type: 'object',
+    },
+  ],
+} as const satisfies Schema
 export type EventsListChangedNotification = FromSchema<typeof eventsListChangedNotification>

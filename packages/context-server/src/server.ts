@@ -1096,9 +1096,14 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     const handler = extension == null ? undefined : this.#handlerFor(extension, request.method)
     if (extension != null && handler != null) {
       let opened: OpenedExtensionStream | undefined
+      // Set once the handler returned or threw: a stream opened later would be held by no one.
+      let settled = false
       const stream = (options?: ExtensionStreamOptions) => {
         if (extension.streaming?.includes(request.method) !== true) {
           throw new TypeError(`${request.method} is not a streaming method of its extension`)
+        }
+        if (settled) {
+          throw new TypeError(`${request.method} cannot open its stream after its handler returned`)
         }
         if (opened != null) {
           throw new TypeError(`${request.method} already opened its stream`)
@@ -1118,10 +1123,12 @@ export class ContextServer extends ContextRPC<ServerTypes> {
           ...mrtr,
         })
       } catch (cause) {
+        settled = true
         // Read through a cast: TypeScript narrows `opened` to `undefined` across the closure.
         ;(opened as OpenedExtensionStream | undefined)?.discard(cause)
         throw cause
       }
+      settled = true
       const openedStream = opened as OpenedExtensionStream | undefined
       return openedStream == null ? result : openedStream.returned(result)
     }
@@ -1394,6 +1401,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       signal,
       options,
       write: (message) => this._write(message),
+      writeResponse: (response) => this._writeResponse(response),
       holdResponse: (params) => this._holdResponse(params),
       wrapResult: (body) => this.#wrapResult(request, protocol, body),
       onSinkClose: () => this.#closeBorrowedExchange(),

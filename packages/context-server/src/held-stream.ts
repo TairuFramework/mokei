@@ -1,14 +1,16 @@
 import type {
   ProtocolDefinition,
   RequestID,
+  Response,
   ServerMessage,
   ServerNotification,
   ServerResult,
 } from '@mokei/context-protocol'
-import { INTERNAL_ERROR, META_SUBSCRIPTION_ID } from '@mokei/context-protocol'
-import { type HeldResponse, RPCError } from '@mokei/context-rpc'
+import { META_SUBSCRIPTION_ID } from '@mokei/context-protocol'
+import { type HeldResponse, type RPCError, toRPCError } from '@mokei/context-rpc'
 import { defer } from '@sozai/async'
 
+import type { ExtensionHandlerRequest } from './extension.js'
 import {
   DEFAULT_MAX_PENDING_FRAMES,
   type SubscriptionSink,
@@ -177,7 +179,7 @@ export class HeldStream {
 }
 
 /**
- * Options of {@link ExtensionHandlerRequest.stream}.
+ * Options of `stream()` on an {@link ExtensionHandlerRequest}.
  *
  * @internal
  */
@@ -226,6 +228,11 @@ export type OpenExtensionStreamParams = Omit<
   method: string
   /** The handler's request signal. */
   signal: AbortSignal
+  /**
+   * The serving server's tracked response write, for an error answered after the handler
+   * returned: a graceful dispose waits for it like any other response write.
+   */
+  writeResponse: (response: Response) => Promise<void>
   /** Wraps a terminal body like a core result. */
   wrapResult: (body: Record<string, unknown>) => ServerResult
   /** Registers the graceful end with the server; returns the unregistration. */
@@ -246,17 +253,6 @@ export type OpenedExtensionStream = {
   discard(cause: unknown): void
 }
 
-function toRPCError(reason: unknown): RPCError {
-  if (reason instanceof RPCError) return reason
-  const message =
-    reason instanceof Error
-      ? reason.message
-      : typeof reason === 'string'
-        ? reason
-        : 'Stream aborted'
-  return new RPCError({ code: INTERNAL_ERROR, message })
-}
-
 function toError(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error(String(reason ?? 'Stream aborted'))
 }
@@ -267,7 +263,7 @@ function toError(reason: unknown): Error {
  * @internal
  */
 export function openExtensionStream(params: OpenExtensionStreamParams): OpenedExtensionStream {
-  const { id, signal, write } = params
+  const { id, signal } = params
   // Assigned synchronously by the WritableStream constructor's `start`.
   let controller!: WritableStreamDefaultController
   // Claimed by the first terminal path: graceful end, failure, cancel or discard.
@@ -298,9 +294,10 @@ export function openExtensionStream(params: OpenExtensionStreamParams): OpenedEx
     if (!claim()) return
     const error = toError(reason)
     if (!held.delivered && !signal.aborted) {
-      const rpcError = toRPCError(reason)
+      const rpcError = toRPCError(reason, 'Stream aborted')
       if (handlerReturned) {
-        void write(rpcError.toResponse(id) as ServerMessage).catch(() => {})
+        // Started before `stop` settles the held request, so a dispose flushing it sees this write.
+        void params.writeResponse(rpcError.toResponse(id))
       } else {
         earlyFailure = rpcError
       }
@@ -308,6 +305,10 @@ export function openExtensionStream(params: OpenExtensionStreamParams): OpenedEx
     stop(error)
     // After a frame nothing more is written, so nothing else would end a borrowed exchange (an
     // HTTP POST's response). Before it, the error response written above ends it instead.
+    // On a writer failure this is the first of two calls: the writer then closes its sink, which
+    // calls `onSinkClose` again (and, before a first frame, is the only call). This one is still
+    // needed, as an abort or a cancel never closes the sink. Calling it twice is harmless: ending a
+    // borrowed exchange disposes its server, which is idempotent.
     if (held.delivered) params.onSinkClose?.(error)
   }
 

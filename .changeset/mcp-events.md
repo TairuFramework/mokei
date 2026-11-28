@@ -1,5 +1,6 @@
 ---
 "@mokei/context-protocol": patch
+"@mokei/context-rpc": patch
 "@mokei/context-server": patch
 "@mokei/context-client": patch
 "@mokei/http-server": patch

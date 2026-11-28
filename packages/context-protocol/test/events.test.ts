@@ -244,4 +244,26 @@ describe('events on protocol revisions', () => {
       })
     }
   })
+
+  test('list_changed params are optional', () => {
+    serverOk({ jsonrpc: '2.0', method: EVENTS_LIST_CHANGED_METHOD })
+    serverOk({ jsonrpc: '2.0', method: EVENTS_LIST_CHANGED_METHOD, params: {} })
+  })
+
+  test('serverMessage rejects a stream frame without a subscriptionId', () => {
+    const error = { code: EVENTS_ERROR.NOT_FOUND, message: 'gone' }
+    const frames: Array<[string, Record<string, unknown>]> = [
+      ['active', { cursor: null, truncated: false, heartbeatMs: 30000 }],
+      ['event', { ...OCCURRENCE, cursor: 'c' }],
+      ['heartbeat', { cursor: 'c' }],
+      ['error', { error }],
+      ['terminated', { error }],
+    ]
+    for (const [name, params] of frames) {
+      const method = `notifications/events/${name}`
+      for (const frame of [params, { ...params, _meta: { other: 1 } }]) {
+        expect(validateServer({ jsonrpc: '2.0', method, params: frame }).issues).toBeDefined()
+      }
+    }
+  })
 })
