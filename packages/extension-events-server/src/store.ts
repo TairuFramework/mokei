@@ -96,8 +96,8 @@ const CURSOR_SEQ = /^[1-9]\d*$/
 
 /**
  * In-memory `EventStore`. Each event type keeps a ring of up to `maxEventsPerType` events,
- * pruned by `maxAgeMs` lazily, on append, read and tail: nothing runs on a timer. Cursors encode a per-store epoch plus a monotonic
- * sequence. Tails read lazily from the ring and buffer nothing of their own: a consumer whose
+ * pruned by `maxAgeMs` lazily, on append, read and tail: nothing runs on a timer. Cursors encode
+ * a per-store epoch plus a monotonic sequence. Tails read lazily from the ring and buffer nothing of their own: a consumer whose
  * next unread event is evicted (by count or age) errors its stream with `RESOURCE_EXHAUSTED`
  * instead of growing memory.
  */
