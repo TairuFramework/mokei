@@ -53,8 +53,8 @@ for (;;) {
     the watch carries on.
 - `onListChanged(listener)` - Call `listener` on each `notifications/events/list_changed`, received
   over `subscriptions/listen`. Returns a function that stops delivery.
-- `EventsWatchError` - The error a watch ends with when the server refuses it for good. It has
-  `code` and `data`.
+- `EventsWatchError` - The error every fatal watch ending carries. It has `code`, `data` and
+  `cause`.
 
 ### Watch behaviour
 
@@ -70,12 +70,16 @@ for (;;) {
   ending the watch. Cancel the watch when the connection is known to be gone.
 - **Polling.** With `hasMore: true` the next poll runs at once; otherwise the watch waits
   `max(nextPollMs, 1000)` ms. Failed polls back off like reconnects.
-- **Fatal errors.** `NotFound`, `Forbidden`, `Unsupported`, `Invalid params` and `Method not found`
-  end the watch with `EventsWatchError`, as do local refusals such as an undeclared extension. Items already buffered are read before
-  the error.
+- **Fatal errors.** Every fatal ending is an `EventsWatchError`. `NotFound`, `Forbidden`,
+  `Unsupported`, `Invalid params` and `Method not found` from the server keep their code and
+  `data`. A local refusal, such as an undeclared extension, ends with `Unsupported` or
+  `Method not found`, with the original error as `cause`. Items already buffered are read before
+  the error. A transient failure of the `events/list` lookup yields an error item and is retried
+  with backoff.
 - **Dedup.** An event id seen among the last 1000 ids is dropped.
-- **Slow consumers.** Up to 1000 items are buffered. Past that, the stream is cancelled and reopened
-  from the last buffered cursor once the consumer catches up; polling waits for room.
+- **Slow consumers.** Up to 1000 items are buffered. Past that, the stream is cancelled, and it is
+  reopened from the last buffered cursor once the consumer has read the buffer down to 500 items.
+  Polling waits for the same low watermark before each request.
 
 ### Limitations
 

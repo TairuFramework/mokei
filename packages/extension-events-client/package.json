@@ -51,7 +51,6 @@
     "@enkaku/transport": "catalog:",
     "@mokei/context-server": "workspace:^",
     "@mokei/extension-events-server": "workspace:^",
-    "@sozai/async": "catalog:",
     "@types/node": "catalog:"
   }
 }

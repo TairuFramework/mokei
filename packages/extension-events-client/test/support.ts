@@ -39,7 +39,7 @@ export async function disposeAll(): Promise<void> {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
 }
 
-function connect(extension: ServerExtension) {
+function connect(extension: ServerExtension, clientEvents = true) {
   const pair = new DirectTransports<ServerMessage, ClientMessage>()
   cleanup.push(() => pair.dispose())
   const sent: Array<ClientMessage> = []
@@ -61,7 +61,7 @@ function connect(extension: ServerExtension) {
   const client = new ContextClient({
     protocolVersion: '2026-07-28',
     transport: pair.client,
-    extensions: [EVENTS],
+    extensions: clientEvents ? [EVENTS] : [],
   })
   cleanup.push(() => client.dispose())
   const requests = (method: string) =>
@@ -99,6 +99,8 @@ export type FakeStream = {
 }
 
 type FakeConfig = {
+  /** Build the client without `extensions: [EVENTS]`. */
+  clientEvents?: boolean
   types?: Array<EventType>
   list?: (request: ExtensionHandlerRequest) => unknown
   poll?: (request: ExtensionHandlerRequest) => unknown
@@ -135,7 +137,7 @@ export function fakeSetup(config: FakeConfig = {}) {
     streaming: [EVENTS_STREAM_METHOD],
     uncached: [EVENTS_POLL_METHOD, EVENTS_STREAM_METHOD],
   }
-  const connected = connect(extension)
+  const connected = connect(extension, config.clientEvents ?? true)
   /** Resolves with the `index`th stream request (0-based) once it has arrived. */
   const stream = async (index: number): Promise<FakeStream> => {
     while (streams.length <= index) {

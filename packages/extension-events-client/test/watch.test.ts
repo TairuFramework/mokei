@@ -71,6 +71,44 @@ describe('watch: mode selection', () => {
     await second.reader.cancel()
   })
 
+  test('a local refusal ends the watch with EventsWatchError', async () => {
+    const { events, requests } = fakeSetup({ clientEvents: false })
+    const watched = collect(events.watch({ name: 'ticks' }))
+    await watched.finished
+    expect(watched.failure).toBeInstanceOf(EventsWatchError)
+    const failure = watched.failure as EventsWatchError
+    expect(typeof failure.code).toBe('number')
+    expect(failure.cause).toBeInstanceOf(Error)
+    expect(failure.cause).not.toBeInstanceOf(EventsWatchError)
+    expect(requests('events/list')).toHaveLength(0)
+  })
+
+  test('a transient events/list failure yields an error item and retries with backoff', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    let lists = 0
+    const { events, stream, requests } = fakeSetup({
+      list: () => {
+        if (lists++ === 0) throw new RPCError({ code: -32603, message: 'Catalog down' })
+        return undefined
+      },
+    })
+    const watched = collect(events.watch({ name: 'ticks' }))
+    await until(() => watched.items.length === 1)
+    expect(watched.items[0]).toEqual({
+      type: 'error',
+      error: { code: -32603, message: 'Catalog down' },
+    })
+    await advance(499)
+    await settle()
+    expect(requests('events/list')).toHaveLength(1)
+    await advance(1)
+    await stream(0)
+    expect(requests('events/list')).toHaveLength(2)
+    expect(watched.failure).toBeUndefined()
+    await watched.reader.cancel()
+  })
+
   test('explicit unsupported mode fails with -32026 before any events request', async () => {
     const { events, requests } = fakeSetup({
       types: [eventType('polled', ['poll']), eventType('pushed', ['push'])],

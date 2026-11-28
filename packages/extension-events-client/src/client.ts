@@ -26,9 +26,8 @@ import {
   pollEventsResultSchema,
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
-import { createValidator, type Schema } from '@sozai/schema'
 
-import { type EventStreamFrame, toEventStreamFrame } from './frames.js'
+import { type EventStreamFrame, toEventStreamFrame, validator } from './frames.js'
 import { type WatchItem, type WatchParams, watchEvents } from './watch.js'
 
 /** The Events extension methods of a `ContextClient` built with `extensions: [EVENTS]`. */
@@ -62,10 +61,6 @@ export type EventsClient = {
    * `subscriptions/listen` stream. Returns a function that stops delivery.
    */
   onListChanged(listener: () => void): () => void
-}
-
-function validator(schema: Schema) {
-  return createValidator<Schema, Record<string, unknown>>(schema)
 }
 
 const validateListResult = validator(listEventsResultSchema)

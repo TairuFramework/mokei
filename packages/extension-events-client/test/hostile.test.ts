@@ -159,12 +159,19 @@ describe('watch against a hostile server', () => {
     await settle()
     expect(sentCursors(sent, 'events/stream')).toEqual([null])
 
-    // Draining resumes from the cursor of the last buffered item, with no backoff.
+    // Draining to the low watermark (500 buffered) resumes from the cursor of the last buffered
+    // item, with no backoff.
     const reader = watch.getReader()
     const read: Array<string> = []
-    for (let i = 0; i < 1_000; i++) {
+    const readEvent = async () => {
       const next = await reader.read()
       if (next.value?.type === 'event') read.push(next.value.event.eventId)
+    }
+    for (let i = 0; i < 499; i++) await readEvent()
+    await settle()
+    expect(sentCursors(sent, 'events/stream')).toEqual([null])
+    for (let i = 499; i < 1_000; i++) {
+      await readEvent()
     }
     expect(read[0]).toBe('e0')
     expect(read.at(-1)).toBe('e999')
@@ -176,6 +183,40 @@ describe('watch against a hostile server', () => {
     expect(next.value).toMatchObject({ type: 'event', event: { eventId: 'e1000' } })
     await reader.cancel()
   })
+  test('a consumer slower than the server backlog reopens once per half buffer', async () => {
+    const { events, stream, sent } = fakeSetup()
+    const Backlog = 5_000
+    // Every stream replays the whole backlog after its cursor at once, until cancelled.
+    void (async () => {
+      for (let index = 0; ; index++) {
+        const opened = await stream(index)
+        const cursor = opened.request.params.cursor as string | null
+        void (async () => {
+          try {
+            await opened.write(...frames.active(cursor))
+            for (let n = cursor == null ? 0 : Number(cursor.slice(1)) + 1; n < Backlog; n++) {
+              await opened.write(...frames.event(`e${n}`, `c${n}`))
+            }
+          } catch {
+            // Cancelled by the watch.
+          }
+        })()
+      }
+    })()
+    const reader = events.watch({ name: 'ticks' }).getReader()
+    const read: Array<string> = []
+    while (read.length < 3_000) {
+      const next = await reader.read()
+      if (next.value?.type === 'event') read.push(next.value.event.eventId)
+      // A slow consumer: lets the stream run ahead between reads.
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(read).toEqual(Array.from({ length: 3_000 }, (_, n) => `e${n}`))
+    // One open, then one reopen per 500 items read past the first full buffer.
+    expect(sentCursors(sent, 'events/stream').length).toBeLessThanOrEqual(6)
+    await reader.cancel()
+  })
+
   test('transport loss reopens with backoff and keeps the watch open', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.spyOn(Math, 'random').mockReturnValue(0.5)

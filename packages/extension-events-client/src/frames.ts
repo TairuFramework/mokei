@@ -34,7 +34,8 @@ export type TypedEventStreamFrame =
   | { method: typeof EVENTS_ERROR_METHOD; params: EventsError }
   | { method: typeof EVENTS_TERMINATED_METHOD; params: EventsTerminated }
 
-function validator(schema: Schema) {
+/** Validator for a protocol schema, typed to yield a record. */
+export function validator(schema: Schema) {
   return createValidator<Schema, Record<string, unknown>>(schema)
 }
 

@@ -46,15 +46,23 @@ export type WatchItem =
   /** A recoverable error; the watch carries on. */
   | { type: 'error'; error: { code: number; message: string; data?: unknown } }
 
-export type EventsWatchErrorParams = { code: number; message: string; data?: unknown }
+export type EventsWatchErrorParams = {
+  code: number
+  message: string
+  data?: unknown
+  cause?: unknown
+}
 
-/** The error a watch ends with when the server refuses it for good. */
+/**
+ * The error every fatal watch ending carries: a server refusal (its code and data), a local
+ * refusal (`cause` holds the original error) or an unexpected failure (`INTERNAL_ERROR`).
+ */
 export class EventsWatchError extends Error {
   code: number
   data?: unknown
 
   constructor(params: EventsWatchErrorParams) {
-    super(params.message)
+    super(params.message, { cause: params.cause })
     this.name = 'EventsWatchError'
     this.code = params.code
     if (params.data !== undefined) {
@@ -76,10 +84,12 @@ const DEDUP_WINDOW = 1_000
 /**
  * Items buffered for a slow consumer. Stream frames are read continuously (so heartbeat
  * silence is measured on arrival, not on consumption); once this many items wait, the stream is
- * cancelled and reopened from the last buffered cursor when the consumer catches up. Polling
- * waits for room before each request.
+ * cancelled and reopened from the last buffered cursor when the consumer has read the buffer down
+ * to {@link RESUME_BUFFERED_ITEMS}. Polling waits for the same low watermark before each request.
  */
 const MAX_BUFFERED_ITEMS = 1_000
+/** Low watermark: a paused stream reopens (or the next poll runs) once at most this many wait. */
+const RESUME_BUFFERED_ITEMS = MAX_BUFFERED_ITEMS / 2
 /** `setTimeout` fires at once for delays beyond a signed 32-bit integer. */
 const MAX_TIMER_MS = 2_147_483_647
 
@@ -132,23 +142,51 @@ export class EventIDWindow {
   }
 }
 
-function isLocalRefusal(error: unknown): boolean {
-  return (
-    error instanceof ExtensionNotDeclaredError ||
+/** The code a local refusal ends the watch with, or `null` for any other error. */
+function localRefusalCode(error: unknown): number | null {
+  if (error instanceof ExtensionNotDeclaredError) {
+    return EVENTS_ERROR.UNSUPPORTED
+  }
+  if (
     error instanceof MethodNotInRevisionError ||
     error instanceof UnsupportedProtocolVersionError
-  )
-}
-
-/** A fatal error to end the watch with, or `null` for one to retry. */
-function fatalError(error: unknown): Error | null {
-  if (error instanceof EventsWatchError || isLocalRefusal(error)) {
-    return error as Error
-  }
-  if (error instanceof RPCError && FATAL_CODES.has(error.code)) {
-    return new EventsWatchError({ code: error.code, message: error.message, data: error.data })
+  ) {
+    return METHOD_NOT_FOUND
   }
   return null
+}
+
+/** The `EventsWatchError` to end the watch with, or `null` for an error to retry. */
+function fatalError(error: unknown): EventsWatchError | null {
+  if (error instanceof EventsWatchError) {
+    return error
+  }
+  const local = localRefusalCode(error)
+  if (local != null) {
+    return new EventsWatchError({ code: local, message: (error as Error).message, cause: error })
+  }
+  if (error instanceof RPCError && FATAL_CODES.has(error.code)) {
+    return new EventsWatchError({
+      code: error.code,
+      message: error.message,
+      data: error.data,
+      cause: error,
+    })
+  }
+  return null
+}
+
+/** Any error ending the watch, as an `EventsWatchError`. */
+function toWatchError(error: unknown): EventsWatchError {
+  return (
+    fatalError(error) ??
+    new EventsWatchError({
+      code: error instanceof RPCError ? error.code : INTERNAL_ERROR,
+      message: error instanceof Error ? error.message : String(error),
+      data: error instanceof RPCError ? error.data : undefined,
+      cause: error,
+    })
+  )
 }
 
 function errorItem(error: unknown): WatchItem {
@@ -191,7 +229,7 @@ type Watcher = {
   push(item: WatchItem): void
   /** Whether the consumer's buffer is full. */
   full(): boolean
-  /** Resolves once the consumer has room; rejects when the watch stops. */
+  /** Resolves once the buffer is down to the low watermark; rejects when the watch stops. */
   room(): Promise<void>
 }
 
@@ -262,7 +300,11 @@ export function watchEvents<T extends ContextTypes>(
     push: (item) => output.enqueue(item),
     full: () => (output.desiredSize ?? 0) <= 0,
     room: async () => {
-      await waitUntil(() => stop.signal.aborted || !watcher.full())
+      await waitUntil(
+        () =>
+          stop.signal.aborted ||
+          (output.desiredSize ?? 0) >= MAX_BUFFERED_ITEMS - RESUME_BUFFERED_ITEMS,
+      )
       if (stop.signal.aborted) throw stop.signal.reason
     },
   }
@@ -279,7 +321,7 @@ export function watchEvents<T extends ContextTypes>(
   }
 
   const run = async () => {
-    const mode = await resolveMode(events, params, stop.signal)
+    const mode = await resolveMode(events, params, watcher)
     if (mode === 'stream') {
       await runStream(client, params, watcher)
     } else {
@@ -293,7 +335,7 @@ export function watchEvents<T extends ContextTypes>(
     await waitUntil(() => ended || (output.desiredSize ?? 0) >= MAX_BUFFERED_ITEMS)
     if (ended) return
     try {
-      output.error(error)
+      output.error(toWatchError(error))
     } catch {
       // Already closed or errored.
     }
@@ -330,17 +372,30 @@ export function watchEvents<T extends ContextTypes>(
   )
 }
 
+/** Lists the event types, retrying transient failures with backoff like reconnects. */
+async function listTypes(
+  events: Pick<EventsClient, 'listAllEvents'>,
+  watcher: Watcher,
+): Promise<Awaited<ReturnType<EventsClient['listAllEvents']>>> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await events.listAllEvents({ signal: watcher.signal })
+    } catch (error) {
+      if (watcher.signal.aborted) throw error
+      const fatal = fatalError(error)
+      if (fatal != null) throw fatal
+      watcher.push(errorItem(error))
+      await sleep(backoffDelay(attempt), watcher.signal)
+    }
+  }
+}
+
 async function resolveMode(
   events: Pick<EventsClient, 'listAllEvents'>,
   params: WatchParams,
-  signal: AbortSignal,
+  watcher: Watcher,
 ): Promise<'stream' | 'poll'> {
-  let types: Awaited<ReturnType<EventsClient['listAllEvents']>>
-  try {
-    types = await events.listAllEvents({ signal })
-  } catch (error) {
-    throw fatalError(error) ?? error
-  }
+  const types = await listTypes(events, watcher)
   const type = types.find((candidate) => candidate.name === params.name)
   if (type == null) {
     throw new EventsWatchError({
