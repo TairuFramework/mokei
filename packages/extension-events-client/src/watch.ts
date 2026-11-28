@@ -341,6 +341,17 @@ export function watchEvents<T extends ContextTypes>(
     }
   }
 
+  // A closed `ContextClient` never answers again: once its `closedSignal` aborts, every loop and
+  // backoff wait ends (they all run on `stop`) and the watch fails with `closedError`.
+  const onClientClosed = () => {
+    if (stop.signal.aborted) return
+    void fail(closedError(client.closedSignal.reason)).finally(detach)
+  }
+  const detach = () => {
+    external?.removeEventListener('abort', onExternalAbort)
+    client.closedSignal.removeEventListener('abort', onClientClosed)
+  }
+
   const run = async () => {
     const mode = await resolveMode(client, events, params, watcher)
     if (mode === 'stream') {
@@ -371,20 +382,23 @@ export function watchEvents<T extends ContextTypes>(
           return
         }
         external?.addEventListener('abort', onExternalAbort, { once: true })
+        if (client.closedSignal.aborted) {
+          onClientClosed()
+          return
+        }
+        client.closedSignal.addEventListener('abort', onClientClosed, { once: true })
         run().then(
           () => {},
           (error: unknown) => {
             if (stop.signal.aborted) return
-            void fail(error).finally(() => {
-              external?.removeEventListener('abort', onExternalAbort)
-            })
+            void fail(error).finally(detach)
           },
         )
       },
       pull: wake,
       cancel: (reason) => {
         ended = true
-        external?.removeEventListener('abort', onExternalAbort)
+        detach()
         stop.abort(reason ?? new Error('Watch cancelled'))
         wake()
       },

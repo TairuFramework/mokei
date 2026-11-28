@@ -73,9 +73,10 @@ for (;;) {
   from the last cursor after a full-jitter backoff (base 1 s, cap 30 s). `terminated` with
   `ResourceExhausted` (-32025) reopens the same way. Any other `terminated` ends the watch with
   `EventsWatchError`.
-- **Transport loss.** Once the type lookup succeeded, reopens and polls keep backing off (capped
-  at 30 s) without ending the watch. Cancel the watch when the connection is known to be gone.
-  Before that, a failed `events/list` lookup on a client whose connection closed ends the watch.
+- **Transport loss.** A stream or poll that fails while the client stays connected backs off
+  (capped at 30 s) and retries without ending the watch. Once the client's connection closes
+  (`closedSignal` aborted), the watch ends with `EventsWatchError` `Internal error` (-32603) at any
+  stage -- type lookup, open stream, poll or backoff wait -- after the items already buffered.
 - **Polling.** With `hasMore: true` the next poll runs at once; otherwise the watch waits
   `max(nextPollMs, 1000)` ms. Failed polls back off like reconnects.
 - **Fatal errors.** Every fatal ending is an `EventsWatchError`. `NotFound`, `Forbidden`,
@@ -83,8 +84,7 @@ for (;;) {
   `data`. A local refusal, such as an undeclared extension, ends with `Unsupported` or
   `Method not found`, with the original error as `cause`. Items already buffered are read before
   the error. A transient failure of the `events/list` lookup yields an error item and is retried
-  with backoff, unless the client's connection closed (`closedSignal` aborted): that ends the
-  watch with `Internal error` (-32603), the failure as `cause`.
+  with backoff. A closed client connection ends the watch as described under Transport loss.
 - **Dedup.** An event id seen among the last 1000 ids is dropped.
 - **Slow consumers.** Up to 1000 items are buffered. Past that, the stream is cancelled, and it is
   reopened from the last buffered cursor once the consumer has read the buffer down to 500 items.

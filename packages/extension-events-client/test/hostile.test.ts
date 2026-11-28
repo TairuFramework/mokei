@@ -137,6 +137,42 @@ describe('watch against a hostile server', () => {
     await reader.cancel().catch(() => {})
   })
 
+  test('a closed client ends a streaming watch instead of reconnecting', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const { client, events, pair, requests, stream } = fakeSetup()
+    const watched = collect(events.watch({ name: 'ticks' }))
+    const first = await stream(0)
+    await first.write(...frames.active('c0'))
+    await first.write(...frames.event('e1', 'c1'))
+    await until(() => watched.items.length === 1)
+    await pair.dispose()
+    await until(() => client.closedSignal.aborted)
+    await Promise.race([watched.finished, new Promise((resolve) => setTimeout(resolve, 2_000))])
+    expect(watched.done).toBe(true)
+    expect(watched.failure).toBeInstanceOf(EventsWatchError)
+    expect((watched.failure as EventsWatchError).message).toMatch(/closed/)
+    // The event read before the close is still delivered, and nothing reopened the stream.
+    expect(eventIDs(watched.items)).toEqual(['e1'])
+    expect(requests('events/stream')).toHaveLength(1)
+  })
+
+  test('a closed client ends a polling watch instead of retrying', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const { client, events, pair, requests } = fakeSetup({
+      types: [eventType('ticks', ['poll'])],
+      poll: () => ({ events: [], cursor: 'c0', hasMore: false, nextPollMs: 60_000 }),
+    })
+    const watched = collect(events.watch({ name: 'ticks' }))
+    await until(() => requests('events/poll').length === 1)
+    await pair.dispose()
+    await until(() => client.closedSignal.aborted)
+    await Promise.race([watched.finished, new Promise((resolve) => setTimeout(resolve, 2_000))])
+    expect(watched.done).toBe(true)
+    expect(watched.failure).toBeInstanceOf(EventsWatchError)
+    expect((watched.failure as EventsWatchError).message).toMatch(/closed/)
+    expect(requests('events/poll')).toHaveLength(1)
+  })
+
   test('oversized eventId set never grows past window', () => {
     const window = new EventIDWindow(1_000)
     for (let i = 0; i < 5_000; i++) {
@@ -282,18 +318,20 @@ describe('watch against a hostile server', () => {
     await reader.cancel()
   })
 
-  test('transport loss reopens with backoff and keeps the watch open', async () => {
+  test('a stream lost on an open client reopens with backoff and keeps the watch open', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.spyOn(Math, 'random').mockReturnValue(0.5)
-    const { events, stream, pair, sent } = fakeSetup()
+    const { events, stream, sent } = fakeSetup()
     const watched = collect(events.watch({ name: 'ticks' }))
     const first = await stream(0)
     await first.write(...frames.active('c0'))
     await first.write(...frames.heartbeat('c1'))
     await settle()
-    await pair.dispose()
+    // The stream ends without a terminal while the client stays connected (a closed client ends
+    // the watch instead; see above).
+    await first.writer.close()
     await settle()
-    // Each reopen closes at once with no terminal; attempts are paced 500, 1000, 2000 ms.
+    // Each reopen ends at once too; attempts are paced 500, 1000, 2000 ms.
     for (const [index, delay] of [500, 1_000, 2_000].entries()) {
       await advance(delay - 1)
       await settle()
@@ -301,6 +339,9 @@ describe('watch against a hostile server', () => {
       await advance(1)
       await settle()
       expect(sentCursors(sent, 'events/stream')).toHaveLength(index + 2)
+      const reopened = await stream(index + 1)
+      await reopened.writer.close()
+      await settle()
     }
     expect(sentCursors(sent, 'events/stream').at(-1)).toBe('c1')
     expect(watched.items).toEqual([])
