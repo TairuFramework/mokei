@@ -19,6 +19,11 @@ const WATCH_MODES: Array<WatchMode> = ['auto', 'stream', 'poll']
 
 /** How long a stdout write already started may still finish after the watch stops. */
 const WRITE_GRACE_MS = 500
+/**
+ * How long a watch ended by its closed client waits for the server process's own exit to be
+ * reported, which says why the connection closed (an interrupt, or a lost server).
+ */
+const SERVER_EXIT_GRACE_MS = 1_000
 
 /** Signals that end a server the way they end the CLI: a terminal Ctrl-C reaches both. */
 const INTERRUPT_SIGNALS = ['SIGINT', 'SIGTERM']
@@ -180,7 +185,7 @@ async function watchEvents(
   let hosted: HostedContext | undefined
   try {
     hosted = await spawnEventsContext(command, args, protocolVersion, (error) => {
-      // The watch reconnects forever on transport loss, so a lost server must end it here.
+      // The server's exit says why the watch's connection closed, so it decides the ending.
       // Our own dispose also exits the child, but `ending` is set by then. A terminal Ctrl-C
       // signals the whole process group, and the child's exit may be seen before the CLI's own
       // signal handler runs: that is an interrupt, not a lost server.
@@ -209,6 +214,14 @@ async function watchEvents(
         try {
           next = await Promise.race([reader.read(), stopped])
         } catch (error) {
+          // The watch ends as soon as the server's stdout closes; the process exit, usually
+          // reported just after, gets a moment to give the real reason first.
+          if (client.closedSignal.aborted) {
+            await Promise.race([
+              stopped,
+              new Promise((resolve) => setTimeout(resolve, SERVER_EXIT_GRACE_MS).unref()),
+            ])
+          }
           end({ exitCode: 1, error: toErrorLine(error, client) })
           break
         }
