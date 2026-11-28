@@ -332,6 +332,7 @@ export function watchEvents<T extends ContextTypes>(
 
   const onExternalAbort = () => {
     ended = true
+    detach()
     stop.abort(external?.reason)
     wake()
     try {

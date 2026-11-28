@@ -327,8 +327,8 @@ describe('watch against a hostile server', () => {
     await first.write(...frames.active('c0'))
     await first.write(...frames.heartbeat('c1'))
     await settle()
-    // The stream ends without a terminal while the client stays connected (a closed client ends
-    // the watch instead; see above).
+    // The stream ends (its terminal result, no `terminated` frame) while the client stays
+    // connected: a closed client ends the watch instead, see above.
     await first.writer.close()
     await settle()
     // Each reopen ends at once too; attempts are paced 500, 1000, 2000 ms.
