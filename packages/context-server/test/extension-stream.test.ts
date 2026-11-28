@@ -19,7 +19,6 @@ import { afterEach, describe, expect, test } from 'vitest'
 import type { ExtensionHandlerRequest, ServerExtension } from '../src/extension.js'
 import type { ExtensionStream, ExtensionStreamOptions } from '../src/held-stream.js'
 import { ContextServer } from '../src/server.js'
-import { SubscriptionBackpressureError } from '../src/subscriptions.js'
 
 /**
  * The client message validator admits only real wire methods, so the test extension claims two
@@ -105,6 +104,22 @@ function streamingHandler(options?: ExtensionStreamOptions): {
     return stream.response
   }
   return { handler, opened: opened.promise }
+}
+
+/**
+ * Holds every notification write of `server` until `release()` lets the oldest one through: a
+ * consumer that drains only as fast as the test says.
+ */
+function gateFrames(server: ContextServer): { release: () => void; held: () => number } {
+  const write = server._write.bind(server)
+  const gates: Array<() => void> = []
+  server._write = async (message) => {
+    if ('method' in message) {
+      await new Promise<void>((resolve) => gates.push(resolve))
+    }
+    await write(message)
+  }
+  return { release: () => gates.shift()?.(), held: () => gates.length }
 }
 
 async function read(transports: DirectTransports<ServerMessage, ClientMessage>) {
@@ -235,24 +250,61 @@ describe('extension request.stream()', () => {
     await expect(transports.client.read()).resolves.toEqual({ done: true, value: undefined })
   })
 
-  test('exceeding maxPendingFrames tears the stream down', async () => {
-    const { handler, opened } = streamingHandler({ maxPendingFrames: 2 })
+  test('a producer awaiting ready delivers every frame in order to a slow consumer', async () => {
+    const maxPendingFrames = 2
+    const total = maxPendingFrames * 2
+    const { handler, opened } = streamingHandler({ maxPendingFrames })
     const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
+    const gate = gateFrames(server)
     send(8)
     const writer = (await opened).stream.writable.getWriter()
-    void writer.write(frame(1)).catch(() => {})
-    expect((await read(transports)).params.data).toBe(1)
+    const producing = (async () => {
+      for (let n = 1; n <= total; n++) {
+        await writer.ready
+        void writer.write(frame(n))
+      }
+      await writer.close()
+    })()
+    // Slow consumer: one frame per release, so the producer repeatedly fills the queue and waits
+    // on `ready` -- it never runs into a bound.
+    let sawFull = false
+    const received: Array<number> = []
+    for (let n = 1; n <= total; n++) {
+      await settle()
+      if (writer.desiredSize !== null && writer.desiredSize <= 0) sawFull = true
+      gate.release()
+      received.push((await read(transports)).params.data)
+    }
+    expect(sawFull).toBe(true)
+    expect(received).toEqual([1, 2, 3, 4])
+    const terminal = await read(transports)
+    expect(terminal.id).toBe(8)
+    expect(terminal.error).toBeUndefined()
+    await producing
+  })
+
+  test('desiredSize drops below its initial value while frames are undelivered', async () => {
+    const { handler, opened } = streamingHandler({ maxPendingFrames: 2 })
+    const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
+    const gate = gateFrames(server)
+    send(9)
+    const writer = (await opened).stream.writable.getWriter()
+    expect(writer.desiredSize).toBe(2)
+    // No frame is delivered yet: the first is in flight at the gate, the others queue behind it.
+    const writes = [writer.write(frame(1)), writer.write(frame(2)), writer.write(frame(3))]
     await settle()
-    // The client stops reading: frame 2 stays in flight on the pull-based transport, frame 3 waits
-    // behind it, and frame 4 exceeds the bound.
-    void writer.write(frame(2)).catch(() => {})
-    void writer.write(frame(3)).catch(() => {})
-    void writer.write(frame(4)).catch(() => {})
-    await expect(writer.closed).rejects.toBeInstanceOf(SubscriptionBackpressureError)
-    // Frame 2 was already in flight; frame 3 was dropped, and no terminal follows.
-    expect((await read(transports)).params.data).toBe(2)
-    await server.dispose()
-    await expect(transports.client.read()).resolves.toEqual({ done: true, value: undefined })
+    expect(writer.desiredSize).toBe(-1)
+    expect(gate.held()).toBe(1)
+    // Queued past the bound is not a failure: draining the backlog lets the queue recover.
+    for (const n of [1, 2, 3]) {
+      gate.release()
+      expect((await read(transports)).params.data).toBe(n)
+      await settle()
+    }
+    await Promise.all(writes)
+    expect(writer.desiredSize).toBe(2)
+    await writer.close()
+    expect((await read(transports)).id).toBe(9)
   })
 
   test('graceful dispose writes the terminal of every open stream', async () => {

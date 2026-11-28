@@ -184,7 +184,12 @@ export class HeldStream {
 export type ExtensionStreamOptions = {
   /** Terminal result body written on close, wrapped like any core result. @default {} */
   result?: Record<string, unknown>
-  /** @default DEFAULT_MAX_PENDING_FRAMES */
+  /**
+   * High-water mark of the writable, in frames: `writer.ready` waits and `desiredSize` drops
+   * below zero once this many are undelivered. Producers await `writer.ready`.
+   *
+   * @default DEFAULT_MAX_PENDING_FRAMES
+   */
   maxPendingFrames?: number
 }
 
@@ -196,6 +201,10 @@ export type ExtensionStreamOptions = {
  * - `abort(reason)` answers with `reason` (an `RPCError`, else `INTERNAL_ERROR`) while no frame has
  *   been written; after the first frame it tears down abruptly, writing no terminal.
  * - A client cancel errors the writable and aborts the handler's `signal`.
+ * - Backpressure is the writable's: each write resolves once its frame is delivered, and
+ *   `writer.ready` waits while `maxPendingFrames` frames are undelivered.
+ * - A graceful server dispose errors the writable, lets the frame in flight finish, then writes the
+ *   terminal; frames still queued in the writable are dropped.
  *
  * @internal
  */
@@ -262,11 +271,7 @@ export function openExtensionStream(params: OpenExtensionStreamParams): OpenedEx
   let earlyFailure: RPCError | undefined
   let unregister = (): void => {}
 
-  const held = new HeldStream({
-    ...params,
-    maxPendingFrames: params.options?.maxPendingFrames,
-    onFailure: (error) => fail(error),
-  })
+  const held = new HeldStream({ ...params, onFailure: (error) => fail(error) })
   const response = held.hold()
 
   function claim(): boolean {
@@ -305,10 +310,11 @@ export function openExtensionStream(params: OpenExtensionStreamParams): OpenedEx
       start(c) {
         controller = c
       },
-      // Not awaited: the bound is the writer's, so a frame is handed over at once and the writer
-      // fails at `maxPendingFrames` exactly as on `subscriptions/listen`.
+      // Resolves on delivery, so the writable's own queue holds the backlog: `ready` and
+      // `desiredSize` reflect it against `maxPendingFrames`, and the writer below never holds more
+      // than the frame in flight. Unlike `subscriptions/listen`, a full queue never fails the stream.
       write(notification) {
-        held.enqueue(notification).catch(() => {})
+        return held.enqueue(notification)
       },
       close() {
         if (!claim()) return
