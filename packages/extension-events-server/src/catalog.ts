@@ -38,7 +38,9 @@ export type EventCatalog = {
   /**
    * Remove an event type; fires removed, purges the store's retained events for it (when the store
    * implements `purge`), then fires list_changed. Unknown names are ignored. A purge failure is
-   * swallowed: removal has already happened and has no error channel.
+   * swallowed: removal has already happened and has no error channel. An asynchronous purge is not
+   * awaited, so a `define` and `emit` of the same name right after `remove` can race it: such an
+   * event may be purged too.
    */
   remove(name: string): void
   list(): ReadonlyArray<EventType>

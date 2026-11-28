@@ -6,10 +6,9 @@ import {
   paginatedRequest,
   paginatedResult,
   request,
-  requestId,
   result,
 } from './rpc.js'
-import { META_SUBSCRIPTION_ID } from './subscriptions.js'
+import { subscriptionMetadata } from './subscriptions.js'
 
 /** Extension identifier of the Events extension. */
 export const EVENTS_EXTENSION = 'io.modelcontextprotocol/events'
@@ -287,11 +286,7 @@ export type StreamEventsRequest = FromSchema<typeof streamEventsRequest>
 /** `params._meta` of a frame on an `events/stream` exchange: it names the exchange it rides on. */
 const streamFrameMeta = {
   properties: {
-    _meta: {
-      properties: { [META_SUBSCRIPTION_ID]: requestId },
-      required: [META_SUBSCRIPTION_ID],
-      type: 'object',
-    },
+    _meta: subscriptionMetadata,
   },
   required: ['_meta'],
   type: 'object',

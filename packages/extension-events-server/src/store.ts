@@ -51,7 +51,8 @@ export type EventStore = {
    * Drop every retained event of `name` and end its open tails, called by the catalog when the
    * type is removed. A cursor issued before reads only events appended after the purge, with
    * `truncated: true`. Optional: a store without it keeps the events, which a re-defined type
-   * would then replay to old cursors.
+   * would then replay to old cursors. The catalog does not await an asynchronous purge: an event
+   * the type is re-defined and emitted while it is still running may be purged with the rest.
    */
   purge?(name: string): void | Promise<void>
 }
@@ -97,9 +98,9 @@ const CURSOR_SEQ = /^[1-9]\d*$/
 /**
  * In-memory `EventStore`. Each event type keeps a ring of up to `maxEventsPerType` events,
  * pruned by `maxAgeMs` lazily, on append, read and tail: nothing runs on a timer. Cursors encode
- * a per-store epoch plus a monotonic sequence. Tails read lazily from the ring and buffer nothing of their own: a consumer whose
- * next unread event is evicted (by count or age) errors its stream with `RESOURCE_EXHAUSTED`
- * instead of growing memory.
+ * a per-store epoch plus a monotonic sequence. Tails read lazily from the ring and buffer nothing
+ * of their own: a consumer whose next unread event is evicted (by count or age) errors its stream
+ * with `RESOURCE_EXHAUSTED` instead of growing memory.
  */
 export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): EventStore {
   const maxEventsPerType = options.maxEventsPerType ?? DEFAULT_MAX_EVENTS_PER_TYPE

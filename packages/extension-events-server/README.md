@@ -88,7 +88,8 @@ per-POST server.
   - `events/stream` writes `notifications/events/active` first, then the retained events after
     the cursor, then live events, with a heartbeat carrying the latest cursor. The heartbeat
     interval is the requested `heartbeatMs` clamped to `heartbeatMs.min`-`heartbeatMs.max`
-    (default 30000, clamped to 5000-300000).
+    (default 30000, clamped to 5000-300000). `eventsServerExtension` throws a `TypeError` when a
+    `heartbeatMs` bound is not a finite number above 0, or when `min` exceeds `max`.
   - Removing a type, or a consumer falling behind the store's retention, ends its open streams
     with `notifications/events/terminated` (`NotFound` -32023, `ResourceExhausted` -32025), then
     the terminal `{ resultType: 'complete' }`.
@@ -107,9 +108,13 @@ per-POST server.
   to 1000 events per type for 1 hour by default. Tails read lazily from the retained events; a
   consumer whose next unread event is evicted gets a `ResourceExhausted` error instead of growing
   memory.
-- `EventStore` - The interface for custom backends: `append`, `read`, `tail` and `head`. Cursors
-  are opaque strings owned by the store; an unknown cursor reads from the oldest retained event
-  with `truncated: true`.
+- `EventStore` - The interface for custom backends: `append`, `read`, `tail` and `head`, plus an
+  optional `purge`. Cursors are opaque strings owned by the store; an unknown cursor reads from
+  the oldest retained event with `truncated: true`. Catalog `remove()` calls `purge` to drop the
+  type's retained events and end its tails, so a type re-defined under the same name never
+  replays old events to old cursors; `define()` over an existing name keeps its history. An
+  asynchronous `purge` is not awaited: an event the re-defined type emits while it still runs may
+  be purged too. Without `purge`, retained events survive removal.
 
 ## Trying a server
 
