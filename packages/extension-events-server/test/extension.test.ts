@@ -264,6 +264,20 @@ describe('events/poll', () => {
     expect(second.result.truncated).toBe(false)
   })
 
+  test('maxAgeMs skips older occurrences and sets truncated', async () => {
+    const { call, catalog } = setup()
+    const { result: head } = await call('events/poll', poll(null))
+    const old = new Date(Date.now() - 60_000).toISOString()
+    await catalog.emit('order.created', { orderId: 'old' }, { timestamp: old })
+    const recent = await catalog.emit('order.created', { orderId: 'recent' })
+    const all = await call('events/poll', poll(head.cursor ?? 'x'))
+    expect(all.result.events).toHaveLength(2)
+    expect(all.result.truncated).toBe(true)
+    const { result } = await call('events/poll', poll(head.cursor ?? 'x', { maxAgeMs: 10_000 }))
+    expect(result.events.map((e: Message) => e.eventId)).toEqual([recent.eventId])
+    expect(result.truncated).toBe(true)
+  })
+
   test('poll result has no cache hints', async () => {
     const { call } = setup({ cache: { ttlMs: 10, cacheScope: 'private' } })
     const { result } = await call('events/poll', poll(null))
@@ -521,6 +535,23 @@ describe('gating and list changes', () => {
       const response = await take((m) => m.id === id)
       expect(response.error).toMatchObject({ code: METHOD_NOT_FOUND })
     }
+  })
+
+  test('attachHub notifies once per list change and detaches', async () => {
+    const catalog = createEventCatalog({ types: [ORDER] })
+    const extension = eventsServerExtension(catalog)
+    const notify = vi.fn(async () => {})
+    const detach = extension.attachHub?.({ notify })
+    catalog.define({ ...ORDER, name: 'order.shipped' })
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify).toHaveBeenCalledWith('eventsListChanged', {
+      jsonrpc: '2.0',
+      method: EVENTS_LIST_CHANGED_METHOD,
+      params: {},
+    })
+    detach?.()
+    catalog.remove('order.shipped')
+    expect(notify).toHaveBeenCalledTimes(1)
   })
 
   test('list_changed reaches an opted-in listener once per hub', async () => {

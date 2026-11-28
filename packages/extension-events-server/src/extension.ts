@@ -226,8 +226,15 @@ export function eventsServerExtension(
 
     const pump = async (): Promise<void> => {
       if (!(await send(EVENTS_ACTIVE_METHOD, active))) return
+      // A tick is skipped while the previous heartbeat is undelivered: a stalled consumer never
+      // accumulates stale heartbeats.
+      let beating = false
       timer = setInterval(() => {
-        void send(EVENTS_HEARTBEAT_METHOD, { cursor: latest })
+        if (beating) return
+        beating = true
+        void send(EVENTS_HEARTBEAT_METHOD, { cursor: latest }).finally(() => {
+          beating = false
+        })
       }, heartbeatMs)
       while (!ended) {
         let next: ReadableStreamReadResult<StoredEvent>
