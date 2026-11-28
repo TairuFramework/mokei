@@ -8,7 +8,12 @@ import {
   EVENTS_LIST_CHANGED_METHOD,
   EVENTS_TERMINATED_METHOD,
   type EventsActive,
+  type EventsError,
+  type EventsEvent,
+  type EventsHeartbeat,
+  type EventsTerminated,
   INTERNAL_ERROR,
+  type Notification,
   type PollEventsParams,
   type PollEventsResult,
   type ServerNotification,
@@ -27,7 +32,11 @@ import type { StoredEvent } from './store.js'
 export type HeartbeatOptions = { default: number; min: number; max: number }
 
 export type EventsServerExtensionOptions = {
-  /** Heartbeat interval granted to streams, in milliseconds. Default 30s, clamped to 5s-300s. */
+  /**
+   * Heartbeat interval granted to streams, in milliseconds. Default 30s, clamped to 5s-300s. Each
+   * bound must be a finite number above 0 with `min <= max`, or `eventsServerExtension` throws a
+   * `TypeError`.
+   */
   heartbeatMs?: HeartbeatOptions
   /** `nextPollMs` returned by `events/poll`. Default 5000. */
   nextPollMs?: number
@@ -52,8 +61,47 @@ function toErrorObject(error: unknown): ErrorObject {
   return { code: INTERNAL_ERROR, message: error instanceof Error ? error.message : String(error) }
 }
 
-function toNotification(method: string, params: Record<string, unknown>): ServerNotification {
-  return { jsonrpc: '2.0', method, params } as unknown as ServerNotification
+/** The params of each Events notification this extension writes, by method. */
+type EventsNotificationParams = {
+  [EVENTS_ACTIVE_METHOD]: EventsActive
+  [EVENTS_EVENT_METHOD]: EventsEvent
+  [EVENTS_HEARTBEAT_METHOD]: EventsHeartbeat
+  [EVENTS_ERROR_METHOD]: EventsError
+  [EVENTS_TERMINATED_METHOD]: EventsTerminated
+  [EVENTS_LIST_CHANGED_METHOD]: Record<string, never>
+}
+
+type EventsMethod = keyof EventsNotificationParams
+
+/**
+ * An Events notification typed by its method's params, as a generic JSON-RPC `Notification`, cast
+ * once to `ServerNotification`: the core aggregate carries no Events members (extensions own their
+ * wire), so the writable and the hub take it as an opaque server notification.
+ */
+function toNotification<Method extends EventsMethod>(
+  method: Method,
+  params: EventsNotificationParams[Method],
+): ServerNotification {
+  const notification: Notification = { jsonrpc: '2.0', method, params }
+  return notification as ServerNotification
+}
+
+/** Throws a `TypeError` unless every bound is a finite positive number and `min <= max`. */
+function validateHeartbeat(heartbeat: HeartbeatOptions): HeartbeatOptions {
+  for (const key of ['default', 'min', 'max'] as const) {
+    const value = heartbeat[key]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      throw new TypeError(
+        `heartbeatMs.${key} must be a finite number of milliseconds above 0, got ${String(value)}`,
+      )
+    }
+  }
+  if (heartbeat.min > heartbeat.max) {
+    throw new TypeError(
+      `heartbeatMs.min (${heartbeat.min}) must not exceed heartbeatMs.max (${heartbeat.max})`,
+    )
+  }
+  return heartbeat
 }
 
 function notBeforeOf(maxAgeMs: number | undefined): string | undefined {
@@ -97,7 +145,7 @@ export function eventsServerExtension(
   catalog: EventCatalog,
   options: EventsServerExtensionOptions = {},
 ): ServerExtension {
-  const heartbeat = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS
+  const heartbeat = validateHeartbeat(options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS)
   const nextPollMs = options.nextPollMs ?? DEFAULT_NEXT_POLL_MS
   const maxEventsPerPoll = options.maxEventsPerPoll ?? DEFAULT_MAX_EVENTS_PER_POLL
   const { store } = catalog
@@ -176,7 +224,10 @@ export function eventsServerExtension(
     let timer: ReturnType<typeof setInterval> | undefined
 
     /** Writes one frame after `writer.ready`; false once the stream ended or the write failed. */
-    const send = async (method: string, frame: Record<string, unknown>): Promise<boolean> => {
+    const send = async <Method extends EventsMethod>(
+      method: Method,
+      frame: EventsNotificationParams[Method],
+    ): Promise<boolean> => {
       try {
         await writer.ready
         if (ended) return false

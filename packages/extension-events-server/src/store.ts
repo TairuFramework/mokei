@@ -47,12 +47,23 @@ export type EventStore = {
   tail(params: EventStoreTailParams): ReadableStream<StoredEvent>
   /** Current head cursor, for `cursor: null` ("from now"). */
   head(name: string): Promise<string | null>
+  /**
+   * Drop every retained event of `name` and end its open tails, called by the catalog when the
+   * type is removed. A cursor issued before reads only events appended after the purge, with
+   * `truncated: true`. Optional: a store without it keeps the events, which a re-defined type
+   * would then replay to old cursors.
+   */
+  purge?(name: string): void | Promise<void>
 }
 
 export type MemoryEventStoreOptions = {
   /** Events retained per event type, also how far a tail consumer may fall behind. Default 1000. */
   maxEventsPerType?: number
-  /** Retention by age, in milliseconds since append. Default 1 hour. */
+  /**
+   * Retention by age, in milliseconds since append. Default 1 hour. Enforced lazily: aged events
+   * are pruned when the type is next appended to, read or tailed, so an idle type keeps them in
+   * memory until then.
+   */
   maxAgeMs?: number
 }
 
@@ -66,6 +77,8 @@ type Tail = {
   appended: () => void
   /** An entry was evicted from the stream by retention. */
   evicted: (entry: Entry) => void
+  /** The stream was purged: the tail ends. */
+  purged: () => void
 }
 
 type Stream = {
@@ -83,7 +96,7 @@ const CURSOR_SEQ = /^[1-9]\d*$/
 
 /**
  * In-memory `EventStore`. Each event type keeps a ring of up to `maxEventsPerType` events,
- * pruned by `maxAgeMs` on append and read. Cursors encode a per-store epoch plus a monotonic
+ * pruned by `maxAgeMs` lazily, on append, read and tail: nothing runs on a timer. Cursors encode a per-store epoch plus a monotonic
  * sequence. Tails read lazily from the ring and buffer nothing of their own: a consumer whose
  * next unread event is evicted (by count or age) errors its stream with `RESOURCE_EXHAUSTED`
  * instead of growing memory.
@@ -269,22 +282,30 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
         waiting = null
         resolve?.()
       }
-      const finish = (error?: RPCError): void => {
+      /** Unregisters the tail and releases a pending pull; `false` when already done. */
+      const release = (): boolean => {
         if (done) {
-          return
+          return false
         }
         done = true
         stream.tails.delete(tail)
         signal.removeEventListener('abort', onAbort)
+        wake()
+        return true
+      }
+      const finish = (error?: RPCError): void => {
+        if (!release()) {
+          return
+        }
         if (error == null) {
           controller?.close()
         } else {
           controller?.error(error)
         }
-        wake()
       }
       const tail: Tail = {
         appended: wake,
+        purged: () => finish(),
         evicted(entry) {
           if (entry.seq > position && !skips(entry)) {
             finish(
@@ -331,14 +352,25 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
             }
           },
           cancel() {
-            done = true
-            stream.tails.delete(tail)
-            signal.removeEventListener('abort', onAbort)
-            wake()
+            release()
           },
         },
         new CountQueuingStrategy({ highWaterMark: 0 }),
       )
+    },
+
+    async purge(name) {
+      const stream = streams.get(name)
+      if (stream == null) {
+        return
+      }
+      // Kept, not deleted: `evictedThrough` marks every earlier cursor of this type as truncated,
+      // and cursors stay monotonic because `lastSeq` is store-wide.
+      stream.entries = []
+      stream.evictedThrough = stream.headSeq
+      for (const tail of Array.from(stream.tails)) {
+        tail.purged()
+      }
     },
 
     async head(name) {

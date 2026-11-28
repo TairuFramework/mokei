@@ -35,7 +35,11 @@ export type EventCatalog = {
   emit(name: string, data: Record<string, unknown>, options?: EmitOptions): Promise<EventOccurrence>
   /** Add or replace an event type; fires list_changed. */
   define(type: EventTypeDefinition): void
-  /** Remove an event type; fires removed then list_changed. Unknown names are ignored. */
+  /**
+   * Remove an event type; fires removed, purges the store's retained events for it (when the store
+   * implements `purge`), then fires list_changed. Unknown names are ignored. A purge failure is
+   * swallowed: removal has already happened and has no error channel.
+   */
   remove(name: string): void
   list(): ReadonlyArray<EventType>
   get(name: string): EventTypeDefinition | undefined
@@ -61,33 +65,64 @@ type Entry = {
   validatePayload: Validator<Record<string, unknown>>
 }
 
+/** Keywords whose value is one schema. */
+const SCHEMA_KEYWORDS = new Set([
+  'additionalItems',
+  'additionalProperties',
+  'contains',
+  'contentSchema',
+  'else',
+  'if',
+  'items',
+  'not',
+  'propertyNames',
+  'then',
+  'unevaluatedItems',
+  'unevaluatedProperties',
+])
+
+/** Keywords whose value is an array of schemas. */
+const SCHEMA_ARRAYS = new Set(['allOf', 'anyOf', 'oneOf', 'prefixItems'])
+
 /** Keywords whose value maps names to schemas. */
 const SCHEMA_MAPS = new Set([
   '$defs',
   'definitions',
+  'dependencies',
   'dependentSchemas',
   'patternProperties',
   'properties',
 ])
 
-/** Whether a schema carries an `x-mcp-header` keyword anywhere, ignoring property names. */
+/**
+ * Whether a schema carries an `x-mcp-header` keyword anywhere. Only schema-bearing keywords are
+ * walked: property names, and data keywords such as `const`, `default`, `examples` and `enum`, are
+ * not schemas. `items` may be one schema or (draft-07) an array of them; a `dependencies` entry
+ * may be a property-name array, which holds no schema.
+ */
 function hasHeaderAnnotation(schema: unknown): boolean {
-  if (Array.isArray(schema)) {
-    return schema.some(hasHeaderAnnotation)
-  }
-  if (schema == null || typeof schema !== 'object') {
+  if (schema == null || typeof schema !== 'object' || Array.isArray(schema)) {
     return false
   }
   for (const [key, value] of Object.entries(schema)) {
     if (key === 'x-mcp-header') {
       return true
     }
-    // Keys under `properties`-like maps are names, not keywords: walk their values only
-    if (SCHEMA_MAPS.has(key) && value != null && typeof value === 'object') {
-      if (Object.values(value).some(hasHeaderAnnotation)) {
-        return true
-      }
-    } else if (hasHeaderAnnotation(value)) {
+    if (value == null || typeof value !== 'object') {
+      continue
+    }
+    const nested = SCHEMA_KEYWORDS.has(key)
+      ? Array.isArray(value)
+        ? value
+        : [value]
+      : SCHEMA_ARRAYS.has(key)
+        ? Array.isArray(value)
+          ? value
+          : []
+        : SCHEMA_MAPS.has(key) && !Array.isArray(value)
+          ? Object.values(value)
+          : []
+    if (nested.some(hasHeaderAnnotation)) {
       return true
     }
   }
@@ -130,6 +165,11 @@ function createEntry(definition: EventTypeDefinition): Entry {
   }
 }
 
+/**
+ * Plain `{message, path}` copies of validation issues for `RPCError.data`. Not redundant: the
+ * issues are `Error` instances whose `message` is not enumerable and whose `path` is a getter, so
+ * they serialize as `{}` on the wire.
+ */
 function toIssues(issues: ReadonlyArray<{ message: string; path?: ReadonlyArray<unknown> }>) {
   return issues.map((issue) => ({ message: issue.message, path: issue.path }))
 }
@@ -173,9 +213,7 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
       }
       const validated = entry.validatePayload(data)
       if (validated.issues != null) {
-        const details = toIssues(validated.issues)
-          .map((issue) => issue.message)
-          .join('; ')
+        const details = validated.issues.map((issue) => issue.message).join('; ')
         throw new Error(`Invalid payload for event type ${name}: ${details}`)
       }
       const occurrence: EventOccurrence = {
@@ -199,6 +237,15 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
       }
       for (const listener of removedListeners) {
         listener(name)
+      }
+      // A re-defined type must not replay the removed definition's events to old cursors.
+      try {
+        const purged = store.purge?.(name)
+        if (purged != null) {
+          purged.catch(() => {})
+        }
+      } catch {
+        // See `remove` on EventCatalog: removal already happened.
       }
       listChanged()
     },

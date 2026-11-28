@@ -104,6 +104,102 @@ describe('createEventCatalog', () => {
     expect(() => createEventCatalog({ types: [named] })).not.toThrow()
   })
 
+  test('x-mcp-header under dependentSchemas or dependencies is rejected', () => {
+    const header = { properties: { region: { type: 'string', 'x-mcp-header': 'Region' } } }
+    const schemas = [
+      { type: 'object', dependentSchemas: { customer: header } },
+      { type: 'object', dependencies: { customer: header } },
+      { type: 'object', if: {}, else: header },
+      { type: 'object', not: header },
+      { type: 'array', prefixItems: [header] },
+    ] as unknown as Array<Schema>
+    for (const inputSchema of schemas) {
+      const type = { ...orderCreated, inputSchema }
+      expect(() => createEventCatalog({ types: [type] })).toThrow(/x-mcp-header/)
+    }
+    // `dependencies` with a property-name array is not a schema
+    const required: EventTypeDefinition = {
+      ...orderCreated,
+      inputSchema: { type: 'object', dependencies: { customer: ['region'] } } as unknown as Schema,
+    }
+    expect(() => createEventCatalog({ types: [required] })).not.toThrow()
+  })
+
+  test('x-mcp-header inside a data keyword is not an annotation', () => {
+    const value = { 'x-mcp-header': 'Region' }
+    const schemas = [
+      { type: 'object', const: value },
+      { type: 'object', default: value },
+      { type: 'object', examples: [value] },
+      { type: 'object', enum: [value] },
+      { type: 'object', properties: { region: { type: 'object', default: value } } },
+    ] as unknown as Array<Schema>
+    for (const inputSchema of schemas) {
+      const type = { ...orderCreated, inputSchema }
+      expect(() => createEventCatalog({ types: [type] })).not.toThrow()
+    }
+  })
+
+  test('remove purges the store: an old cursor does not replay the removed type', async () => {
+    const store = createMemoryEventStore()
+    const catalog = createEventCatalog({ types: [orderCreated], store })
+    const old = await catalog.emit('order.created', { orderId: 'old-1' })
+    const { cursor } = await store.read({ name: 'order.created', after: null, limit: 1 })
+    await catalog.emit('order.created', { orderId: 'old-2' })
+    catalog.remove('order.created')
+    catalog.define(orderCreated)
+    const fresh = await catalog.emit('order.created', { orderId: 'new-1' })
+    const read = await store.read({ name: 'order.created', after: cursor, limit: 10 })
+    expect(read.events.map((event) => event.eventId)).toEqual([fresh.eventId])
+    expect(read.events.map((event) => event.eventId)).not.toContain(old.eventId)
+    const all = await store.read({ name: 'order.created', after: null, limit: 10 })
+    expect(all.events.map((event) => event.eventId)).toEqual([fresh.eventId])
+  })
+
+  test('remove purges after onRemoved and before onListChanged', () => {
+    const order: Array<string> = []
+    const store = createMemoryEventStore()
+    const purge = vi.fn(() => {
+      order.push('purge')
+    })
+    const catalog = createEventCatalog({ types: [orderCreated], store: { ...store, purge } })
+    catalog.onRemoved(() => order.push('removed'))
+    catalog.onListChanged(() => order.push('listChanged'))
+    catalog.remove('order.created')
+    expect(purge).toHaveBeenCalledExactlyOnceWith('order.created')
+    expect(order).toEqual(['removed', 'purge', 'listChanged'])
+  })
+
+  test('a store purge that fails does not fail remove', () => {
+    const store = createMemoryEventStore()
+    const catalog = createEventCatalog({
+      types: [orderCreated],
+      store: { ...store, purge: () => Promise.reject(new Error('purge failed')) },
+    })
+    expect(() => catalog.remove('order.created')).not.toThrow()
+    const throwing = createEventCatalog({
+      types: [orderCreated],
+      store: {
+        ...store,
+        purge: () => {
+          throw new Error('purge failed')
+        },
+      },
+    })
+    expect(() => throwing.remove('order.created')).not.toThrow()
+    expect(throwing.get('order.created')).toBeUndefined()
+  })
+
+  test('validateArguments issues serialize their message and path', () => {
+    const catalog = createEventCatalog({ types: [orderCreated] })
+    const invalid = catchError(() => catalog.validateArguments('order.created', { customer: 1 }))
+    const data = JSON.parse(JSON.stringify((invalid as RPCError).data)) as {
+      issues: Array<{ message: string; path: Array<string> }>
+    }
+    expect(data.issues[0]?.message).toEqual(expect.any(String))
+    expect(data.issues[0]?.path).toEqual(['customer'])
+  })
+
   test('define and remove fire onListChanged', () => {
     const catalog = createEventCatalog({ types: [] })
     const listener = vi.fn()

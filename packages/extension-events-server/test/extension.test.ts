@@ -479,7 +479,8 @@ describe('events/stream', () => {
       return tail(params)
     }
     const { send, frame, catalog, server, pending, cancel } = setup({ store })
-    await emitOrders(catalog, 50)
+    const emitted = await emitOrders(catalog, 50)
+    const late = new Set(emitted.slice(2).map((event) => event.eventId))
     // Hold frames so the replay is still in progress when the cancel lands.
     const gate = gateFrames(server)
     const id = send('events/stream', stream('unknown'))
@@ -488,7 +489,9 @@ describe('events/stream', () => {
     expect((await frame(id)).method).toBe(EVENTS_ACTIVE_METHOD)
     await gate.waitHeld()
     gate.release()
-    expect((await frame(id)).method).toBe(EVENTS_EVENT_METHOD)
+    const first = await frame(id)
+    expect(first.method).toBe(EVENTS_EVENT_METHOD)
+    expect(first.params).toMatchObject({ eventId: emitted[0]?.eventId })
     await gate.waitHeld()
     cancel(id)
     await settle()
@@ -501,6 +504,23 @@ describe('events/stream', () => {
     const after = pending(id)
     expect(after.every((m) => m.id == null)).toBe(true)
     expect(after.length).toBeLessThanOrEqual(1)
+    // The one frame in flight, if delivered, is the next replayed event: nothing past it.
+    for (const message of after) {
+      const eventId = (message.params as { eventId?: string } | undefined)?.eventId
+      expect(eventId).toBe(emitted[1]?.eventId)
+      expect(late.has(String(eventId))).toBe(false)
+    }
+  })
+
+  test.each([
+    { default: Number.NaN, min: 5_000, max: 300_000 },
+    { default: 30_000, min: 0, max: 300_000 },
+    { default: 30_000, min: 5_000, max: Number.POSITIVE_INFINITY },
+    { default: -1, min: 5_000, max: 300_000 },
+    { default: 30_000, min: 10_000, max: 5_000 },
+  ])('heartbeatMs %o throws TypeError', (heartbeatMs) => {
+    const catalog = createEventCatalog({ types: [] })
+    expect(() => eventsServerExtension(catalog, { heartbeatMs })).toThrow(TypeError)
   })
 
   test('matches throwing sends notifications/events/error and the stream continues', async () => {

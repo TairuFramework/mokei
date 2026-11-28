@@ -355,6 +355,45 @@ describe('createMemoryEventStore', () => {
     }
   })
 
+  test('purge drops the retained events: an old cursor reads only later events', async () => {
+    const store = createMemoryEventStore()
+    const first = await store.append(occurrence())
+    await store.append(occurrence())
+    await store.purge?.('test.event')
+    const before = await store.read({ name: 'test.event', after: first.cursor, limit: 10 })
+    expect(before.events).toEqual([])
+    expect(before.truncated).toBe(true)
+    expect((await store.read({ name: 'test.event', after: null, limit: 10 })).events).toEqual([])
+    const later = await store.append(occurrence())
+    const after = await store.read({ name: 'test.event', after: first.cursor, limit: 10 })
+    expect(after.events.map((event) => event.eventId)).toEqual([later.eventId])
+    expect(after.truncated).toBe(true)
+    // Cursors stay monotonic across a purge.
+    expect(sequence(later.cursor)).toBeGreaterThan(sequence(first.cursor))
+  })
+
+  test('purge ends the open tails of that type only', async () => {
+    const store = createMemoryEventStore()
+    const controller = new AbortController()
+    const purged = store
+      .tail({ name: 'test.event', after: null, signal: controller.signal })
+      .getReader()
+    const kept = store.tail({ name: 'other.event', after: null, signal: controller.signal })
+    const keptReader = kept.getReader()
+    const pending = purged.read()
+    await store.purge?.('test.event')
+    await expect(pending).resolves.toEqual({ done: true, value: undefined })
+    const other = await store.append(occurrence('other.event'))
+    expect((await keptReader.read()).value?.eventId).toBe(other.eventId)
+    controller.abort()
+  })
+
+  test('purge of an unknown type is a no-op', async () => {
+    const store = createMemoryEventStore()
+    await expect(Promise.resolve(store.purge?.('never.seen'))).resolves.toBeUndefined()
+    expect(await store.head('never.seen')).toBeNull()
+  })
+
   test('slow tail consumer errors instead of growing memory', async () => {
     const store = createMemoryEventStore()
     const controller = new AbortController()
