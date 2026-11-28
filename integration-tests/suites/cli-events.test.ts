@@ -149,6 +149,27 @@ describe('CLI events watch', () => {
     expect(errors.at(-1)).toEqual({ cursor: events.at(-1)?.cursor })
   }, 30_000)
 
+  test('watch --protocol 2025-11-25 exits 1 with an Events-unsupported message', async () => {
+    const { stdout, stderr, code } = await runCLI([
+      'events',
+      'watch',
+      '--protocol',
+      '2025-11-25',
+      'tick',
+      'node',
+      FIXTURE_SERVER,
+    ])
+    expect(code).toBe(1)
+    expect(stdout).toBe('')
+    expect(lines(stderr)).toEqual([
+      {
+        error: { message: expect.stringMatching(/does not support the Events extension/) },
+        fatal: true,
+      },
+      { cursor: null },
+    ])
+  }, 30_000)
+
   test('watch rejects --args that is not a JSON object before spawning', async () => {
     const { stdout, stderr, code } = await runCLI([
       'events',
