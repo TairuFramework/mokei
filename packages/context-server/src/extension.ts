@@ -64,9 +64,9 @@ export type ExtensionHub = {
  *   `scopes` means none.
  * - `uncached` lists client methods whose results never get cache hints.
  * - `streaming` lists client methods answered over a held stream rather than one response.
- * - `listen.filterKeys` are the `subscriptions/listen` filter keys the extension adds. A server
- *   echoes and registers such a key only when it is configured with the extension; otherwise the
- *   key is dropped from both.
+ * - `listen.filterKeys` are the `subscriptions/listen` filter keys the extension adds, alongside
+ *   `definition.listenFilterKeys`. A key a registry definition declares is echoed and registered
+ *   only by a server configured with an extension adding it; otherwise it is dropped from both.
  * - `attachHub` is called once by each subscription hub the extension is attached to (a server
  *   creating its own hub, or `createSubscriptionHub({ extensions })`); the returned detach runs on
  *   `hub.dispose()`.

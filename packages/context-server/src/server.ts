@@ -160,15 +160,6 @@ function requireExtension(
   throw new RPCError(missingExtensionErrorParams(definition))
 }
 
-/** `subscriptions/listen` filter keys of the core protocol; any other key belongs to an extension. */
-const CORE_LISTEN_FILTER_KEYS: ReadonlySet<string> = new Set([
-  'toolsListChanged',
-  'promptsListChanged',
-  'resourcesListChanged',
-  'resourceSubscriptions',
-  'taskIds',
-])
-
 /** Returned by `#dispatchExtension` when no extension answers the request. */
 const NOT_HANDLED: unique symbol = Symbol('not handled')
 
@@ -314,6 +305,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   #extensionMethods = new Set<string>()
   /** Client methods of the configured extensions answered over a held stream. */
   #streamingMethods = new Set<string>()
+  /** `subscriptions/listen` filter keys declared by the registry's extensions. */
+  #extensionFilterKeys = new Set<string>()
   /** `subscriptions/listen` filter keys the configured extensions add. */
   #listenFilterKeys = new Set<string>()
   /** Whether an extension declares `resources: {}` for a server without its own `resources`. */
@@ -346,6 +339,11 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     this.#auth = toRequestAuth(params.auth)
     this.#resolveAuth = params.resolveAuth
     this.#registry = params._registry ?? EXTENSIONS
+    for (const definition of this.#registry) {
+      for (const key of definition.listenFilterKeys ?? []) {
+        this.#extensionFilterKeys.add(key)
+      }
+    }
     if (params.tasks != null) {
       this.#enableExtension(TASKS)
     }
@@ -371,7 +369,10 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       for (const method of extension.streaming ?? []) {
         this.#streamingMethods.add(method)
       }
-      for (const key of extension.listen?.filterKeys ?? []) {
+      for (const key of [
+        ...(extension.definition.listenFilterKeys ?? []),
+        ...(extension.listen?.filterKeys ?? []),
+      ]) {
         this.#listenFilterKeys.add(key)
       }
       if (extension.capabilities?.resources === true) {
@@ -1198,13 +1199,14 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * The listen filter this server serves: core keys verbatim, extension keys only when an
-   * extension configured on this server declares them in `listen.filterKeys`.
+   * The listen filter this server serves. A key a registry extension declares in
+   * `listenFilterKeys` is kept only when an extension configured on this server adds it; every
+   * other key passes verbatim.
    */
   #servedFilter(filter: SubscriptionFilter): SubscriptionFilter {
     const served: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(filter)) {
-      if (CORE_LISTEN_FILTER_KEYS.has(key) || this.#listenFilterKeys.has(key)) {
+      if (!this.#extensionFilterKeys.has(key) || this.#listenFilterKeys.has(key)) {
         served[key] = value
       }
     }

@@ -66,6 +66,7 @@ describe('events registry', () => {
     expect(EVENTS.protocolVersions.has('2026-07-28')).toBe(true)
     expect(EVENTS.protocolVersions.has('2025-11-25')).toBe(false)
     expect(EVENTS.clientDeclaration).toBe('none')
+    expect(EVENTS.listenFilterKeys).toEqual(new Set(['eventsListChanged']))
     expect(EVENTS.serverMethods.size).toBe(0)
   })
 

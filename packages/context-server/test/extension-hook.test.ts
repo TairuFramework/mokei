@@ -39,6 +39,7 @@ const TEST_EXT: ExtensionDefinition = {
   clientMethods: new Set(['skills/list', 'skills/get']),
   serverMethods: new Set(),
   clientDeclaration: 'none',
+  listenFilterKeys: new Set(['eventsListChanged']),
 }
 
 const META = {
@@ -370,6 +371,13 @@ describe('extension listen filter keys', () => {
       resourcesListChanged: true,
       resourceSubscriptions: ['file:///a'],
     }
+    expect(await listen(transports, 1, filter)).toEqual(filter)
+    await drain(server, transports)
+  })
+
+  test('listen echoes a key unknown to core and registry verbatim', async () => {
+    const { server, transports } = serve({ subscriptions: true })
+    const filter = { toolsListChanged: true, fooChanged: true }
     expect(await listen(transports, 1, filter)).toEqual(filter)
     await drain(server, transports)
   })

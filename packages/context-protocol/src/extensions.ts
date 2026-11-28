@@ -12,6 +12,11 @@ export type ExtensionDefinition = {
   serverMethods: ReadonlySet<string>
   /** `'none'`: a client need not declare the extension to call its methods. Absent means `'required'`. */
   clientDeclaration?: 'required' | 'none'
+  /**
+   * `subscriptions/listen` filter keys the extension adds. A server echoes and registers them only
+   * when it serves the extension.
+   */
+  listenFilterKeys?: ReadonlySet<string>
 }
 
 type ExtensionCapabilities = { extensions?: Record<string, Record<string, unknown>> }
@@ -44,6 +49,7 @@ export const EVENTS: ExtensionDefinition = {
   clientMethods: new Set(['events/list', 'events/poll', 'events/stream']),
   serverMethods: new Set(),
   clientDeclaration: 'none',
+  listenFilterKeys: new Set(['eventsListChanged']),
 }
 
 export const EXTENSIONS: ReadonlyArray<ExtensionDefinition> = [
