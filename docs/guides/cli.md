@@ -225,6 +225,7 @@ mokei events watch <name> [--args <json>] [--cursor <cursor>] [--max-age <ms>]
 mokei events watch order.created --args '{"customer":"acme"}' node server.js | jq .event.data
 ```
 
+## `mokei monitor`
 
 Starts a local HTTP server serving the Monitor UI for tracking MCP interactions.
 

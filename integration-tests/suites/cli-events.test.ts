@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { SpawnedCLI } from '@tejika/test'
 import { describe, expect, test, vi } from 'vitest'
@@ -36,6 +37,14 @@ async function waitForEvents(cli: SpawnedCLI, count: number, timeout = 15_000): 
     timeout,
     interval: 50,
   })
+}
+
+/** The pid of the server process the CLI spawned. */
+function serverPID(cli: SpawnedCLI): number {
+  const output = execFileSync('pgrep', ['-P', String(cli.child.pid)], { encoding: 'utf8' })
+  const pids = output.split('\n').filter((line) => line.trim() !== '')
+  expect(pids).toHaveLength(1)
+  return Number(pids[0])
 }
 
 async function interrupt(cli: SpawnedCLI) {
@@ -84,6 +93,20 @@ describe('CLI events watch', () => {
     const ids = events.map((line) => Number(line.event.eventId.slice('tick-'.length)))
     expect(ids).toEqual([...ids].sort((a, b) => a - b))
     expect(lastStderrLine(stderr)).toEqual({ cursor: events.at(-1)?.cursor })
+  }, 30_000)
+
+  test('watch exits 0 when a Ctrl-C reaches the server before the CLI', async () => {
+    // A terminal Ctrl-C signals the whole process group. The worst order for the CLI is the
+    // server's exit being seen first, so the server is signalled first and the CLI after.
+    const cli = watch(['tick'])
+    await waitForEvents(cli, 2)
+    process.kill(serverPID(cli), 'SIGINT')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    if (cli.child.exitCode == null && cli.child.signalCode == null) cli.child.kill('SIGINT')
+    const { stdout, stderr, code } = await cli.done
+    expect(code).toBe(0)
+    const events = eventLines(stdout)
+    expect(lines(stderr)).toEqual([{ cursor: events.at(-1)?.cursor }])
   }, 30_000)
 
   test('watch --mode poll on poll-only prints events', async () => {
@@ -168,6 +191,21 @@ describe('CLI events watch', () => {
       },
       { cursor: null },
     ])
+  }, 30_000)
+
+  test('watch rejects a blank --max-age before spawning', async () => {
+    const { stdout, stderr, code } = await runCLI([
+      'events',
+      'watch',
+      '--max-age',
+      ' ',
+      'tick',
+      'node',
+      FIXTURE_SERVER,
+    ])
+    expect(code).toBe(1)
+    expect(stdout).toBe('')
+    expect(stderr).toMatch(/--max-age must be a non-negative integer/)
   }, 30_000)
 
   test('watch rejects --args that is not a JSON object before spawning', async () => {

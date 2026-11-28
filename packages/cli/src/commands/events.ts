@@ -17,6 +17,12 @@ import { fail, isObject, parseJSONArg, printNDJSON } from '../output.js'
 
 const WATCH_MODES: Array<WatchMode> = ['auto', 'stream', 'poll']
 
+/** How long a stdout write already started may still finish after the watch stops. */
+const WRITE_GRACE_MS = 500
+
+/** Signals that end a server the way they end the CLI: a terminal Ctrl-C reaches both. */
+const INTERRUPT_SIGNALS = ['SIGINT', 'SIGTERM']
+
 type ListOptions = { protocol: string }
 
 type WatchOptions = {
@@ -70,7 +76,8 @@ async function parseWatchParams(name: string, options: WatchOptions): Promise<Wa
   }
   if (options.cursor != null) params.cursor = options.cursor
   if (options.maxAge != null) {
-    const maxAgeMs = Number(options.maxAge)
+    // `Number('')` is 0, so a blank value is rejected before conversion.
+    const maxAgeMs = options.maxAge.trim() === '' ? Number.NaN : Number(options.maxAge)
     if (!Number.isInteger(maxAgeMs) || maxAgeMs < 0) {
       throw new Error('--max-age must be a non-negative integer of milliseconds')
     }
@@ -88,6 +95,21 @@ function writeStdout(value: unknown): Promise<boolean> {
   return new Promise((resolve) => {
     process.stdout.write(`${JSON.stringify(value)}\n`, (error) => resolve(error == null))
   })
+}
+
+/**
+ * Removes a stdout `error` listener. While writes are still queued, a no-op listener stays, so a
+ * late EPIPE cannot surface as an uncaught `error` event with a stack trace.
+ */
+function releaseStdout(listener: () => void): void {
+  process.stdout.off('error', listener)
+  if (process.stdout.writableLength > 0) process.stdout.on('error', () => {})
+}
+
+/** Whether a server exit is the interrupt that also reached the CLI, such as a Ctrl-C. */
+function isInterruptExit(error: Error | null): boolean {
+  const signalName = (error as { signalName?: unknown } | null)?.signalName
+  return typeof signalName === 'string' && INTERRUPT_SIGNALS.includes(signalName)
 }
 
 function toErrorLine(error: unknown, client: ContextClient | undefined): ErrorLine {
@@ -121,6 +143,7 @@ async function runList(command: string, args: Array<string>, options: ListOption
     fail(error)
   } finally {
     await hosted?.disposer.dispose()
+    releaseStdout(onStdoutError)
   }
 }
 
@@ -156,7 +179,13 @@ async function watchEvents(
   try {
     hosted = await spawnEventsContext(command, args, protocolVersion, (error) => {
       // The watch reconnects forever on transport loss, so a lost server must end it here.
-      // Our own dispose also exits the child, but `ending` is set by then.
+      // Our own dispose also exits the child, but `ending` is set by then. A terminal Ctrl-C
+      // signals the whole process group, and the child's exit may be seen before the CLI's own
+      // signal handler runs: that is an interrupt, not a lost server.
+      if (isInterruptExit(error)) {
+        end({ exitCode: 0 })
+        return
+      }
       const reason = error == null ? '' : `: ${error.message}`
       end({ exitCode: 1, error: { message: `The server process exited${reason}` } })
     })
@@ -165,6 +194,13 @@ async function watchEvents(
       const reader = createEventsClient(client).watch(params, { signal: stop.signal }).getReader()
       const stopped = new Promise<null>((resolve) => {
         stop.signal.addEventListener('abort', () => resolve(null), { once: true })
+      })
+      // A write already started gets to finish, so its cursor is recorded once its bytes are
+      // out (or not, on EPIPE). Only a write blocked by backpressure is abandoned, after a grace.
+      const stoppedWithGrace = stopped.then(() => {
+        return new Promise<false>((resolve) => {
+          setTimeout(() => resolve(false), WRITE_GRACE_MS).unref()
+        })
       })
       while (ending == null) {
         let next: ReadableStreamReadResult<WatchItem> | null
@@ -183,7 +219,7 @@ async function watchEvents(
         if (item.type === 'event') {
           const written = await Promise.race([
             writeStdout({ event: item.event, cursor: item.cursor }),
-            stopped,
+            stoppedWithGrace,
           ])
           if (written === true && item.cursor != null) cursor = item.cursor
         } else if (item.type === 'gap') {
@@ -199,6 +235,7 @@ async function watchEvents(
   } finally {
     signal.removeEventListener('abort', onSignal)
     await hosted?.disposer.dispose()
+    releaseStdout(onStdoutError)
   }
   const result = ending ?? { exitCode: 1 }
   if (result.error != null) writeStderr({ error: result.error, fatal: true })
