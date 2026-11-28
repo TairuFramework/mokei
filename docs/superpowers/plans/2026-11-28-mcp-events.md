@@ -408,7 +408,7 @@
   - `packages/cli/src/program.ts`, to register `createEventsCommand()`;
   - `packages/cli/package.json`, adding `@mokei/extension-events-client` as a dependency.
 - Create:
-  - `integration-tests/support/events-fixture-server.ts`: a stdio server with `ContextServer` and `eventsServerExtension`. Event types `tick` (push and poll, emitted every `TICK_MS` env ms, default 50) and `poll-only` (poll). It also emits on a `define` of a new type after `LIST_CHANGE_AFTER_MS`, when that is set.
+  - `integration-tests/support/events-fixture-server.ts`: a stdio server with `ContextServer` and `eventsServerExtension`. Event types `tick` (push and poll, emitted every `TICK_MS` env ms, default 50) and `poll-only` (poll). (A `LIST_CHANGE_AFTER_MS` knob was later removed: the CLI never consumes list changes.)
   - `integration-tests/suites/cli-events.test.ts`
   - `integration-tests/suites/events-http.test.ts`
 - Modify: the `integration-tests/package.json` devDependencies, adding `@mokei/extension-events-server`.
