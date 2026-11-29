@@ -50,6 +50,7 @@ describe('buildProgram', () => {
       '--args',
       '--cursor',
       '--max-age',
+      '--max-attempts',
       '--mode',
       '--protocol',
     ])

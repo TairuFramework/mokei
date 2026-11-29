@@ -1,9 +1,9 @@
 import { EVENTS_ERROR } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
+import { RetryExhaustedError } from '@sozai/async'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { EventsWatchError } from '../src/index.js'
-import { backoffDelay } from '../src/watch.js'
 import {
   advance,
   collect,
@@ -235,15 +235,7 @@ describe('watch: reconnects and gaps', () => {
     await watched.reader.cancel()
   })
 
-  test('reconnect backoff is jittered within [0, min(30000, 1000·2^n)]', async () => {
-    expect(backoffDelay(0, () => 0)).toBe(0)
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const cap = Math.min(30_000, 1_000 * 2 ** attempt)
-      expect(backoffDelay(attempt, () => 0.999_999)).toBeLessThanOrEqual(cap)
-      expect(backoffDelay(attempt, () => 0.999_999)).toBeGreaterThan(cap * 0.99)
-      expect(backoffDelay(attempt, () => 0.5)).toBe(cap / 2)
-    }
-
+  test('reconnect backoff is full-jitter within [0, min(30000, 1000·2^n)]', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.spyOn(Math, 'random').mockReturnValue(0.5)
     const { events, stream, streams } = fakeSetup()
@@ -259,6 +251,49 @@ describe('watch: reconnects and gaps', () => {
       await stream(index + 1)
     }
     await watched.reader.cancel()
+  })
+
+  test('consecutive stream failures end the watch at maxAttempts', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const { events, stream, streams } = fakeSetup()
+    const watched = collect(events.watch({ name: 'ticks', maxAttempts: 2 }))
+    await (await stream(0)).writer.close()
+    await settle()
+    await advance(500)
+    await (await stream(1)).writer.close()
+    await watched.finished
+    expect(streams).toHaveLength(2)
+    expect(watched.failure).toBeInstanceOf(EventsWatchError)
+    const failure = watched.failure as EventsWatchError
+    expect(failure.code).toBe(-32603)
+    expect(failure.cause).toBeInstanceOf(RetryExhaustedError)
+    expect((failure.cause as RetryExhaustedError).attempts).toBe(2)
+  })
+
+  test('a failed poll ends the watch at maxAttempts with the error as cause', async () => {
+    const boom = new RPCError({ code: -32603, message: 'Store down' })
+    const { events, requests } = fakeSetup({
+      types: [eventType('ticks', ['poll'])],
+      poll: () => {
+        throw boom
+      },
+    })
+    const watched = collect(events.watch({ name: 'ticks', maxAttempts: 1 }))
+    await watched.finished
+    expect(requests('events/poll')).toHaveLength(1)
+    expect(watched.items).toEqual([
+      { type: 'error', error: { code: -32603, message: 'Store down' } },
+    ])
+    const exhausted = (watched.failure as EventsWatchError).cause as RetryExhaustedError
+    expect(exhausted.reason).toBe('attempts')
+    expect((exhausted.cause as RPCError).message).toBe('Store down')
+  })
+
+  test('maxAttempts outside 1 to 100 is rejected', () => {
+    const { events } = fakeSetup()
+    expect(() => events.watch({ name: 'ticks', maxAttempts: 0 })).toThrow(RangeError)
+    expect(() => events.watch({ name: 'ticks', maxAttempts: 101 })).toThrow(RangeError)
   })
 
   test('backoff resets once an event or heartbeat arrives', async () => {

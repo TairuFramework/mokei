@@ -1,5 +1,6 @@
 import { EVENTS_ERROR, type EventOccurrence } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
+import { defer, onAbort } from '@sozai/async'
 import { createRuntime } from '@sozai/runtime'
 
 /** An occurrence as kept by an `EventStore`, with the cursor resuming after it. */
@@ -259,6 +260,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
       let done = false
       let waiting: (() => void) | null = null
       let controller: ReadableStreamDefaultController<StoredEvent> | null = null
+      let offAbort = (): void => {}
       const wake = (): void => {
         const resolve = waiting
         waiting = null
@@ -271,7 +273,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
         }
         done = true
         stream.tails.delete(tail)
-        signal.removeEventListener('abort', onAbort)
+        offAbort()
         wake()
         return true
       }
@@ -299,10 +301,6 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
           }
         },
       }
-      const onAbort = (): void => {
-        finish()
-      }
-
       return new ReadableStream<StoredEvent>(
         {
           start(streamController) {
@@ -312,7 +310,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
               return
             }
             stream.tails.add(tail)
-            signal.addEventListener('abort', onAbort, { once: true })
+            offAbort = onAbort(signal, () => finish())
           },
           async pull(streamController) {
             while (!done) {
@@ -320,9 +318,9 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
               const next = done ? undefined : firstAfter(stream, position)
               if (next == null) {
                 if (!done) {
-                  await new Promise<void>((resolve) => {
-                    waiting = resolve
-                  })
+                  const woken = defer<void>()
+                  waiting = woken.resolve
+                  await woken.promise
                 }
                 continue
               }

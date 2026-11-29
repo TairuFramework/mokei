@@ -28,7 +28,18 @@ import {
   METHOD_NOT_FOUND,
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
-import { MAX_DELAY_MS, ScheduledTimeout, sleep, whenAborted } from '@sozai/async'
+import {
+  assertRetryPolicy,
+  defer,
+  getRetryDelay,
+  MAX_DELAY_MS,
+  onAbort,
+  RetryExhaustedError,
+  type RetryPolicy,
+  ScheduledTimeout,
+  sleep,
+  whenAborted,
+} from '@sozai/async'
 
 import type { EventsClient } from './client.js'
 import { toEventStreamFrame } from './frames.js'
@@ -43,6 +54,8 @@ export type WatchParams = {
   cursor?: string | null
   maxAgeMs?: number
   mode?: WatchMode
+  /** Consecutive failures before the watch ends, 1 to 100; default 100. Success resets the count. */
+  maxAttempts?: number
 }
 
 export type WatchItem =
@@ -80,8 +93,7 @@ export class EventsWatchError extends Error {
   }
 }
 
-const BACKOFF_BASE_MS = 1_000
-const BACKOFF_CAP_MS = 30_000
+const DEFAULT_MAX_ATTEMPTS = 100
 const POLL_FLOOR_MS = 1_000
 /** A stream is dead after this many granted heartbeat intervals of silence. */
 const DEAD_HEARTBEATS = 3
@@ -111,9 +123,13 @@ function clampDelay(ms: number, min: number): number {
   return Math.min(Math.max(ms, min), MAX_DELAY_MS)
 }
 
+function retryPolicy(maxAttempts = DEFAULT_MAX_ATTEMPTS): RetryPolicy {
+  return { maxAttempts, backoff: { initialMs: 1_000, maxMs: 30_000, jitter: true } }
+}
+
 /** Full-jitter exponential backoff for reconnect `attempt` (0-based). */
 export function backoffDelay(attempt: number, random: () => number = Math.random): number {
-  return random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** attempt)
+  return getRetryDelay(retryPolicy(), attempt + 1, { random })
 }
 
 /** The most recent `limit` event ids, oldest evicted first. */
@@ -238,6 +254,7 @@ type Session = 'reconnect' | 'paused'
 
 type Watcher = {
   signal: AbortSignal
+  policy: RetryPolicy
   push(item: WatchItem): void
   /** Whether the consumer's buffer is full. */
   full(): boolean
@@ -267,6 +284,8 @@ export function watchEvents<T extends ContextTypes>(
   params: WatchParams,
   options?: { signal?: AbortSignal },
 ): ReadableStream<WatchItem> {
+  const policy = retryPolicy(params.maxAttempts)
+  assertRetryPolicy(policy)
   const stop = new AbortController()
   const external = options?.signal
   let output: ReadableStreamDefaultController<WatchItem>
@@ -278,15 +297,16 @@ export function watchEvents<T extends ContextTypes>(
   }
   const waitUntil = async (ready: () => boolean) => {
     while (!ready()) {
-      await new Promise<void>((resolve) => {
-        waiter = resolve
-      })
+      const woken = defer<void>()
+      waiter = woken.resolve
+      await woken.promise
     }
   }
-  stop.signal.addEventListener('abort', wake, { once: true })
+  onAbort(stop.signal, wake)
 
   const watcher: Watcher = {
     signal: stop.signal,
+    policy,
     push: (item) => output.enqueue(item),
     full: () => (output.desiredSize ?? 0) <= 0,
     room: async () => {
@@ -316,9 +336,12 @@ export function watchEvents<T extends ContextTypes>(
     if (stop.signal.aborted) return
     void fail(closedError(client.closedSignal.reason)).finally(detach)
   }
+  // `let`: onExternalAbort may call detach before start assigns these.
+  let offExternal = () => {}
+  let offClientClosed = () => {}
   const detach = () => {
-    external?.removeEventListener('abort', onExternalAbort)
-    client.closedSignal.removeEventListener('abort', onClientClosed)
+    offExternal()
+    offClientClosed()
   }
 
   const run = async () => {
@@ -349,12 +372,12 @@ export function watchEvents<T extends ContextTypes>(
           onExternalAbort()
           return
         }
-        external?.addEventListener('abort', onExternalAbort, { once: true })
+        offExternal = onAbort(external, onExternalAbort)
         if (client.closedSignal.aborted) {
           onClientClosed()
           return
         }
-        client.closedSignal.addEventListener('abort', onClientClosed, { once: true })
+        offClientClosed = onAbort(client.closedSignal, onClientClosed)
         run().then(
           () => {},
           (error: unknown) => {
@@ -375,6 +398,18 @@ export function watchEvents<T extends ContextTypes>(
   )
 }
 
+/** Waits out the backoff after `failures` consecutive failures; ends the watch at the limit. */
+async function backoff(watcher: Watcher, failures: number, error?: unknown): Promise<void> {
+  if (failures >= watcher.policy.maxAttempts) {
+    throw new EventsWatchError({
+      code: INTERNAL_ERROR,
+      message: `Watch gave up after ${failures} consecutive failures`,
+      cause: new RetryExhaustedError({ attempts: failures, reason: 'attempts', cause: error }),
+    })
+  }
+  await sleep(getRetryDelay(watcher.policy, failures), watcher.signal)
+}
+
 /** Lists the event types, retrying transient failures with backoff. */
 async function listTypes(
   client: Pick<ContextClient, 'closedSignal'>,
@@ -390,7 +425,7 @@ async function listTypes(
       if (fatal != null) throw fatal
       if (client.closedSignal.aborted) throw closedError(error)
       watcher.push(errorItem(error))
-      await sleep(backoffDelay(attempt), watcher.signal)
+      await backoff(watcher, attempt + 1, error)
     }
   }
 }
@@ -424,7 +459,13 @@ async function resolveMode(
   })
 }
 
-type StreamState = { cursor: string | null; attempt: number; seen: EventIDWindow }
+type StreamState = {
+  cursor: string | null
+  attempt: number
+  /** Last error a session caught, the cause if retries run out. */
+  error?: unknown
+  seen: EventIDWindow
+}
 
 async function runStream<T extends ContextTypes>(
   client: ContextClient<T>,
@@ -440,8 +481,8 @@ async function runStream<T extends ContextTypes>(
     await watcher.room()
     const outcome = await streamSession(client, params, watcher, state)
     if (outcome === 'reconnect') {
-      await sleep(backoffDelay(state.attempt), watcher.signal)
       state.attempt++
+      await backoff(watcher, state.attempt, state.error)
     }
   }
 }
@@ -528,6 +569,7 @@ async function streamSession<T extends ContextTypes>(
     if (watcher.signal.aborted) throw error
     const fatal = fatalError(error)
     if (fatal != null) throw fatal
+    state.error = error
     watcher.push(errorItem(error))
     return 'reconnect'
   } finally {
@@ -562,8 +604,8 @@ async function runPoll(
       const fatal = fatalError(error)
       if (fatal != null) throw fatal
       watcher.push(errorItem(error))
-      await sleep(backoffDelay(attempt), watcher.signal)
       attempt++
+      await backoff(watcher, attempt, error)
       continue
     }
     attempt = 0

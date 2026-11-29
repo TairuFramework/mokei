@@ -205,6 +205,21 @@ describe('CLI events watch', () => {
     expect(stderr).toMatch(/--max-age must be a non-negative integer/)
   }, 30_000)
 
+  test('watch rejects --max-attempts outside 1 to 100 before spawning', async () => {
+    const { stdout, stderr, code } = await runCLI([
+      'events',
+      'watch',
+      '--max-attempts',
+      '0',
+      'tick',
+      'node',
+      FIXTURE_SERVER,
+    ])
+    expect(code).toBe(1)
+    expect(stdout).toBe('')
+    expect(stderr).toMatch(/--max-attempts must be an integer from 1 to 100/)
+  }, 30_000)
+
   test('watch rejects --args that is not a JSON object before spawning', async () => {
     const { stdout, stderr, code } = await runCLI([
       'events',

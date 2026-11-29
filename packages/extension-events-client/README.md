@@ -74,7 +74,9 @@ for (;;) {
   `ResourceExhausted` (-32025) reopens the same way. Any other `terminated` ends the watch with
   `EventsWatchError`.
 - **Transport loss.** A stream or poll that fails while the client stays connected backs off
-  (capped at 30 s) and retries without ending the watch. Once the client's connection closes
+  (capped at 30 s) and retries. After `maxAttempts` consecutive failures (1 to 100, default 100)
+  the watch ends with `EventsWatchError` `Internal error` (-32603), its `cause` a
+  `RetryExhaustedError` from `@sozai/async`. An event or heartbeat resets the count. Once the client's connection closes
   (`closedSignal` aborted), the watch ends with `EventsWatchError` `Internal error` (-32603) at any
   stage -- type lookup, open stream, poll or backoff wait -- after the items already buffered.
 - **Polling.** With `hasMore: true` the next poll runs at once; otherwise the watch waits

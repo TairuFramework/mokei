@@ -8,7 +8,7 @@ import type {
 } from '@mokei/context-protocol'
 import { META_SUBSCRIPTION_ID } from '@mokei/context-protocol'
 import { type HeldResponse, type RPCError, toRPCError } from '@mokei/context-rpc'
-import { defer } from '@sozai/async'
+import { defer, onAbort } from '@sozai/async'
 
 import type { ExtensionHandlerRequest } from './extension.js'
 import {
@@ -152,12 +152,9 @@ export class HeldStream {
   /** Routes request abort to {@link teardown}, including one already fired. */
   bindSignal(
     signal: AbortSignal,
-    onAbort: (reason: Error) => void = (r) => this.teardown(r),
+    handler: (reason: Error) => void = (r) => this.teardown(r),
   ): void {
-    signal.addEventListener('abort', () => onAbort(signal.reason as Error), { once: true })
-    if (signal.aborted) {
-      onAbort(signal.reason as Error)
-    }
+    onAbort(signal, () => handler(signal.reason as Error))
   }
 }
 

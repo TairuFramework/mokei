@@ -1,5 +1,6 @@
 import { EVENTS_ERROR, type ServerNotification } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
+import { onAbort } from '@sozai/async'
 
 import { type ContextClient, streamExchangeAccess } from './client.js'
 import type { ContextTypes, UnknownContextTypes } from './types.js'
@@ -39,19 +40,14 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
   }
   const controller = new AbortController()
   const signal = options?.signal
-  const onAbort = () => controller.abort(signal?.reason)
-  if (signal?.aborted) {
-    onAbort()
-  } else {
-    signal?.addEventListener('abort', onAbort, { once: true })
-  }
+  const offAbort = onAbort(signal, () => controller.abort(signal?.reason))
 
   let sink: ReadableStreamDefaultController<ServerNotification> | undefined
   let finished = false
   const finish = (error?: Error) => {
     if (finished) return
     finished = true
-    signal?.removeEventListener('abort', onAbort)
+    offAbort()
     try {
       if (error == null) sink?.close()
       else sink?.error(error)
@@ -67,7 +63,7 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
       },
       cancel: (reason) => {
         finished = true
-        signal?.removeEventListener('abort', onAbort)
+        offAbort()
         controller.abort(reason ?? new Error('Stream cancelled'))
       },
     },

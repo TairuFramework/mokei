@@ -74,6 +74,8 @@ Options:
   --args <json>             subscription arguments as a JSON object (or @file)
   --cursor <cursor>         resume after this cursor
   --max-age <ms>            skip events older than this many milliseconds
+  --max-attempts <n>        consecutive failures before giving up (1-100,
+                            default 100)
   --mode <mode>             delivery mode (choices: "auto", "stream", "poll",
                             default: "auto")
   -p, --protocol <version>  protocol revision to speak: 2026-07-28, 2025-11-25

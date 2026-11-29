@@ -9,6 +9,7 @@ import {
 } from '@mokei/extension-events-client'
 import type { HostedContext } from '@mokei/host'
 import { spawnHostedContext } from '@mokei/host-node'
+import { onAbort, whenAborted } from '@sozai/async'
 import { withCommandSignal } from '@tejika/cli'
 import { Command, Option } from 'commander'
 
@@ -32,6 +33,7 @@ type WatchOptions = {
   args?: string
   cursor?: string
   maxAge?: string
+  maxAttempts?: string
   mode: WatchMode
 }
 
@@ -80,6 +82,13 @@ async function parseWatchParams(name: string, options: WatchOptions): Promise<Wa
       throw new Error('--max-age must be a non-negative integer of milliseconds')
     }
     params.maxAgeMs = maxAgeMs
+  }
+  if (options.maxAttempts != null) {
+    const maxAttempts = options.maxAttempts.trim() === '' ? Number.NaN : Number(options.maxAttempts)
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 100) {
+      throw new Error('--max-attempts must be an integer from 1 to 100')
+    }
+    params.maxAttempts = maxAttempts
   }
   return params
 }
@@ -159,9 +168,7 @@ async function watchEvents(
     ending = value
     stop.abort()
   }
-  const onSignal = () => end({ exitCode: 0 })
-  if (signal.aborted) onSignal()
-  else signal.addEventListener('abort', onSignal, { once: true })
+  const offSignal = onAbort(signal, () => end({ exitCode: 0 }))
   // Attached before the first write: EPIPE arrives as an `error` event, not a throw.
   const onStdoutError = () => end({ exitCode: 0 })
   process.stdout.on('error', onStdoutError)
@@ -183,9 +190,7 @@ async function watchEvents(
     if (ending == null) {
       const client = hosted.client
       const reader = createEventsClient(client).watch(params, { signal: stop.signal }).getReader()
-      const stopped = new Promise<null>((resolve) => {
-        stop.signal.addEventListener('abort', () => resolve(null), { once: true })
-      })
+      const stopped = whenAborted(stop.signal).then(() => null)
       // A started write may finish; only a backpressure-blocked one is abandoned.
       const stoppedWithGrace = stopped.then(() => {
         return new Promise<false>((resolve) => {
@@ -238,7 +243,7 @@ async function watchEvents(
   } catch (error) {
     end({ exitCode: 1, error: toErrorLine(error, hosted?.client) })
   } finally {
-    signal.removeEventListener('abort', onSignal)
+    offSignal()
     await hosted?.disposer.dispose()
     releaseStdout(onStdoutError)
   }
@@ -267,6 +272,7 @@ function createWatchCommand(): Command {
     .option('--args <json>', 'subscription arguments as a JSON object (or @file)')
     .option('--cursor <cursor>', 'resume after this cursor')
     .option('--max-age <ms>', 'skip events older than this many milliseconds')
+    .option('--max-attempts <n>', 'consecutive failures before giving up (1-100, default 100)')
     .addOption(new Option('--mode <mode>', 'delivery mode').choices(WATCH_MODES).default('auto'))
     .option('-p, --protocol <version>', PROTOCOL_OPTION_DESCRIPTION, 'auto')
     .passThroughOptions()

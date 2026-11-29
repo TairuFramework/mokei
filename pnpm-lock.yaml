@@ -1305,6 +1305,9 @@ importers:
       '@mokei/context-server':
         specifier: workspace:^
         version: link:../context-server
+      '@sozai/async':
+        specifier: 'catalog:'
+        version: 0.4.3
       '@sozai/runtime':
         specifier: 'catalog:'
         version: 0.1.0

@@ -25,6 +25,7 @@ import type {
   ExtensionMethodHandler,
   ServerExtension,
 } from '@mokei/context-server'
+import { onAbort } from '@sozai/async'
 
 import type { EventCatalog, EventTypeDefinition, EventTypeDelivery } from './catalog.js'
 import type { StoredEvent } from './store.js'
@@ -208,6 +209,7 @@ export function eventsServerExtension(
     let latest = active.cursor
     let ended = false
     let timer: ReturnType<typeof setInterval> | undefined
+    let offAbort = (): void => {}
 
     const send = async <Method extends EventsMethod>(
       method: Method,
@@ -229,7 +231,7 @@ export function eventsServerExtension(
       ended = true
       clearInterval(timer)
       offRemoved()
-      request.signal.removeEventListener('abort', onAbort)
+      offAbort()
       controller.abort()
       void reader.cancel().catch(() => {})
       return true
@@ -252,11 +254,11 @@ export function eventsServerExtension(
       }
     })
     // A client cancel aborts the signal; a server dispose errors the writable.
-    const onAbort = (): void => {
-      end()
-    }
-    request.signal.addEventListener('abort', onAbort, { once: true })
-    writer.closed.then(onAbort, onAbort)
+    offAbort = onAbort(request.signal, () => end())
+    writer.closed.then(
+      () => end(),
+      () => end(),
+    )
 
     const pump = async (): Promise<void> => {
       if (!(await send(EVENTS_ACTIVE_METHOD, active))) return
