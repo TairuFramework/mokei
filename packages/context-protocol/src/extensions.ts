@@ -10,12 +10,12 @@ export type ExtensionDefinition = {
   protocolVersions: ReadonlySet<ProtocolVersion>
   clientMethods: ReadonlySet<string>
   serverMethods: ReadonlySet<string>
-  /** `'none'`: a client need not declare the extension to call its methods. Absent means `'required'`. */
-  clientDeclaration?: 'required' | 'none'
   /**
-   * `subscriptions/listen` filter keys the extension adds. A server echoes and registers them only
-   * when it serves the extension.
+   * `'none'`: a client need not declare the extension to call its methods. Absent means
+   * `'required'`.
    */
+  clientDeclaration?: 'required' | 'none'
+  /** `subscriptions/listen` filter keys the extension adds; echoed only by a server serving it. */
   listenFilterKeys?: ReadonlySet<string>
 }
 

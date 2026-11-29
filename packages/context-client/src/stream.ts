@@ -10,37 +10,18 @@ const DEFAULT_MAX_BUFFERED_NOTIFICATIONS = 1000
 /** @internal */
 export type OpenStreamOptions = {
   signal?: AbortSignal
-  /**
-   * Most notifications held unread before the stream fails (default
-   * {@link DEFAULT_MAX_BUFFERED_NOTIFICATIONS}). Past it the request is cancelled and
-   * `notifications` errors with an `RPCError` of code -32025 (resource exhausted). Must be a
-   * positive integer: `openStream` throws a `TypeError` otherwise.
-   */
+  /** Max unread notifications before the request is cancelled with -32025; default 1000. */
   maxBufferedNotifications?: number
 }
 
 /** @internal */
 export type OpenedStream<Result> = {
-  /** The request's notifications, in order. Cancelling it cancels the request. */
   notifications: ReadableStream<ServerNotification>
-  /** The terminal result; rejects on an error response, a cancel, or a close with no terminal. */
   result: Promise<Result>
 }
 
 /**
- * Sends a held streaming extension request (one the server answers through `request.stream()`)
- * and exposes its notifications as a Web `ReadableStream`.
- *
- * - Gated like the extension's other methods (`requireClientExtension`); no request timeout.
- * - Notifications are routed by their `_meta` subscription id, the same correlator listen uses.
- * - Cancelling `notifications` or aborting `signal` cancels the request
- *   (`notifications/cancelled`, or the HTTP request's abort). `notifications` then closes.
- * - An error response errors `notifications` and rejects `result` with the `RPCError`.
- * - A close with no terminal result closes `notifications`; `result` rejects.
- * - Unread notifications are bounded by `maxBufferedNotifications`: a consumer that falls that
- *   far behind cancels the request and `notifications` errors with -32025. A value that is not a
- *   positive integer throws a `TypeError` before anything is sent.
- * - An abort before the client finished its setup ends the stream at once, sending nothing.
+ * Sends a held streaming extension request; its notifications are exposed as a `ReadableStream`.
  *
  * @internal
  */
@@ -90,7 +71,7 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
         controller.abort(reason ?? new Error('Stream cancelled'))
       },
     },
-    // A zero high-water mark makes `desiredSize` the negated count of unread notifications.
+    // With a zero high-water mark, `desiredSize` is minus the unread count.
     { highWaterMark: 0 },
   )
 
@@ -123,14 +104,13 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
       return value as Result
     },
     (error: unknown) => {
-      // A failure before the exchange started (the gate, or an abort) never reaches `onSettle`.
-      // An abort closes `notifications`, as it does once the exchange is open.
+      // A failure before the exchange started never reaches `onSettle`.
       if (controller.signal.aborted) finish()
       else finish(error instanceof Error ? error : new Error(String(error)))
       throw error
     },
   )
-  // A consumer reading only `notifications` must not surface an unhandled rejection.
+  // Avoid an unhandled rejection when only `notifications` is read.
   result.catch(() => {})
   return { notifications, result }
 }

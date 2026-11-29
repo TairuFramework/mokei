@@ -91,8 +91,7 @@ export class RPCError extends Error {
 export type RPCErrorParams = { code: number; message: string; data?: unknown; cause?: unknown }
 
 /**
- * `cause` as an `RPCError`: itself when it is one, else an `INTERNAL_ERROR` carrying its message
- * (an `Error`'s message, a string as is, or `fallbackMessage`).
+ * `cause` as an `RPCError`: itself, else an `INTERNAL_ERROR` with its message or `fallbackMessage`.
  */
 export function toRPCError(cause: unknown, fallbackMessage = 'Unknown error'): RPCError {
   if (cause instanceof RPCError) {

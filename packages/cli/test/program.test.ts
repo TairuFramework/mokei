@@ -5,11 +5,7 @@ import { run } from '../src/index.js'
 import { parseProtocolOption } from '../src/options.js'
 import { buildProgram } from '../src/program.js'
 
-/**
- * Configure a program (and its subcommands) to throw on error/exit and capture
- * output instead of writing to the real streams, so usage errors can be
- * asserted without exiting the test process.
- */
+/** Makes a program and its subcommands throw on exit and capture output. */
 function captureProgram(program: Command): { out: Array<string>; err: Array<string> } {
   const out: Array<string> = []
   const err: Array<string> = []

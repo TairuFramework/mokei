@@ -14,9 +14,8 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { ContextServer, createTool } from '../src/index.js'
 
-// A request that fails the wire schema is answered in JSON-RPC 2.0's stages: a malformed envelope
-// is INVALID_REQUEST, a method the resolved revision does not serve is METHOD_NOT_FOUND, and a
-// served method whose message does not fit its schema is INVALID_PARAMS.
+// Schema failures: bad envelope INVALID_REQUEST, unserved method METHOD_NOT_FOUND, else
+// INVALID_PARAMS.
 
 type ErrorBody = { error?: { code: number; message: string; data?: unknown } }
 
@@ -126,8 +125,7 @@ describe('2026-07-28', () => {
   })
 
   test('a served method failing its schema without protocol _meta is the envelope error', async () => {
-    // `#resolveProtocol` answers first, exactly as for a schema-valid request: the HTTP
-    // transport turns this marked INVALID_PARAMS into a `400`.
+    // `#resolveProtocol` answers first, as for a valid request; HTTP maps this to `400`.
     const send = setup(['2026-07-28'])
     const response = await send({ method: 'tools/call', params: { arguments: {} } })
     expect(response.error).toMatchObject({
@@ -140,8 +138,7 @@ describe('2026-07-28', () => {
     ['an object', { injected: '<script>' }],
     ['a number', 7],
   ])('a non-string protocol version (%s) is not echoed back', async (_, version) => {
-    // The `_meta` of a request that failed the wire schema is unvalidated: the error names the
-    // supported revisions but does not reflect a non-string value back to the peer.
+    // Unvalidated `_meta`: a non-string value is not reflected back.
     const send = setup(['2026-07-28'])
     const response = await send({
       method: 'tools/call',

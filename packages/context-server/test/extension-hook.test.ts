@@ -128,7 +128,8 @@ describe('server extension hook', () => {
   })
 
   test('hook gate refuses a method the core switch would answer', async () => {
-    // `tools/list` is answered by the core `switch`, so METHOD_NOT_FOUND can only come from the gate.
+    // `tools/list` is answered by the core `switch`, so METHOD_NOT_FOUND can only come from the
+    // gate.
     const claimsToolsList: ExtensionDefinition = {
       ...TEST_EXT,
       clientMethods: new Set(['tools/list']),

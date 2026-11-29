@@ -18,9 +18,7 @@ import {
 } from './subscriptions.js'
 
 /**
- * Stamps a frame sent on the held exchange of request `id`: this revision's notification
- * decoration, plus `_meta[subscriptionId]` set to `id` so the client routes the frame back to that
- * exchange.
+ * Stamps a frame with the revision's decoration plus `_meta[subscriptionId]` = request `id`.
  *
  * @internal
  */
@@ -53,28 +51,23 @@ export type HoldResponse = (params: {
 
 /** @internal */
 export type HeldStreamParams = {
-  /** The id of the request whose response is held. */
   id: RequestID
   protocol: ProtocolDefinition
-  /** The serving server's raw write path. */
   write: (message: ServerMessage) => Promise<void>
-  /** The serving server's `_holdResponse`. */
   holdResponse: HoldResponse
   /** @default DEFAULT_MAX_PENDING_FRAMES */
   maxPendingFrames?: number
-  /** The writer stopped itself: backpressure, or a write to the transport rejected. */
+  /** The writer stopped itself (backpressure or transport write rejected). */
   onFailure: (error: Error) => void
-  /** Called on writer failure only, after `onFailure`. */
+  /** Writer failure only, after `onFailure`. */
   onSinkClose?: (reason?: Error) => void
-  /** Runs first on abrupt {@link HeldStream.teardown}, e.g. to unregister from a hub. */
+  /** Runs first on abrupt {@link HeldStream.teardown}. */
   onTeardown?: (reason: Error) => void
 }
 
 /**
- * The building block of a held exchange, shared by `subscriptions/listen` and the extension
- * `request.stream()` hook: frames decorated with `subscriptionId` and delivered in order through
- * a bounded {@link SubscriptionWriter}, and a held response whose terminal is written after the
- * writer drains (graceful) or never (abrupt teardown).
+ * Held exchange shared by `subscriptions/listen` and extension `request.stream()`: ordered frames
+ * through a bounded {@link SubscriptionWriter}, terminal written after drain or never (teardown).
  *
  * @internal
  */
@@ -87,9 +80,7 @@ export class HeldStream {
   #onTeardown?: (reason: Error) => void
 
   constructor(params: HeldStreamParams) {
-    // Suppresses an unhandled rejection in the window before `#holdRequest` attaches its own
-    // handler (a failure between `hold()` and the handler's return). Both fire; `#holdRequest`'s
-    // is the one that cleans up.
+    // Avoids an unhandled rejection before `#holdRequest` attaches its own (cleaning) handler.
     this.#terminal.promise.catch(() => {})
     this.#holdResponse = params.holdResponse
     this.#onTeardown = params.onTeardown
@@ -108,7 +99,7 @@ export class HeldStream {
     })
   }
 
-  /** Whether at least one frame has been written to the transport. */
+  /** Whether a frame has been written to the transport. */
   get delivered(): boolean {
     return this.#delivered
   }
@@ -118,20 +109,16 @@ export class HeldStream {
     return this.#writer.enqueue(notification)
   }
 
-  /** Resolves once every frame accepted so far has settled. */
   flush(): Promise<void> {
     return this.#writer.flush()
   }
 
-  /** Stops accepting frames; see {@link SubscriptionWriter.abort}. */
+  /** See {@link SubscriptionWriter.abort}. */
   abort(reason: Error): void {
     this.#writer.abort(reason)
   }
 
-  /**
-   * Creates the held response (once): its terminal is written only after the writer drains.
-   * {@link teardown} rejects the terminal only once this has been called.
-   */
+  /** Creates the held response (once); its terminal is written after the writer drains. */
   hold(): HeldResponse<ServerResult> {
     this.#held ??= this.#holdResponse({
       terminal: this.#terminal.promise,
@@ -140,21 +127,20 @@ export class HeldStream {
     return this.#held
   }
 
-  /** Graceful end without waiting for the write: resolves the terminal with `result`. */
+  /** Graceful end without awaiting the terminal write. */
   resolve(result: ServerResult): void {
     this.#terminal.resolve(result)
   }
 
-  /** Graceful end: resolves the terminal with `result`, then awaits its write. */
+  /** Graceful end, awaiting the terminal write. */
   async complete(result: ServerResult): Promise<void> {
     this.#terminal.resolve(result)
     await this.#held?.written.promise
   }
 
   /**
-   * Abrupt end: no terminal is written. Runs `onTeardown`, then rejects the terminal once the
-   * response is held -- before that, the caller's own error path answers the request, and
-   * rejecting an unheld terminal would strand it.
+   * Abrupt end, no terminal. Rejects the terminal only once held: before that the caller's error
+   * path answers the request, and rejecting an unheld terminal would strand it.
    */
   teardown(reason: Error): void {
     this.#onTeardown?.(reason)
@@ -163,10 +149,7 @@ export class HeldStream {
     }
   }
 
-  /**
-   * Routes a request abort (a client cancel, or `dispose`'s `abortAll`) to {@link teardown},
-   * including one that already fired: `{ once: true }` only arms for future dispatches.
-   */
+  /** Routes request abort to {@link teardown}, including one already fired. */
   bindSignal(
     signal: AbortSignal,
     onAbort: (reason: Error) => void = (r) => this.teardown(r),
@@ -186,27 +169,19 @@ export class HeldStream {
 export type ExtensionStreamOptions = {
   /** Terminal result body written on close, wrapped like any core result. @default {} */
   result?: Record<string, unknown>
-  /**
-   * High-water mark of the writable, in frames: `writer.ready` waits and `desiredSize` drops
-   * below zero once this many are undelivered. Producers await `writer.ready`.
-   *
-   * @default DEFAULT_MAX_PENDING_FRAMES
-   */
+  /** Writable high-water mark in frames. @default DEFAULT_MAX_PENDING_FRAMES */
   maxPendingFrames?: number
 }
 
 /**
- * A held extension response: notifications written on `writable` are sent on the request's
- * exchange in order; the handler returns `response` in place of a result body.
+ * A held extension response: frames written on `writable` go out in order; the handler returns
+ * `response` in place of a result body.
  *
  * - `close()` flushes, then writes the terminal result.
- * - `abort(reason)` answers with `reason` (an `RPCError`, else `INTERNAL_ERROR`) while no frame has
- *   been written; after the first frame it tears down abruptly, writing no terminal.
- * - A client cancel errors the writable and aborts the handler's `signal`.
- * - Backpressure is the writable's: each write resolves once its frame is delivered, and
- *   `writer.ready` waits while `maxPendingFrames` frames are undelivered.
- * - A graceful server dispose errors the writable, lets the frame in flight finish, then writes the
- *   terminal; frames still queued in the writable are dropped.
+ * - `abort(reason)` answers with `reason` before the first frame; after it, tears down, no
+ *   terminal.
+ * - A client cancel errors the writable and aborts `signal`.
+ * - A graceful dispose errors the writable, finishes the in-flight frame, writes the terminal.
  *
  * @internal
  */
@@ -216,8 +191,8 @@ export type ExtensionStream = {
 }
 
 /**
- * Unlike a bare {@link HeldStream}, `onSinkClose` is also called when the stream ends abruptly
- * after its first frame, so the end of a borrowed exchange never waits on the client.
+ * Unlike a bare {@link HeldStream}, `onSinkClose` also fires on abrupt end after the first frame,
+ * so a borrowed exchange never waits on the client.
  *
  * @internal
  */
@@ -226,30 +201,18 @@ export type OpenExtensionStreamParams = Omit<
   'maxPendingFrames' | 'onFailure' | 'onTeardown'
 > & {
   method: string
-  /** The handler's request signal. */
   signal: AbortSignal
-  /**
-   * The serving server's tracked response write, for an error answered after the handler
-   * returned: a graceful dispose waits for it like any other response write.
-   */
+  /** Tracked response write, so a graceful dispose waits for an error answered after return. */
   writeResponse: (response: Response) => Promise<void>
-  /** Wraps a terminal body like a core result. */
   wrapResult: (body: Record<string, unknown>) => ServerResult
-  /** Registers the graceful end with the server; returns the unregistration. */
   register: (end: () => Promise<void>) => () => void
   options?: ExtensionStreamOptions
 }
 
-/**
- * An extension stream as the dispatch sees it.
- *
- * @internal
- */
+/** @internal */
 export type OpenedExtensionStream = {
   stream: ExtensionStream
-  /** Settles the handler's return value: throws a failure that came before it, else passes it on. */
   returned(result: unknown): unknown
-  /** The handler threw: tears down silently, its error answers the request. */
   discard(cause: unknown): void
 }
 
@@ -264,9 +227,8 @@ function toError(reason: unknown): Error {
  */
 export function openExtensionStream(params: OpenExtensionStreamParams): OpenedExtensionStream {
   const { id, signal } = params
-  // Assigned synchronously by the WritableStream constructor's `start`.
   let controller!: WritableStreamDefaultController
-  // Claimed by the first terminal path: graceful end, failure, cancel or discard.
+  // Claimed by the first terminal path (end, failure, cancel, discard).
   let ended = false
   let handlerReturned = false
   let earlyFailure: RPCError | undefined
@@ -288,27 +250,23 @@ export function openExtensionStream(params: OpenExtensionStreamParams): OpenedEx
     held.teardown(reason)
   }
 
-  // Abort, writer failure or client cancel. Before the first frame, answers with `reason`; a
-  // client cancel answers nothing.
+  // Before the first frame answers with `reason`; a client cancel answers nothing.
   function fail(reason: unknown): void {
     if (!claim()) return
     const error = toError(reason)
     if (!held.delivered && !signal.aborted) {
       const rpcError = toRPCError(reason, 'Stream aborted')
       if (handlerReturned) {
-        // Started before `stop` settles the held request, so a dispose flushing it sees this write.
+        // Must start before `stop` settles the held request so a dispose sees this write.
         void params.writeResponse(rpcError.toResponse(id))
       } else {
         earlyFailure = rpcError
       }
     }
     stop(error)
-    // After a frame nothing more is written, so nothing else would end a borrowed exchange (an
-    // HTTP POST's response). Before it, the error response written above ends it instead.
-    // On a writer failure this is the first of two calls: the writer then closes its sink, which
-    // calls `onSinkClose` again (and, before a first frame, is the only call). This one is still
-    // needed, as an abort or a cancel never closes the sink. Calling it twice is harmless: ending a
-    // borrowed exchange disposes its server, which is idempotent.
+    // After a frame nothing else ends a borrowed exchange (an HTTP POST's response). On writer
+    // failure the sink close calls this again; harmless (dispose is idempotent), and needed since
+    // abort/cancel never close the sink.
     if (held.delivered) params.onSinkClose?.(error)
   }
 
@@ -319,20 +277,18 @@ export function openExtensionStream(params: OpenExtensionStreamParams): OpenedEx
       start(c) {
         controller = c
       },
-      // Resolves on delivery, so the writable's own queue holds the backlog: `ready` and
-      // `desiredSize` reflect it against `maxPendingFrames`, and the writer below never holds more
-      // than the frame in flight. Unlike `subscriptions/listen`, a full queue never fails the stream.
+      // Resolves on delivery, so the writable's queue holds the backlog (backpressure via `ready`);
+      // unlike `subscriptions/listen`, a full queue never fails the stream.
       write(notification) {
         return held.enqueue(notification)
       },
       close() {
         if (!claim()) return
-        // `beforeTerminal` drains the writer before the terminal is written.
         held.resolve(terminal())
       },
       async abort(reason) {
         held.abort(toError(reason))
-        // A frame already in flight cannot be un-sent: wait for it, so it decides the answer.
+        // An in-flight frame cannot be un-sent: wait so it decides the answer.
         await held.flush()
         fail(reason)
       },

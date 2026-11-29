@@ -11,14 +11,7 @@ import {
 } from './client.js'
 import type { ContextTypes, ListParams } from './types.js'
 
-/**
- * Gates an extension method the way the client's own extension methods are gated: the client
- * must have enabled `definition` on a revision that carries it (else `MethodNotInRevisionError`,
- * nothing sent), and the server must have declared it (else `ExtensionNotDeclaredError`).
- * Returns the server's declared settings.
- *
- * @internal
- */
+/** @internal Gates an extension method; throws if not enabled on the revision or not declared. */
 export function requireClientExtension<T extends ContextTypes>(
   client: ContextClient<T>,
   definition: ExtensionDefinition,
@@ -28,13 +21,7 @@ export function requireClientExtension<T extends ContextTypes>(
   return requireExtensionAccess(client, definition, method, options)
 }
 
-/**
- * Walks a paginated list method with the client's own pager: every page is fetched and the
- * `key` arrays concatenated, unless `cursor` is set, in which case a single page is returned
- * verbatim. Honours `maxPages` and the client's `listMaxPages`.
- *
- * @internal
- */
+/** @internal Walks a paginated list with the client's pager; `cursor` set returns one page. */
 export function listPaged<T extends ContextTypes>(
   client: ContextClient<T>,
   method: string,
@@ -45,17 +32,7 @@ export function listPaged<T extends ContextTypes>(
   return listPagedAccess(client, method, key, send, listParams)
 }
 
-/**
- * Contributes an extension's `subscriptions/listen` filter key and receives its notifications.
- *
- * - `filterKey: true` joins the listen filter while `enabled()` returns true; it is read each
- *   time a listen opens. Registering an enabled contribution once the client is set up opens or
- *   extends the listen, open-before-retire, as a `subscribeResource` change does.
- * - Notifications of `method` delivered on the listen stream go to `listener`.
- * - The returned function stops delivery at once; the key drops from the next listen opened.
- *
- * @internal
- */
+/** @internal Contributes a listen filter key and listener; the returned function stops delivery. */
 export function onListenNotification<T extends ContextTypes>(
   client: ContextClient<T>,
   params: ListenContribution,

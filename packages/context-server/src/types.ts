@@ -115,20 +115,16 @@ export type HandlerRequest<C extends Record<string, unknown> = Record<string, ne
   progress?: ProgressEmitter
   signal: AbortSignal
   task?: TaskContext
-  /** The caller's declared capabilities (`{}` when none): per-request `_meta` on `2026-07-28`, the `initialize` capabilities on `2025-11-25`. */
+  /** Client capabilities (`{}` if none): `_meta` on 2026-07-28, `initialize` on 2025-11-25. */
   clientCapabilities: ClientCapabilities
   /**
-   * Results for the input requests this handler asked for on a previous round (MRTR, SEP-2322),
-   * keyed as the handler keyed its own `inputRequests`. Absent on the first round and on
-   * `2025-11-25`, which has no MRTR.
+   * Results for the input requests asked on a previous round (MRTR, SEP-2322); absent on the
+   * first round and on `2025-11-25`.
    */
   inputResponses?: Record<string, InputResponse>
   /**
-   * The state this handler minted on a previous round, echoed back by the client.
-   *
-   * The decoded payload when the server is configured with a `requestState.verify` hook; the raw
-   * string otherwise, in which case it is UNTRUSTED -- it round-tripped through the client and any
-   * caller can forge it. Configure the hook before letting it influence authorisation.
+   * State minted on a previous round: decoded with a `requestState.verify` hook, else the raw
+   * string, UNTRUSTED (client-forgeable): verify before it affects authorisation.
    */
   requestState?: unknown
   /** Encodes a payload into the opaque `requestState` string to send with an `inputRequired()`. */
@@ -156,9 +152,8 @@ export type GenericPromptDefinition = {
   description: string
   argumentsSchema?: Schema
   /**
-   * OAuth scopes a caller's token must hold to get this prompt, on top of any server-wide
-   * scopes. Enforced on `prompts/get` like {@link GenericToolDefinition.scopes}, and listed in
-   * `prompts/list` under `_meta['dev.mokei/scopes']`.
+   * OAuth scopes required for this prompt, beyond server-wide ones; enforced on `prompts/get`,
+   * listed in `prompts/list` under `_meta['dev.mokei/scopes']`.
    */
   scopes?: Array<string>
   handler: GenericPromptHandler
@@ -192,10 +187,8 @@ export type ResourceDefinitions = {
   listTemplates?: ListResourceTemplatesHandler | Array<ResourceTemplate>
   read: ReadResourceHandler
   /**
-   * OAuth scopes a caller's token must hold to read a resource, on top of any server-wide
-   * scopes: the same list for every URI, or a function of the URI. Enforced on `resources/read`
-   * like {@link GenericToolDefinition.scopes}. Must be synchronous: the HTTP server calls it
-   * before dispatch to decide on a `403`.
+   * OAuth scopes required to read a resource, beyond server-wide ones: a list or a function of the
+   * URI. Enforced on `resources/read`; must be synchronous (the HTTP server checks pre-dispatch).
    */
   scopes?: Array<string> | ((uri: string) => Array<string>)
 }
@@ -237,25 +230,17 @@ export type GenericToolDefinition = {
   inputSchema: ToolInputSchema
   outputSchema?: ToolOutputSchema
   /**
-   * OAuth scopes a caller's token must hold to call this tool, on top of any server-wide
-   * scopes. Enforced only when the request carries auth: the HTTP server answers `403
-   * insufficient_scope` before dispatch, and `ContextServer` rejects the call itself. Listed in
-   * `tools/list` under `_meta['dev.mokei/scopes']` (see `SCOPES_META_KEY`) so a client can ask
-   * for them up front.
+   * OAuth scopes required to call this tool, beyond server-wide ones; enforced when the request
+   * carries auth, and listed in `tools/list` under `_meta['dev.mokei/scopes']`.
    */
   scopes?: Array<string>
   handler: GenericToolHandler
 }
 
 /**
- * What `createTool` returns: a runtime `GenericToolDefinition` carrying a phantom witness of
- * the argument type its `inputSchema` describes.
- *
- * The witness is type-level only -- never present at runtime. It exists so
- * {@link ExtractToolTypes} can recover a tool's argument type by reading one optional
- * property. The alternative -- structurally matching the whole definition against a typed
- * one -- forces TypeScript to compare `handler` types, which carry the large `CallToolResult`
- * union, and that exceeds the instantiation depth (TS2589/TS2590).
+ * What `createTool` returns: a `GenericToolDefinition` with a type-level-only phantom witness of
+ * its argument type, so {@link ExtractToolTypes} reads one optional property. Matching the whole
+ * definition would compare `handler` types (the `CallToolResult` union) and hit TS2589/TS2590.
  */
 export type ToolDefinition<Arguments = Record<string, unknown>> = GenericToolDefinition & {
   /** @internal Phantom type witness. Never present at runtime; do not read it. */
@@ -286,12 +271,8 @@ export type ExtractToolTypes<T extends ToolDefinitions> = {
 }
 
 /**
- * Read a definition's phantom argument witness, falling back to an open record for a
- * definition that carries none (a hand-written `GenericToolDefinition`, or a tool whose
- * schema TypeScript could not narrow).
- *
- * Reading one optional property is deliberate: matching the definition structurally would
- * drag its `handler` -- and the `CallToolResult` union inside it -- into the comparison.
+ * Reads a definition's phantom argument witness, else an open record. One optional property on
+ * purpose: structural matching would drag in `handler` and the `CallToolResult` union.
  */
 type ExtractArguments<Definition> = Definition extends { readonly _arguments?: infer Arguments }
   ? unknown extends Arguments

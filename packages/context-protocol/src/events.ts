@@ -154,10 +154,8 @@ export const streamEventsParamsSchema = {
 export type StreamEventsParams = FromSchema<typeof streamEventsParamsSchema>
 
 /**
- * Not a member of the revision's `serverResult` union, by design: the terminal is
- * `{ resultType: 'complete' }` with no other field, which the union's closed `emptyResult` already
- * admits, and `events/stream` is uncached, so it never carries cache hints that would need a
- * dedicated member. Exported for consumers that check a terminal on its own.
+ * Deliberately not in the `serverResult` union: `{ resultType: 'complete' }` is already admitted by
+ * its closed `emptyResult`, and `events/stream` is uncached. For consumers checking a terminal.
  */
 export const streamEventsResultSchema = {
   description: 'Terminal result of an events/stream request.',
@@ -283,7 +281,7 @@ export const streamEventsRequest = {
 } as const satisfies Schema
 export type StreamEventsRequest = FromSchema<typeof streamEventsRequest>
 
-/** `params._meta` of a frame on an `events/stream` exchange: it names the exchange it rides on. */
+/** `params._meta` of an `events/stream` frame; names its exchange. */
 const streamFrameMeta = {
   properties: {
     _meta: subscriptionMetadata,
@@ -293,8 +291,7 @@ const streamFrameMeta = {
 } as const satisfies Schema
 
 /**
- * A notification sent on an `events/stream` exchange. Its `params._meta` must carry the
- * `subscriptionId` naming that exchange: without it the frame cannot be routed to its stream.
+ * A notification on an `events/stream` exchange; `_meta.subscriptionId` is required for routing.
  */
 function streamFrameNotification<M extends string, P extends Schema>(method: M, params: P) {
   return {
@@ -342,7 +339,7 @@ export const eventsTerminatedNotification = streamFrameNotification(
 )
 export type EventsTerminatedNotification = FromSchema<typeof eventsTerminatedNotification>
 
-/** Sent over `subscriptions/listen`; `params` is optional, as for the core `list_changed`. */
+/** Sent over `subscriptions/listen`; `params` optional like core `list_changed`. */
 export const eventsListChangedNotification = {
   allOf: [
     notification,

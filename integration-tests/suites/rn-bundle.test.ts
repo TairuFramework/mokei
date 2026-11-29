@@ -49,19 +49,9 @@ function reachableSpecifiers(entry: string): { specs: Set<string>; visited: numb
     const file = stack.pop() as string
     if (seen.has(file)) continue
     seen.add(file)
-    // The scan below is a static, non-parsing regex match over source text, so any comment
-    // stripping we do must never risk truncating a real import/export line. Built lib JS
-    // keeps JSDoc blocks (including `@example` snippets that themselves contain literal
-    // `import ... from '...'` text, e.g. packages/host/src/local-tools.ts), which are not
-    // real import edges and would otherwise be picked up as false ones. We strip ONLY
-    // `/* ... */` block comments (a whole-comment removal, not a same-line truncation) to
-    // clear those false edges. We deliberately do NOT strip `//` line comments: several
-    // built files carry `//`-prefixed doc-link lines (e.g. spec URLs), and a naive
-    // `.replace(/\/\/.*$/gm, '')` doesn't distinguish those from `//` occurring inside a
-    // string/regex literal on the same line as a real import -- silently truncating such a
-    // line would drop a genuine edge from the walk and make the guard pass vacuously. Block
-    // comments are safe to strip in full because MCP/TS source in this repo never opens a
-    // `/*` on the same line as, or before, a real import statement it wants preserved.
+    // Strip only `/* */` blocks: built JS keeps JSDoc `@example` snippets containing literal
+    // imports (false edges). Never strip `//` lines: a naive regex would truncate a real import
+    // line containing `//` in a string, dropping an edge and making the guard pass vacuously.
     const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     for (const m of src.matchAll(/(?:from|import)\s*['"]([^'"]+)['"]/g)) {
       const spec = m[1]

@@ -1,11 +1,6 @@
 /**
- * Stdio entry serving the Events fixture (`events-fixture.ts`) on both revisions. Driven through
- * the environment:
- *
- * - `TICK_MS`: tick interval in ms, default 50; `0` disables the timer.
- * - `SEED_TICKS`: ticks emitted before serving, default 0, so resume tests have a deterministic
- *   backlog.
- * - `EXIT_AFTER_MS`: when set, the process exits after that many ms, to simulate a lost server.
+ * Stdio entry serving the Events fixture. Env: `TICK_MS` (default 50, `0` disables the timer),
+ * `SEED_TICKS` (backlog before serving, default 0), `EXIT_AFTER_MS` (simulate a lost server).
  */
 import { serveProcess } from '@mokei/context-server-node'
 

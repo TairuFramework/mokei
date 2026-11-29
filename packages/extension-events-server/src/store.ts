@@ -33,26 +33,20 @@ export type EventStoreTailParams = {
 }
 
 /**
- * Generic event store, for custom backends. Cursors are opaque strings owned by the store. An
- * unknown or foreign cursor reads from the oldest retained event with `truncated: true`; it is
- * never an error. The store does not filter by subscription arguments.
+ * Generic event store for custom backends. Cursors are opaque. An unknown or foreign cursor reads
+ * from the oldest retained event with `truncated: true`, never an error.
  */
 export type EventStore = {
   append(occurrence: EventOccurrence): Promise<StoredEvent>
   read(params: EventStoreReadParams): Promise<EventStoreReadResult>
-  /**
-   * The retained events after `after` (honoring `notBefore`), then the live appended events,
-   * with no gap and no duplicate between the two. The stream ends when `signal` aborts.
-   */
+  /** Retained events after `after`, then live ones, no gap or duplicate. Ends on `signal` abort. */
   tail(params: EventStoreTailParams): ReadableStream<StoredEvent>
   /** Current head cursor, for `cursor: null` ("from now"). */
   head(name: string): Promise<string | null>
   /**
-   * Drop every retained event of `name` and end its open tails, called by the catalog when the
-   * type is removed. A cursor issued before reads only events appended after the purge, with
-   * `truncated: true`. Optional: a store without it keeps the events, which a re-defined type
-   * would then replay to old cursors. The catalog does not await an asynchronous purge: an event
-   * the type is re-defined and emitted while it is still running may be purged with the rest.
+   * Drops every retained event of `name` and ends its tails; called when the type is removed. Old
+   * cursors then read only later events, with `truncated: true`. Without it, a re-defined type
+   * replays old events. The catalog does not await it: events emitted while it runs may be purged.
    */
   purge?(name: string): void | Promise<void>
 }
@@ -60,11 +54,7 @@ export type EventStore = {
 export type MemoryEventStoreOptions = {
   /** Events retained per event type, also how far a tail consumer may fall behind. Default 1000. */
   maxEventsPerType?: number
-  /**
-   * Retention by age, in milliseconds since append. Default 1 hour. Enforced lazily: aged events
-   * are pruned when the type is next appended to, read or tailed, so an idle type keeps them in
-   * memory until then.
-   */
+  /** Retention by age in ms. Default 1 hour. Pruned lazily, so idle types keep them. */
   maxAgeMs?: number
 }
 
@@ -96,11 +86,9 @@ type Position = { seq: number; known: boolean }
 const CURSOR_SEQ = /^[1-9]\d*$/
 
 /**
- * In-memory `EventStore`. Each event type keeps a ring of up to `maxEventsPerType` events,
- * pruned by `maxAgeMs` lazily, on append, read and tail: nothing runs on a timer. Cursors encode
- * a per-store epoch plus a monotonic sequence. Tails read lazily from the ring and buffer nothing
- * of their own: a consumer whose next unread event is evicted (by count or age) errors its stream
- * with `RESOURCE_EXHAUSTED` instead of growing memory.
+ * In-memory `EventStore`: a ring of up to `maxEventsPerType` events per type, pruned by `maxAgeMs`
+ * on append, read and tail. Tails buffer nothing: a consumer whose next event is evicted errors
+ * with `RESOURCE_EXHAUSTED`.
  */
 export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): EventStore {
   const maxEventsPerType = options.maxEventsPerType ?? DEFAULT_MAX_EVENTS_PER_TYPE
@@ -172,10 +160,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
     return position.known && after != null ? position.seq : stream.evictedThrough
   }
 
-  /**
-   * Retained entries after `seq`, split into those `notBefore` keeps and the sequences of those it
-   * skips.
-   */
+  /** Retained entries after `seq`: those `notBefore` keeps, and the sequences it skips. */
   const select = (stream: Stream, seq: number, notBefore: string | undefined) => {
     const after = stream.entries.filter((entry) => entry.seq > seq)
     const floor = notBefore == null ? Number.NaN : Date.parse(notBefore)
@@ -231,9 +216,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
       const start = startOf(stream, after, position)
       const { kept, skipped } = select(stream, start, notBefore)
       const events = kept.slice(0, Math.max(0, limit))
-      // The position reached: after the last returned event or, with none returned, just before
-      // the first event a tail with the same parameters would replay. Never ahead of that tail,
-      // and past the events `notBefore` skips.
+      // Never ahead of a same-parameter tail's replay; past events `notBefore` skips.
       const firstKept = kept[0]
       const reached =
         events.at(-1)?.seq ??
@@ -260,9 +243,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
     tail({ name, after, notBefore, signal }) {
       const stream = getStream(name)
       prune(stream)
-      // The position is the sequence of the last event delivered or skipped. Events are pulled
-      // lazily from the ring by position, so the retained replay and the live events are read
-      // the same way: no seam, no gap, no duplicate, and no buffer beyond the ring itself.
+      // Position = last event delivered or skipped; replay and live read the same way: no seam.
       let position = startOf(stream, after, parse(after))
       // `notBefore` applies to the replay: the events retained when the tail opens.
       const replayThrough = stream.headSeq
@@ -365,8 +346,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
       if (stream == null) {
         return
       }
-      // Kept, not deleted: `evictedThrough` marks every earlier cursor of this type as truncated,
-      // and cursors stay monotonic because `lastSeq` is store-wide.
+      // Kept: `evictedThrough` truncates old cursors; store-wide `lastSeq` keeps them monotonic.
       stream.entries = []
       stream.evictedThrough = stream.headSeq
       for (const tail of Array.from(stream.tails)) {

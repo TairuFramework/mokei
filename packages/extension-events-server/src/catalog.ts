@@ -12,7 +12,7 @@ import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
 import { createMemoryEventStore, type EventStore } from './store.js'
 
-/** Delivery mechanisms served this round: webhook delivery is not supported. */
+/** Delivery mechanisms served; webhook is not supported. */
 export type EventTypeDelivery = 'poll' | 'push'
 
 export type EventTypeDefinition = {
@@ -36,11 +36,9 @@ export type EventCatalog = {
   /** Add or replace an event type; fires list_changed. */
   define(type: EventTypeDefinition): void
   /**
-   * Remove an event type; fires removed, purges the store's retained events for it (when the store
-   * implements `purge`), then fires list_changed. Unknown names are ignored. A purge failure is
-   * swallowed: removal has already happened and has no error channel. An asynchronous purge is not
-   * awaited, so a `define` and `emit` of the same name right after `remove` can race it: such an
-   * event may be purged too.
+   * Remove an event type; fires removed, purges its retained events (if the store implements
+   * `purge`), then fires list_changed. Purge failures are swallowed, and an async purge is not
+   * awaited: a `define` and `emit` of the same name right after may be purged too.
    */
   remove(name: string): void
   list(): ReadonlyArray<EventType>
@@ -98,9 +96,8 @@ const SCHEMA_MAPS = new Set([
 
 /**
  * Whether a schema carries an `x-mcp-header` keyword anywhere. Only schema-bearing keywords are
- * walked: property names, and data keywords such as `const`, `default`, `examples` and `enum`, are
- * not schemas. `items` may be one schema or (draft-07) an array of them; a `dependencies` entry
- * may be a property-name array, which holds no schema.
+ * walked (not property names or data keywords like `const`, `enum`); `items` and `dependencies`
+ * entries may be arrays.
  */
 function hasHeaderAnnotation(schema: unknown): boolean {
   if (schema == null || typeof schema !== 'object' || Array.isArray(schema)) {
@@ -167,19 +164,12 @@ function createEntry(definition: EventTypeDefinition): Entry {
   }
 }
 
-/**
- * Plain `{message, path}` copies of validation issues for `RPCError.data`. Not redundant: the
- * issues are `Error` instances whose `message` is not enumerable and whose `path` is a getter, so
- * they serialize as `{}` on the wire.
- */
+/** Plain `{message, path}` issue copies: the originals serialize as `{}` on the wire. */
 function toIssues(issues: ReadonlyArray<{ message: string; path?: ReadonlyArray<unknown> }>) {
   return issues.map((issue) => ({ message: issue.message, path: issue.path }))
 }
 
-/**
- * Create an event catalog: the event types a server offers and `emit` to record occurrences in
- * the store. Every `inputSchema` is checked to carry no `x-mcp-header` annotation.
- */
+/** Creates an event catalog: the event types a server offers, and `emit` to record occurrences. */
 export function createEventCatalog(params: CreateEventCatalogParams): EventCatalog {
   const store = params.store ?? createMemoryEventStore()
   const runtime = createRuntime()
@@ -247,7 +237,7 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
           purged.catch(() => {})
         }
       } catch {
-        // See `remove` on EventCatalog: removal already happened.
+        // Removal already happened; a failed purge must not undo it.
       }
       listChanged()
     },

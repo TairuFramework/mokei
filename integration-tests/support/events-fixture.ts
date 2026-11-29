@@ -1,15 +1,9 @@
 /**
- * An Events surface served by `@mokei/extension-events-server`, shared by the stdio entry
- * (`events-fixture-server.ts`, driven by the CLI suite) and the Streamable HTTP suite.
+ * Events fixture shared by the stdio entry (CLI suite) and the Streamable HTTP suite. Each tick
+ * emits a `tick` then a `poll-only` event with deterministic ids (`tick-1`, `poll-only-1`, ...).
  *
- * Two event types: `tick` (push and poll) and `poll-only` (poll). Each tick emits one of each,
- * `tick` first, with deterministic event ids (`tick-1`, `poll-only-1`, ...), so two fixture
- * processes seeded alike append the same events in the same order.
- *
- * Cursors are stable across processes: the memory store's cursors carry a random per-store epoch,
- * which would make a cursor from one spawned fixture foreign to the next. `createStableStore`
- * maps them to `c<n>`, numbered by append order, so a CLI run can resume a later run's fixture
- * from a cursor it printed, as long as both seeded the same backlog.
+ * The memory store's cursors carry a random per-store epoch, so `createStableStore` maps them to
+ * `c<n>` by append order: a cursor from one fixture process resumes another seeded alike.
  */
 import type { EventOccurrence } from '@mokei/context-protocol'
 import type { ServerConfig, ServerExtension } from '@mokei/context-server'
@@ -27,7 +21,7 @@ export const TICK_TYPE = 'tick'
 export const POLL_ONLY_TYPE = 'poll-only'
 export const LATE_TYPE = 'late'
 
-/** Below the client's 1 s poll floor, so polling runs at that floor. */
+// Below the client's 1 s poll floor, so polling runs at that floor.
 const NEXT_POLL_MS = 100
 
 const PAYLOAD_SCHEMA = {
@@ -108,11 +102,9 @@ function createStableStore(store: EventStore): EventStore {
 export type EventsFixture = {
   catalog: EventCatalog
   extension: ServerExtension
-  /** Server config without a transport: both revisions, the Events extension. */
   config: Omit<ServerConfig, 'transport'>
-  /** Emits the next `tick` and `poll-only` pair. */
   tick: () => Promise<void>
-  /** Ticks every `intervalMs`; returns a function that stops the timer. */
+  /** Returns a function that stops the timer. */
   startTicking: (intervalMs: number) => () => void
 }
 

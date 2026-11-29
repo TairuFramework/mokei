@@ -19,13 +19,10 @@ const WATCH_MODES: Array<WatchMode> = ['auto', 'stream', 'poll']
 
 /** How long a stdout write already started may still finish after the watch stops. */
 const WRITE_GRACE_MS = 500
-/**
- * How long a watch ended by its closed client waits for the server process's own exit to be
- * reported, which says why the connection closed (an interrupt, or a lost server).
- */
+/** How long a closed-client ending waits for the server's exit, which says why it closed. */
 const SERVER_EXIT_GRACE_MS = 1_000
 
-/** Signals that end a server the way they end the CLI: a terminal Ctrl-C reaches both. */
+/** Signals that reach both the CLI and its server on a terminal Ctrl-C. */
 const INTERRUPT_SIGNALS = ['SIGINT', 'SIGTERM']
 
 type ListOptions = { protocol: string }
@@ -38,16 +35,12 @@ type WatchOptions = {
   mode: WatchMode
 }
 
-/** A watch error as printed on stderr. */
 type ErrorLine = { code?: number; message: string; data?: unknown }
 
-/** How a watch ends; the first cause wins. */
+/** How a watch ends; first cause wins. */
 type Ending = { exitCode: 0 | 1; error?: ErrorLine }
 
-/**
- * The error to report when the negotiated revision lacks Events, or `null` when it has it or is
- * not resolved. Derived from the registry entry rather than a version literal.
- */
+/** The error to report when the negotiated revision lacks Events, else `null`. */
 function eventsUnsupported(client: ContextClient): Error | null {
   let version: ProtocolVersion
   try {
@@ -68,7 +61,7 @@ function spawnEventsContext(
   protocolVersion: ProtocolVersion | 'auto',
   onExit?: (error: Error | null) => void,
 ): Promise<HostedContext> {
-  // The server's own stderr is not inherited: watch writes JSON lines to stderr.
+  // Not inherited: watch writes JSON lines to stderr.
   return spawnHostedContext({ command, args, protocolVersion, extensions: [EVENTS], onExit })
 }
 
@@ -102,16 +95,12 @@ function writeStdout(value: unknown): Promise<boolean> {
   })
 }
 
-/**
- * Removes a stdout `error` listener. While writes are still queued, a no-op listener stays, so a
- * late EPIPE cannot surface as an uncaught `error` event with a stack trace.
- */
+/** Removes the stdout `error` listener; a no-op stays while writes are queued (late EPIPE). */
 function releaseStdout(listener: () => void): void {
   process.stdout.off('error', listener)
   if (process.stdout.writableLength > 0) process.stdout.on('error', () => {})
 }
 
-/** Whether a server exit is the interrupt that also reached the CLI, such as a Ctrl-C. */
 function isInterruptExit(error: Error | null): boolean {
   const signalName = (error as { signalName?: unknown } | null)?.signalName
   return typeof signalName === 'string' && INTERRUPT_SIGNALS.includes(signalName)
@@ -153,9 +142,8 @@ async function runList(command: string, args: Array<string>, options: ListOption
 }
 
 /**
- * Prints one `{"event","cursor"}` line per event on stdout, gaps and recoverable errors on
- * stderr, then the last delivered cursor on stderr when it ends. Resolves the exit code: 0 on
- * `signal` (SIGINT, SIGTERM) or a closed stdout, 1 on a fatal watch error or a lost server.
+ * Prints one `{"event","cursor"}` line per event on stdout; gaps, recoverable errors and the last
+ * cursor go to stderr. Resolves 0 on `signal` or closed stdout, 1 on a fatal error or lost server.
  */
 async function watchEvents(
   command: string,
@@ -178,17 +166,13 @@ async function watchEvents(
   const onStdoutError = () => end({ exitCode: 0 })
   process.stdout.on('error', onStdoutError)
 
-  // The cursor of the last event line flushed to stdout. Resuming from it is at-least-once: in
-  // poll mode, events before the end of a batch carry the cursor from before the batch, so an
-  // interrupt mid-batch repeats the batch's events already printed.
+  // Resume is at-least-once: mid-batch poll events carry the pre-batch cursor.
   let cursor: string | null = params.cursor ?? null
   let hosted: HostedContext | undefined
   try {
     hosted = await spawnEventsContext(command, args, protocolVersion, (error) => {
-      // The server's exit says why the watch's connection closed, so it decides the ending.
-      // Our own dispose also exits the child, but `ending` is set by then. A terminal Ctrl-C
-      // signals the whole process group, and the child's exit may be seen before the CLI's own
-      // signal handler runs: that is an interrupt, not a lost server.
+      // The server's exit says why the connection closed. Ctrl-C hits the whole process group, so
+      // the exit can precede our handler: an interrupt, not a lost server.
       if (isInterruptExit(error)) {
         end({ exitCode: 0 })
         return
@@ -202,8 +186,7 @@ async function watchEvents(
       const stopped = new Promise<null>((resolve) => {
         stop.signal.addEventListener('abort', () => resolve(null), { once: true })
       })
-      // A write already started gets to finish, so its cursor is recorded once its bytes are
-      // out (or not, on EPIPE). Only a write blocked by backpressure is abandoned, after a grace.
+      // A started write may finish; only a backpressure-blocked one is abandoned.
       const stoppedWithGrace = stopped.then(() => {
         return new Promise<false>((resolve) => {
           setTimeout(() => resolve(false), WRITE_GRACE_MS).unref()
@@ -214,8 +197,7 @@ async function watchEvents(
         try {
           next = await Promise.race([reader.read(), stopped])
         } catch (error) {
-          // The watch ends as soon as the server's stdout closes; the process exit, usually
-          // reported just after, gets a moment to give the real reason first.
+          // The process exit, usually reported just after, gets a moment to give the real reason.
           if (client.closedSignal.aborted) {
             let timer: ReturnType<typeof setTimeout> | undefined
             try {

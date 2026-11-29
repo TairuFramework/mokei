@@ -23,7 +23,6 @@ function eventLines(output: string): Array<EventLine> {
   return lines(output) as Array<EventLine>
 }
 
-/** Every stderr line is JSON; the last one carries the cursor to resume from. */
 function lastStderrLine(output: string): Line | undefined {
   return lines(output).at(-1)
 }
@@ -96,8 +95,7 @@ describe('CLI events watch', () => {
   }, 30_000)
 
   test('watch exits 0 when a Ctrl-C reaches the server before the CLI', async () => {
-    // A terminal Ctrl-C signals the whole process group. The worst order for the CLI is the
-    // server's exit being seen first, so the server is signalled first and the CLI after.
+    // Ctrl-C hits the whole process group; worst case for the CLI is seeing the server exit first.
     const cli = watch(['tick'])
     await waitForEvents(cli, 2)
     process.kill(serverPID(cli), 'SIGINT')
@@ -121,8 +119,7 @@ describe('CLI events watch', () => {
   }, 30_000)
 
   test('watch --cursor resumes without repeating earlier events', async () => {
-    // Both runs spawn a fixture with the same five-tick backlog and no timer, so a cursor from
-    // the first run names the same position in the second fixture.
+    // Same seeded backlog and no timer: a cursor from run one is valid in run two's fixture.
     const env = { SEED_TICKS: '5', TICK_MS: '0' }
     // An unknown cursor replays the whole backlog, after a gap.
     const first = watch(['--cursor', 'unknown', 'tick'], env)
@@ -152,7 +149,7 @@ describe('CLI events watch', () => {
   test('watch piped to a closed stdout exits 0 without a stack trace', async () => {
     const cli = watch(['tick'])
     await waitForEvents(cli, 1)
-    // The reading end goes away, so the CLI's next write fails with EPIPE.
+    // Next CLI write fails with EPIPE.
     cli.child.stdout?.destroy()
     const { stderr, code } = await cli.done
     expect(code).toBe(0)

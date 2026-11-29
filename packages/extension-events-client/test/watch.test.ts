@@ -224,7 +224,6 @@ describe('watch: reconnects and gaps', () => {
     expect(sentCursors(sent, 'events/stream')).toEqual(['c0'])
     await advance(1)
     await settle()
-    // Fires the timers that handling the reopened request schedules.
     await advance(1)
     const second = await stream(1)
     expect(first.request.signal.aborted).toBe(true)
@@ -245,7 +244,6 @@ describe('watch: reconnects and gaps', () => {
       expect(backoffDelay(attempt, () => 0.5)).toBe(cap / 2)
     }
 
-    // Through watch: streams that close before `active` back off 500, 1000, ... 15000 ms.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.spyOn(Math, 'random').mockReturnValue(0.5)
     const { events, stream, streams } = fakeSetup()
@@ -296,7 +294,6 @@ describe('watch: reconnects and gaps', () => {
     await until(() => streamed.items.length === 3)
     expect(streamed.items[0]).toMatchObject({ type: 'gap' })
     expect(eventIDs(streamed.items)).toEqual(['e1', 'e2'])
-    // The stream's own `_meta` stamps are not part of the occurrence.
     expect(streamed.items[1]).toEqual({
       type: 'event',
       event: {
@@ -328,7 +325,6 @@ describe('watch: reconnects and gaps', () => {
     await first.write(...frames.event('e1', 'c1'))
     await first.write(...frames.terminated(EVENTS_ERROR.RESOURCE_EXHAUSTED, 'Too slow'))
     await settle()
-    // The event reset the backoff: the reconnect waits [0, 1000] ms.
     await advance(500)
     const second = await stream(1)
     expect(sentCursors(sent, 'events/stream')).toEqual([null, 'c1'])
@@ -473,7 +469,6 @@ describe('watch: dedup', () => {
     for (let i = 0; i <= 1_000; i++) {
       await first.write(...frames.event(`e${i}`, `c${i}`))
     }
-    // `e0` left the window when `e1000` arrived; `e1000` is still in it.
     await first.write(...frames.event('e1000', 'c1000'))
     await first.write(...frames.event('e0', 'c1001'))
     await until(() => watched.items.length === 1_002)
@@ -501,7 +496,6 @@ describe('watch: cancel', () => {
     await settle()
     expect(streams).toHaveLength(1)
 
-    // A pending poll is aborted too, and no further poll is scheduled.
     const signals: Array<AbortSignal> = []
     const polled = fakeSetup({
       types: [eventType('ticks', ['poll'])],

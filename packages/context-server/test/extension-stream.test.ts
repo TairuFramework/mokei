@@ -20,10 +20,9 @@ import type { ExtensionHandlerRequest, ServerExtension } from '../src/extension.
 import type { ExtensionStream, ExtensionStreamOptions } from '../src/held-stream.js'
 import { ContextServer } from '../src/server.js'
 
-/**
- * The client message validator admits only real wire methods, so the test extension claims two
- * `2026-07-28` methods the core leaves to an extension: one declared streaming, one not.
- */
+// The validator admits only real wire methods: claim two `2026-07-28` methods the core leaves to an
+// extension.
+
 const STREAM_METHOD = 'skills/list'
 const PLAIN_METHOD = 'skills/get'
 
@@ -47,7 +46,6 @@ afterEach(async () => {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
 })
 
-/** Yields one macrotask, letting pending writes and handler continuations run. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 function frame(n: number): ServerNotification {
@@ -92,7 +90,6 @@ function serve(handlers: Partial<Record<string, Handler>>): {
   return { server, transports, send }
 }
 
-/** A handler that opens a stream, hands it to the test, and returns its response. */
 function streamingHandler(options?: ExtensionStreamOptions): {
   handler: Handler
   opened: Promise<{ stream: ExtensionStream; request: ExtensionHandlerRequest }>
@@ -106,10 +103,7 @@ function streamingHandler(options?: ExtensionStreamOptions): {
   return { handler, opened: opened.promise }
 }
 
-/**
- * Holds every notification write of `server` until `release()` lets the oldest one through: a
- * consumer that drains only as fast as the test says.
- */
+/** Holds notification writes of `server` until `release()` lets the oldest through. */
 function gateFrames(server: ContextServer): { release: () => void; held: () => number } {
   const write = server._write.bind(server)
   const gates: Array<() => void> = []
@@ -158,7 +152,6 @@ describe('extension request.stream()', () => {
     expect((await read(transports)).params.data).toBe(2)
     const terminal = await read(transports)
     expect(terminal.id).toBe(1)
-    // Wrapped like a core result: `resultType` as given, never a raw listen-style terminal.
     expect(terminal.result.resultType).toBe('complete')
     expect(terminal.result._meta?.[META_SUBSCRIPTION_ID]).toBeUndefined()
     await closing
@@ -221,7 +214,6 @@ describe('extension request.stream()', () => {
     expect((await read(transports)).params.data).toBe(1)
     await settle()
     await writer.abort(new RPCError({ code: -32023, message: 'Not found' }))
-    // Nothing more is written for request 4: the next message answers a later request.
     send(5, PLAIN_METHOD)
     const next = await read(transports)
     expect(next.id).toBe(5)
@@ -245,7 +237,6 @@ describe('extension request.stream()', () => {
     await expect(writer.closed).rejects.toBeDefined()
     expect(request.signal.aborted).toBe(true)
     await expect(writer.write(frame(2))).rejects.toBeDefined()
-    // A cancelled request answers nothing.
     await server.dispose()
     await expect(transports.client.read()).resolves.toEqual({ done: true, value: undefined })
   })
@@ -265,8 +256,7 @@ describe('extension request.stream()', () => {
       }
       await writer.close()
     })()
-    // Slow consumer: one frame per release, so the producer repeatedly fills the queue and waits
-    // on `ready` -- it never runs into a bound.
+    // Slow consumer: producer waits on `ready`, never hits a bound.
     let sawFull = false
     const received: Array<number> = []
     for (let n = 1; n <= total; n++) {
@@ -290,7 +280,6 @@ describe('extension request.stream()', () => {
     send(9)
     const writer = (await opened).stream.writable.getWriter()
     expect(writer.desiredSize).toBe(2)
-    // No frame is delivered yet: the first is in flight at the gate, the others queue behind it.
     const writes = [writer.write(frame(1)), writer.write(frame(2)), writer.write(frame(3))]
     await settle()
     expect(writer.desiredSize).toBe(-1)
@@ -331,7 +320,7 @@ describe('extension request.stream()', () => {
   test('graceful dispose awaits an error answer written after the handler returned', async () => {
     const { handler, opened } = streamingHandler()
     const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
-    // Holds error responses until released, so the dispose below races a write in flight.
+    // Holds error responses so the dispose below races a write in flight.
     const write = server._write.bind(server)
     const gate = defer<void>()
     server._write = async (message) => {

@@ -24,15 +24,8 @@ import { connectMokeiHTTPClient } from '../support/interop/servers.ts'
 
 type EventsHTTPServer = { url: string; fixture: EventsFixture; dispose: () => Promise<void> }
 
-/**
- * Serves the Events fixture over Streamable HTTP, with a durable subscription hub so
- * `subscriptions/listen` (and with it `notifications/events/list_changed`) works. The hub and
- * every per-POST server are given the same extension object: the hub attaches it by identity.
- *
- * The hub's producer events come from an inert `ContextServer` that never serves a request, the
- * same trick as `startMokeiSubscriptionsHTTPServer`: it provides an `EventsSource` without a
- * dependency on `@sozai/event`.
- */
+// The hub attaches the extension by identity, so hub and per-POST servers share one object. The
+// inert `ContextServer` only provides an `EventsSource`, avoiding a `@sozai/event` dependency.
 async function startEventsHTTPServer(): Promise<EventsHTTPServer> {
   const fixture = createEventsFixture()
   const eventsSource = new ContextServer({
@@ -143,8 +136,7 @@ describe('Events over Streamable HTTP', () => {
   }, 30_000)
 
   test('events/* over a 2025-11-25 HTTP session is METHOD_NOT_FOUND like an unknown method', async () => {
-    // Raw fetch: a `ContextClient` on `2025-11-25` refuses `events/*` locally, so it would never
-    // reach the server this test is about.
+    // Raw fetch: a 2025-11-25 `ContextClient` refuses `events/*` locally.
     const { server } = await setup()
     const headers = {
       'Content-Type': 'application/json',
@@ -182,9 +174,6 @@ describe('Events over Streamable HTTP', () => {
     })
     expect(acknowledged.status).toBe(202)
 
-    // A `2025-11-25` message for a method outside that revision fails message validation, and is
-    // then classified: `events/*` and `skills/*` get the same `METHOD_NOT_FOUND` as a made-up
-    // method, in a `200` like any other JSON-RPC error on a session.
     const calls = [
       { method: 'unknown/method', params: {} },
       { method: 'events/list', params: {} },
@@ -207,8 +196,7 @@ describe('Events over Streamable HTTP', () => {
       id++
     }
 
-    // A served method whose message fails its schema is INVALID_PARAMS; a malformed envelope
-    // stays INVALID_REQUEST.
+    // Bad params on a served method: INVALID_PARAMS; malformed envelope: INVALID_REQUEST.
     for (const [frame, code] of [
       [{ method: 'tools/call', params: { arguments: {} } }, INVALID_PARAMS],
       [{ method: 'tools/list', params: [] }, INVALID_REQUEST],
@@ -233,7 +221,7 @@ describe('Events over Streamable HTTP', () => {
     await vi.waitFor(() => {
       expect(client.subscriptionFilter).toMatchObject({ eventsListChanged: true })
     })
-    // The listen stream may still be opening on the server; define until a notification lands.
+    // Listen may still be opening server-side; retry until a notification lands.
     await vi.waitFor(
       () => {
         server.fixture.catalog.define(LATE_DEFINITION)

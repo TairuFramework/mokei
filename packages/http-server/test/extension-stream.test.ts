@@ -31,10 +31,7 @@ type Opened = { stream: ExtensionStream; signal: AbortSignal }
 
 type StreamContext = { handler: HTTPHandler; nextOpened: () => Promise<Opened> }
 
-/**
- * A test Events extension whose `events/stream` handler opens a stream and hands it to the test,
- * with an `attachHub` spy so hub attachment can be observed.
- */
+/** Test Events extension: `events/stream` hands its stream to the test; `attachHub` is spied. */
 function createExtension(overrides: Partial<ServerExtension> = {}) {
   const opened: Array<Opened> = []
   const waiters: Array<(value: Opened) => void> = []
@@ -87,7 +84,7 @@ function setup(
   const servers: Array<ContextServer> = []
   const handler: HTTPHandler = createHTTPHandler({
     subscriptionHub: hub,
-    // Short, so a stream outliving it shows it runs without the stateless response deadline.
+    // Short: a stream outliving it shows no stateless deadline applies.
     statelessTimeoutMs: 50,
     createServer: ({ transport, subscriptionHub, connectionID }) => {
       const server = new ContextServer({
@@ -179,7 +176,6 @@ function frame(n: number): ServerNotification {
   } as ServerNotification
 }
 
-/** Reads the `data:` payloads of an SSE body one message at a time, skipping the priming event. */
 function createReader(response: Response) {
   const body = response.body
   if (body == null) throw new Error('Response has no readable body')
@@ -208,10 +204,8 @@ function createReader(response: Response) {
   return { next, cancel: () => reader.cancel() }
 }
 
-/** Yields to the event loop so pending writes and registrations run. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10))
 
-/** Resolves `'timeout'` when `promise` does not settle within `ms`. */
 function raceTimeout<T>(promise: Promise<T>, ms: number): Promise<T | 'timeout'> {
   return Promise.race([
     promise,
@@ -220,8 +214,7 @@ function raceTimeout<T>(promise: Promise<T>, ms: number): Promise<T | 'timeout'>
 }
 
 /**
- * Starts a stream POST and waits for its handler to open the stream. The response settles on the
- * exchange's first write, so callers write (or end) before awaiting `response`.
+ * Starts a stream POST; `response` settles on the first write, so write or end before awaiting it.
  */
 async function openStream(
   context: StreamContext,
@@ -255,8 +248,6 @@ describe('stateless streaming extension methods', () => {
       expect(message.params.data).toBe(n)
       expect(message.params._meta[META_SUBSCRIPTION_ID]).toBe(1)
     }
-    // Held open, past the stateless response timeout: nothing else arrives until the handler
-    // ends the stream.
     expect(await raceTimeout(reader.next(), 100)).toBe('timeout')
     await reader.cancel()
   })
@@ -273,7 +264,6 @@ describe('stateless streaming extension methods', () => {
     expect(terminal.result.resultType).toBe('complete')
     expect(await reader.next()).toBeUndefined()
     await context.servers[0]?.disposed
-    // The slot is free: a second stream is admitted at cap 1.
     const next = await openStream(context, 2)
     await next.writer.close()
     expect((await next.response).status).toBe(200)
@@ -286,7 +276,6 @@ describe('stateless streaming extension methods', () => {
     const reader = createReader(await response)
     expect((await reader.next()).params.data).toBe(1)
     await writer.abort(new Error('gone'))
-    // No terminal is written after a frame: the body just ends.
     expect(await raceTimeout(reader.next(), 1000)).toBeUndefined()
     await context.servers[0]?.disposed
     const next = await openStream(context, 2)
@@ -380,7 +369,6 @@ describe('stateless streaming extension methods', () => {
     const reader = createReader(listen)
     const ack = await reader.next()
     expect(ack.params.notifications).toEqual({ eventsListChanged: true })
-    // Ack-first: the entry registers only after the acknowledgement is written.
     await settle()
     await hub?.notify('eventsListChanged', LIST_CHANGED)
     const notification = await reader.next()
@@ -416,7 +404,6 @@ describe('stateless streaming extension methods', () => {
   test('a stream silent past the stateless response deadline is not timed out', async () => {
     const context = setup()
     const { response, writer } = await openStream(context, 1)
-    // `statelessTimeoutMs` is 50: an ordinary exchange would have answered `504` by now.
     await new Promise((resolve) => setTimeout(resolve, 150))
     void writer.write(frame(1))
     const opened = await response

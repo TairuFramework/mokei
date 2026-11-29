@@ -1062,7 +1062,6 @@ describe('ContextRPC stream-notification correlator', () => {
 })
 
 describe('ContextRPC invalid request classification', () => {
-  // Rejects every frame, so each request below takes the invalid-message path.
   const rejectAll = (() => ({
     issues: [{ message: 'invalid' }],
   })) as unknown as Validator<AnyMessage>

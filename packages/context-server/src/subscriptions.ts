@@ -8,16 +8,13 @@ import type { TaskManager } from './task-manager.js'
 import type { TaskOwner } from './task-store.js'
 
 /**
- * Pending frames a `SubscriptionWriter` accepts before it treats the subscriber as too slow to
- * keep up. Well above what a healthy consumer should ever accumulate -- it exists purely as a
- * backstop against a stalled transport turning into unbounded memory growth.
+ * Pending frames a `SubscriptionWriter` accepts before treating the subscriber as too slow; a
+ * backstop against unbounded memory growth.
  */
 export const DEFAULT_MAX_PENDING_FRAMES = 256
 
 /**
- * Thrown -- and handed to `onFailure`/`sink.close()` -- when a `SubscriptionWriter`'s queue would
- * grow past `maxPendingFrames`: the subscriber isn't draining notifications fast enough to keep
- * up with the stream.
+ * Thrown (and passed to `onFailure`/`sink.close()`) when the queue would exceed `maxPendingFrames`.
  */
 export class SubscriptionBackpressureError extends Error {
   constructor(params: SubscriptionBackpressureErrorParams) {
@@ -31,9 +28,8 @@ export class SubscriptionBackpressureError extends Error {
 export type SubscriptionBackpressureErrorParams = { maxPendingFrames: number; cause?: unknown }
 
 /**
- * Where a `SubscriptionWriter` delivers notifications. Deliberately has no `writeTerminalResult`:
- * the terminal result of the long-running request this subscription rides on flows through the
- * serving server's own RPC write path, not through this sink.
+ * Where a `SubscriptionWriter` delivers notifications. No terminal write: the terminal goes through
+ * the server's RPC write path.
  */
 export type SubscriptionSink = {
   writeNotification(notification: ServerNotification): Promise<void>
@@ -56,20 +52,9 @@ type QueuedFrame = {
 }
 
 /**
- * Serializes notification delivery to one `SubscriptionSink`.
- *
- * Frames handed to `enqueue()` are written one at a time, strictly in the order they were
- * enqueued, and never concurrently -- the next `writeNotification()` call is only made once the
- * previous one has settled. Each `enqueue()` call's returned promise settles when *that specific*
- * frame's `writeNotification()` settles, not when some later frame is written.
- *
- * Delivery is bounded by `maxPendingFrames`: a queue deeper than that means the subscriber isn't
- * draining fast enough, so the writer stops accepting further frames, reports a
- * `SubscriptionBackpressureError` through `onFailure`, and closes the sink.
- *
- * A real `writeNotification()` rejection is fatal too: the sink itself is broken, so the writer
- * stops draining, reports the rejection through `onFailure`, and closes the sink -- the same
- * path as backpressure, rather than silently looping forever against a dead sink.
+ * Serializes delivery to one `SubscriptionSink` in enqueue order; each `enqueue()` settles with its
+ * own frame's write. Exceeding `maxPendingFrames` or a rejected write is fatal: the writer stops,
+ * reports via `onFailure`, and closes the sink.
  */
 export class SubscriptionWriter {
   #sink: SubscriptionSink
@@ -97,11 +82,8 @@ export class SubscriptionWriter {
   }
 
   /**
-   * Queues `notification` for delivery. Resolves once *this* frame's `writeNotification()` call
-   * resolves, rejects if it rejects -- never settles early because a later frame was written.
-   *
-   * Rejects immediately, without touching the sink, once the writer has failed (backpressure or
-   * `abort()`): callers stop being able to enqueue past that point.
+   * Queues `notification`; settles with that frame's own write. Rejects immediately, without
+   * touching the sink, once the writer has failed or aborted.
    */
   enqueue(notification: ServerNotification): Promise<void> {
     if (this.#failure != null) {
@@ -132,12 +114,9 @@ export class SubscriptionWriter {
   }
 
   /**
-   * Stops the writer: no further frame is accepted, and any frame still waiting in the queue
-   * (not yet handed to the sink) rejects with `reason`. A frame already in flight finishes its
-   * `writeNotification()` call undisturbed -- it cannot be un-sent.
-   *
-   * Unlike backpressure, an explicit `abort()` does not call `onFailure` or `sink.close()`: the
-   * caller already knows why it stopped the writer and owns the sink's lifecycle.
+   * Stops the writer: queued frames reject with `reason`; a frame in flight finishes (it cannot be
+   * un-sent). Unlike backpressure, calls neither `onFailure` nor `sink.close()`: the caller owns
+   * the sink.
    */
   abort(reason: Error): void {
     this.#fail(reason, { notify: false })
@@ -187,13 +166,9 @@ export class SubscriptionWriter {
         this.#drain()
       },
       (error: unknown) => {
-        // A real write failure is fatal to the whole writer: looping back into #drain() here
-        // would just keep calling writeNotification() on a sink that already proved broken.
-        // Route it through the same fatal path as backpressure -- onFailure + sink.close() +
-        // rejecting every still-queued frame -- then reject this in-flight frame's own promise
-        // with the same error. Unlike the overflow branch, this frame's write itself failed, so
-        // (unlike overflow, where an in-flight write is left to resolve normally) it rejects
-        // rather than resolving.
+        // Fatal like backpressure (onFailure + sink.close() + reject queued frames); looping back
+        // into #drain() would keep writing to a broken sink. Unlike overflow, this in-flight frame
+        // rejects too.
         this.#draining = false
         this.#pending--
         const failure = error instanceof Error ? error : new Error(String(error))
@@ -207,9 +182,8 @@ export class SubscriptionWriter {
 }
 
 /**
- * What a served `subscriptions/listen` stream registers with the hub. Built by the serving
- * server: `deliver`/`complete` route through *its own* notify/held-request machinery, not the
- * hub's -- the hub only decides *whether* and *what* to send, never *how*.
+ * What a `subscriptions/listen` stream registers with the hub: `deliver`/`complete` use the serving
+ * server's machinery; the hub decides only whether and what to send.
  */
 export type SubscriptionEntry = {
   connectionID: string
@@ -226,17 +200,13 @@ export type SubscriptionEntry = {
 }
 
 /**
- * Returned by `hub.register()`. `complete()` (graceful) and `close()` (abrupt) are the two
- * mutually-exclusive terminal paths for one subscription -- whichever is called first wins, the
- * other becomes a no-op. Both are idempotent and both remove the entry from the hub.
+ * Returned by `hub.register()`. `complete()` (graceful) and `close()` (abrupt) are mutually
+ * exclusive, idempotent, and remove the entry; first wins.
  */
 export type SubscriptionHandle = {
   /**
-   * Resolves once this subscription is safe to target for delivery. Callers are expected to
-   * write (and await) the `notifications/subscriptions/acknowledged` frame *before* calling
-   * `register()` -- so by the time a handle exists, the ack has already succeeded and this is
-   * already resolved. It's exposed on the handle purely so callers have one place to await
-   * subscription-readiness, without having to remember that invariant themselves.
+   * Resolves once safe to target; callers write the ack before `register()`, so it is already
+   * resolved.
    */
   acknowledged: Promise<void>
   /** Graceful teardown: calls `entry.complete()`, resolves once it does. Idempotent. */
@@ -251,25 +221,16 @@ export type SubscriptionHub = {
   register(entry: SubscriptionEntry): SubscriptionHandle
   /** Awaits `handle.complete()` for every currently-registered entry. */
   endAllGracefully(): Promise<void>
-  /**
-   * Delivers `notification` to every entry whose registered filter has `key: true`.
-   *
-   * @internal
-   */
+  /** Delivers to every entry whose filter has `key: true`. @internal */
   notify(key: string, notification: ServerNotification): Promise<void>
   /**
-   * Calls `attachHub` of each extension not attached to this hub yet (by object identity); the
-   * returned detaches run on {@link SubscriptionHub.dispose}. A throwing `attachHub` leaves its
-   * extension unattached and rethrows; a no-op once the hub is disposed.
+   * Attaches each extension not yet attached (by identity); a throwing `attachHub` leaves it
+   * unattached and rethrows; no-op once disposed.
    *
    * @internal
    */
   attachExtensions(extensions: ReadonlyArray<ServerExtension>): void
-  /**
-   * Unsubscribes from the producer events, runs extension detaches and drops every entry. Every
-   * step runs even when a detach throws; the promise then rejects with that error, or an
-   * `AggregateError` when several threw.
-   */
+  /** Unsubscribes producers, detaches extensions, drops entries; rejects with any step's error. */
   dispose(): Promise<void>
 }
 
@@ -277,11 +238,8 @@ export type CreateSubscriptionHubParams = {
   events: EventsSource<ServerEvents>
   tasks?: TaskManager
   /**
-   * Extensions attached to the hub at creation (by object identity), so their hub-wide
-   * notifications -- such as the Events extension's `notifications/events/list_changed` -- reach
-   * `subscriptions/listen` streams. Over HTTP, pass the same extension objects given to every
-   * per-POST server's `extensions`; a hub without them never sees those notifications. A
-   * throwing `attachHub` fails creation, after detaching the extensions already attached.
+   * Extensions attached at creation so their hub-wide notifications reach listen streams (over
+   * HTTP, the same objects as each per-POST server's `extensions`). A throw fails creation.
    */
   extensions?: ReadonlyArray<ServerExtension>
 }
@@ -293,13 +251,9 @@ type SubscriptionRecord = {
 }
 
 /**
- * Shared cross-connection registry + producer fan-out. Nothing more: it decides *whether* a
- * given entry should see a given event and builds the base wire notification, then hands off to
- * `entry.deliver()` -- decoration (`subscriptionId`, `_meta`) and actual transport writes are the
- * serving server's job, not the hub's.
- *
- * Keyed `connectionID` then `subscriptionID`: two different connections can reuse the same
- * JSON-RPC id (e.g. both `0`) without colliding.
+ * Cross-connection registry + producer fan-out: decides whether an entry sees an event; decoration
+ * and writes are the server's job via `entry.deliver()`. Keyed `connectionID` then
+ * `subscriptionID`.
  */
 export function createSubscriptionHub(params: CreateSubscriptionHubParams): SubscriptionHub {
   const connections: Map<string, Map<RequestID, SubscriptionRecord>> = new Map()
@@ -400,7 +354,7 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
   let disposed = false
 
   function attachExtensions(extensions: ReadonlyArray<ServerExtension>): void {
-    // A disposed hub runs no detach anymore: attaching now would leak the subscription.
+    // A disposed hub runs no detach: attaching now would leak.
     if (disposed) return
     for (const extension of extensions) {
       if (attached.has(extension)) continue
@@ -409,7 +363,7 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
         try {
           detaches.push(extension.attachHub(extensionHub))
         } catch (cause) {
-          // Not attached, so a later call may try again.
+          // Allow a retry.
           attached.delete(extension)
           throw cause
         }
@@ -483,10 +437,7 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
     await Promise.all(records.map((record) => record.handle.complete()))
   }
 
-  /**
-   * Runs every teardown step even when one throws: unsubscribes the producers, detaches every
-   * extension, clears the expiry timers and drops the entries. Returns the errors thrown.
-   */
+  /** Runs every teardown step even when one throws; returns the errors. */
   function teardown(): Array<unknown> {
     disposed = true
     const errors: Array<unknown> = []
@@ -510,7 +461,6 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
     return errors
   }
 
-  /** Rejects with the error a teardown step threw, or an `AggregateError` of several. */
   async function dispose(): Promise<void> {
     const errors = teardown()
     if (errors.length === 1) {
@@ -524,7 +474,7 @@ export function createSubscriptionHub(params: CreateSubscriptionHubParams): Subs
   try {
     attachExtensions(params.extensions ?? [])
   } catch (cause) {
-    // Nothing else holds this hub to dispose it: undo what was attached, then fail creation.
+    // Nothing else holds this hub to dispose it.
     teardown()
     throw cause
   }

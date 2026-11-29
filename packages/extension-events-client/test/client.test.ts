@@ -43,7 +43,6 @@ describe('createEventsClient', () => {
   })
 
   test('poll validates result shape', async () => {
-    // A list-shaped result passes the wire's result union but is not a poll result.
     const { events } = fakeSetup({ poll: () => ({ events: [] }) })
     await expect(events.poll({ name: 'ticks', arguments: {}, cursor: null })).rejects.toMatchObject(
       { code: -32603, message: 'Invalid events/poll result' },
@@ -65,7 +64,6 @@ describe('createEventsClient', () => {
     const { frames: output, result } = events.stream({ name: 'ticks', arguments: {}, cursor: null })
     const fake = await stream(0)
     await fake.write(...frames.active('c0'))
-    // Not an Events frame: dropped by `stream`.
     await fake.write('notifications/tools/list_changed', {})
     await fake.write(...frames.event('e1', 'c1', { n: 1 }))
     await fake.write(...frames.heartbeat('c1'))

@@ -15,16 +15,10 @@ import { createSSEStream, SSE_RESPONSE_HEADERS } from './sse-stream.js'
 import { SSEWriter } from './sse-writer.js'
 
 /**
- * JSON-RPC error codes the specification maps to HTTP `400` on the Streamable HTTP
- * transport (specification/2026-07-28/basic/transports). A `2026-07-28` `'auto'` client
- * inspects the body of a `400` to tell a `2026-07-28` server from a `2025-11-25` one, so
- * these must arrive as a real `400` carrying the JSON-RPC error object -- not tunnelled
- * inside a `200` SSE stream, which is where every other server-side error still goes.
- *
- * Not the whole rule: `isEnvelopeFailure` is the predicate the transport actually applies,
- * and it recognises one condition this set deliberately cannot express -- see there. In
- * practice that condition is the one `ContextServer` raises, so nothing currently reaching a
- * client is classified by this set alone.
+ * JSON-RPC codes the spec maps to HTTP `400` (specification/2026-07-28/basic/transports). A
+ * `'auto'` client reads a `400` body to tell a `2026-07-28` server from `2025-11-25`, so these must
+ * be a real `400`, not tunnelled in a `200` SSE stream. `isEnvelopeFailure` is the actual
+ * predicate.
  */
 export const BAD_REQUEST_CODES: ReadonlySet<number> = new Set([
   MISSING_REQUIRED_CLIENT_CAPABILITY,
@@ -32,16 +26,10 @@ export const BAD_REQUEST_CODES: ReadonlySet<number> = new Set([
 ])
 
 /**
- * `INVALID_PARAMS` is deliberately not in {@link BAD_REQUEST_CODES}: `ContextServer` raises
- * it both for an envelope violation (a missing required `_meta` key -- an HTTP `400`) and for
- * an ordinary application error (an unknown tool name, invalid tool arguments -- an HTTP
- * `200` carrying a JSON-RPC error, same as every other revision). Only the first is a
- * transport-level failure, and the two are told apart by {@link ENVELOPE_VIOLATION} on the
- * error's `data` -- a structured marker `#resolveProtocol` (`packages/context-server/src/
- * server.ts`) attaches at both its `INVALID_PARAMS` throw sites, rather than the message
- * text: a thrower in another package matching this transport's classification by opening its
- * message with the right words is a much easier invariant to break by accident than one
- * failing to set a field it was never told to set.
+ * `INVALID_PARAMS` is not in {@link BAD_REQUEST_CODES}: `ContextServer` raises it both for an
+ * envelope violation (HTTP `400`) and for application errors (`200` with a JSON-RPC error). They
+ * are told apart by the structured {@link ENVELOPE_VIOLATION} marker `#resolveProtocol` sets on
+ * `data`, not by message text, which another package could match by accident.
  */
 function isEnvelopeFailure(error: { code?: unknown; data?: unknown }): boolean {
   if (error.code === INVALID_PARAMS) {
@@ -58,10 +46,8 @@ function isEnvelopeFailure(error: { code?: unknown; data?: unknown }): boolean {
 export const DEFAULT_STATELESS_TIMEOUT_MS = 30_000
 
 /**
- * Reads the revision a request declares in its own `_meta`. This -- not the
- * `MCP-Protocol-Version` header -- is what selects the stateless path, because it is what
- * `ContextServer` itself resolves the revision from, so the transport and the server can
- * never disagree about which revision a message belongs to.
+ * Reads the revision a request declares in `_meta`, which (not the header) selects the stateless
+ * path: it is what `ContextServer` resolves from, so they cannot disagree.
  */
 export function readRequestProtocolVersion(body: Record<string, unknown>): string | null {
   const params = body.params
@@ -77,8 +63,7 @@ export function readRequestProtocolVersion(body: Record<string, unknown>): strin
 }
 
 /**
- * The tracking of a stateless exchange served held open: a streaming extension method, which
- * answers over a stream that outlives any response deadline.
+ * Tracking of a stateless exchange served held open (a streaming extension method).
  *
  * @internal
  */
@@ -90,26 +75,21 @@ export type HeldExchange = {
 export type StatelessExchangeParams = {
   message: ClientMessage
   /**
-   * The `id` of the frame being exchanged, or `null` when it carries none -- a notification.
-   *
-   * Read off `body.id`, so it says nothing about the frame's *kind*: a JSON-RPC response also
-   * carries an id and would be treated as a request here. Unreachable rather than handled -- the
-   * handler routes a POST here only on a `params._meta` protocol version, and a response has no
-   * `params` -- but it is the id, not the kind, that this field reports.
+   * The frame's `id`, or `null` for a notification. Says nothing about kind: a response would also
+   * carry one, but is unreachable here (routing requires `params._meta`).
    */
   requestID: string | number | null
   createServer: (transport: ServerTransport) => ContextServer
   /**
-   * Runs once the server is built and before the message reaches it. A returned `Response` is
-   * the exchange's answer and the message is never dispatched (the handler's
-   * `403 insufficient_scope`); `null` lets the exchange proceed.
+   * Runs once the server is built, before dispatch. A returned `Response` answers instead (`403
+   * insufficient_scope`); `null` proceeds.
    */
   authorize?: (server: ContextServer) => Response | null
   /**
-   * Runs after `authorize`, once the server is built. Returning a {@link HeldExchange} serves the
-   * request as a held exchange: it has no response deadline, and the exchange reports to the held
-   * exchange's `onStart` and `onEnd` instead of this exchange's. A `Response` refuses the request
-   * with it; `null` serves it as usual.
+   * Runs after `authorize`, once the server is built. A {@link HeldExchange} serves the request
+   * held
+   * (no deadline, reports to its `onStart`/`onEnd`); a `Response` refuses it; `null` serves as
+   * usual.
    *
    * @internal
    */
@@ -117,18 +97,14 @@ export type StatelessExchangeParams = {
   replayBufferSize: number
   timeoutMs: number
   /**
-   * The incoming request's abort signal, honoured as the exchange's cancellation channel.
-   * A stateless exchange has no session, so a `notifications/cancelled` arriving on a
-   * separate POST cannot prove it owns the request it names: JSON-RPC request ids are
-   * per-client, not global, and two concurrent callers routinely both use `1`. The client
-   * hanging up is the only cancellation signal this transport genuinely provides.
+   * The request's abort signal is the cancellation channel: with no session a
+   * `notifications/cancelled`
+   * on another POST cannot prove it owns the id (ids are per-client), so only hang-up counts.
    */
   signal?: AbortSignal
   /**
-   * Called with this exchange's teardown function once it is running, and again with the
-   * same function when it ends, so the handler can track what is in flight and end it on
-   * shutdown. The handle is deliberately opaque and unkeyed: nothing a client sends can
-   * name it, so it cannot become a channel for cancelling somebody else's exchange.
+   * Called with the teardown function once running and again when it ends, so the handler can end
+   * in-flight exchanges on shutdown. Opaque and unkeyed: no client input can name it.
    */
   onStart?: (teardown: () => void) => void
   onEnd?: (teardown: () => void) => void
@@ -137,15 +113,8 @@ export type StatelessExchangeParams = {
 }
 
 /**
- * Runs one `2026-07-28` request against a throwaway `ContextServer` and returns its HTTP
- * response.
- *
- * The response shape is decided by the *first* thing the server writes, not by waiting for
- * the whole exchange: every `400`-worthy condition (missing `_meta`, unsupported revision,
- * undeclared capability) is raised by `ContextServer` before any handler runs, so it is
- * always the first write. Anything else opens the SSE stream immediately, which is what
- * keeps request-scoped progress and log notifications streaming during a long tool call
- * instead of being buffered until it finishes.
+ * Runs one `2026-07-28` request against a throwaway `ContextServer`. Shape is decided by its
+ * *first* write: `400`-worthy conditions precede any handler; else SSE opens at once.
  */
 export function runStatelessExchange(params: StatelessExchangeParams): Promise<Response> {
   const {
@@ -180,7 +149,6 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
   let finished = false
   let server: ContextServer | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
-  // Swapped for the held exchange's own tracking once `hold` accepts the request.
   let tracking: HeldExchange = { onStart, onEnd }
 
   let resolveResponse!: (response: Response) => void
@@ -219,13 +187,9 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
     void server?.dispose().catch(() => {
       // The exchange is over either way; a dispose failure has nobody to report to.
     })
-    // Settle unconditionally. When the exchange ends before the server has written anything
-    // -- the client hung up, or the handler was disposed -- whoever awaits this promise would
-    // otherwise hang until the timeout fires. A no-op once a response is already settled,
-    // which is every path that produced a real answer: `200` once the SSE stream opened,
-    // `400` for a bad request, `504` on timeout. So `503` is only ever seen by a caller
-    // whose exchange ended with nothing written, and in both of those cases -- disconnect
-    // and shutdown -- there is no client left to read it.
+    // Settle unconditionally: if the exchange ends with nothing written (hang-up, dispose),
+    // awaiters would hang until timeout. No-op once a real answer settled, so `503` is only seen
+    // when no client is left to read it.
     settle(new Response(null, { status: 503 }))
     tracking.onEnd?.(finish)
   }
@@ -236,15 +200,9 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
 
   const writable = new WritableStream<ServerMessage>({
     async write(outgoing) {
-      // Every path out of this sink has to reach `finish()`, including the throwing ones.
-      // `settle()` clears the timeout, so once the SSE stream is open nothing else will ever
-      // end this exchange: an unserializable payload (a `BigInt` in a tool result is enough),
-      // or a faulted SSE writer, would leave its throwaway `ContextServer` undisposed and its
-      // teardown registered forever. That used to be stale bookkeeping; with the concurrency
-      // cap it is a permanently held slot, and enough of them refuse every later request.
-      //
-      // The error is rethrown unchanged: a rejected sink write is what the writer already sees
-      // today, and only the cleanup is new.
+      // Every path must reach `finish()`, throwing ones included: `settle()` clears the timeout, so
+      // an unserializable payload (a `BigInt`) or faulted SSE writer would otherwise leak the
+      // server and a concurrency-cap slot. The error is rethrown unchanged.
       try {
         const record = outgoing as unknown as Record<string, unknown>
         const isOwnResponse = requestID != null && record.id === requestID && !('method' in record)
@@ -254,10 +212,7 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
         let writer = sse
         if (writer == null) {
           if (finished) {
-            // The exchange already tore down -- the client hung up, the handler was
-            // disposed, or the timeout fired -- and whoever was waiting on `response` has
-            // already gotten an answer. Building a fresh SSE stream here would create one
-            // nobody will ever read.
+            // Already torn down and answered: a new SSE stream would never be read.
             return
           }
           if (isOwnResponse) {
@@ -298,8 +253,7 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
         throw error
       }
     },
-    // A borrower disposes itself when its held stream ends abruptly, closing its transport's
-    // writer -- that reaches here, so finish the exchange (close the SSE body, settle the response).
+    // A borrower disposes itself on abrupt stream end, closing the writer: finish the exchange.
     close() {
       finish()
     },
@@ -320,10 +274,8 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
   }
 
   if (requestID == null) {
-    // An id-less frame on a sessionless POST -- in practice a notification. It is acknowledged
-    // but never dispatched: the server that would receive it exists for this POST alone and is
-    // discarded with it, so no state it could mutate outlives the exchange, and with no
-    // request in flight there is nothing for it to correlate against either.
+    // Id-less (a notification): acknowledged, never dispatched; the throwaway server holds no state
+    // worth mutating.
     finish()
     return Promise.resolve(new Response(null, { status: 202 }))
   }
@@ -346,14 +298,13 @@ export function runStatelessExchange(params: StatelessExchangeParams): Promise<R
   signal?.addEventListener('abort', onAbort, { once: true })
   tracking.onStart?.(finish)
 
-  // A held exchange answers over a stream with no deadline: only its handler, the client hanging
-  // up, or shutdown ends it.
+  // No deadline: only its handler, client hang-up, or shutdown ends it.
   if (held == null) {
     timer = setTimeout(() => {
       settle(new Response('Request timed out', { status: 504 }))
       finish()
     }, timeoutMs)
-    // A pending exchange must not hold the process open.
+    // Must not hold the process open.
     if (typeof timer === 'object' && 'unref' in timer) {
       timer.unref()
     }

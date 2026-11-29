@@ -32,11 +32,7 @@ import type { StoredEvent } from './store.js'
 export type HeartbeatOptions = { default: number; min: number; max: number }
 
 export type EventsServerExtensionOptions = {
-  /**
-   * Heartbeat interval granted to streams, in milliseconds. Default 30s, clamped to 5s-300s. Each
-   * bound must be a finite number above 0 with `min <= max`, or `eventsServerExtension` throws a
-   * `TypeError`.
-   */
+  /** Heartbeat interval in ms. Default 30s, clamped to 5s-300s; invalid bounds throw. */
   heartbeatMs?: HeartbeatOptions
   /** `nextPollMs` returned by `events/poll`. Default 5000. */
   nextPollMs?: number
@@ -73,11 +69,7 @@ type EventsNotificationParams = {
 
 type EventsMethod = keyof EventsNotificationParams
 
-/**
- * An Events notification typed by its method's params, as a generic JSON-RPC `Notification`, cast
- * once to `ServerNotification`: the core aggregate carries no Events members (extensions own their
- * wire), so the writable and the hub take it as an opaque server notification.
- */
+/** An Events notification, cast once to `ServerNotification` (core has no Events members). */
 function toNotification<Method extends EventsMethod>(
   method: Method,
   params: EventsNotificationParams[Method],
@@ -136,11 +128,7 @@ async function resolveSubscription(
   return { definition: current, args }
 }
 
-/**
- * Serves the Events extension (`2026-07-28` only) from `catalog` on a `ContextServer`, through
- * its `extensions` option: `events/list`, `events/poll` and `events/stream`, with list changes
- * fanned out to `subscriptions/listen` streams opted in with `eventsListChanged`.
- */
+/** Serves the Events extension (`2026-07-28` only) from `catalog` (via `extensions`). */
 export function eventsServerExtension(
   catalog: EventCatalog,
   options: EventsServerExtensionOptions = {},
@@ -154,7 +142,6 @@ export function eventsServerExtension(
     return Math.min(heartbeat.max, Math.max(heartbeat.min, requested ?? heartbeat.default))
   }
 
-  /** Whether an occurrence matches the subscriber's arguments; throws what `matches` throws. */
   const matches = (
     definition: EventTypeDefinition,
     args: Record<string, unknown>,
@@ -203,7 +190,6 @@ export function eventsServerExtension(
     let active: EventsActive
     const heartbeatMs = grantHeartbeat(params.heartbeatMs)
     if (params.cursor == null) {
-      // "From now": the tail starts after the head.
       after = await store.head(name)
       active = { cursor: after, truncated: false, heartbeatMs }
     } else {
@@ -223,7 +209,6 @@ export function eventsServerExtension(
     let ended = false
     let timer: ReturnType<typeof setInterval> | undefined
 
-    /** Writes one frame after `writer.ready`; false once the stream ended or the write failed. */
     const send = async <Method extends EventsMethod>(
       method: Method,
       frame: EventsNotificationParams[Method],
@@ -239,7 +224,6 @@ export function eventsServerExtension(
       }
     }
 
-    /** Releases the tail, the heartbeat and the removal listener. Idempotent. */
     const end = (): boolean => {
       if (ended) return false
       ended = true
@@ -251,7 +235,6 @@ export function eventsServerExtension(
       return true
     }
 
-    /** Ends the stream with `notifications/events/terminated`, then the terminal result. */
     const terminate = async (error: ErrorObject): Promise<void> => {
       if (!end()) return
       try {
@@ -259,7 +242,7 @@ export function eventsServerExtension(
         await writer.write(toNotification(EVENTS_TERMINATED_METHOD, { error }))
         await writer.close()
       } catch {
-        // The stream already ended: cancelled or disposed.
+        // Stream already ended: cancelled or disposed.
       }
     }
 
@@ -277,8 +260,7 @@ export function eventsServerExtension(
 
     const pump = async (): Promise<void> => {
       if (!(await send(EVENTS_ACTIVE_METHOD, active))) return
-      // A tick is skipped while the previous heartbeat is undelivered: a stalled consumer never
-      // accumulates stale heartbeats.
+      // Skipped while the previous heartbeat is undelivered, so a stalled consumer gets no backlog.
       let beating = false
       timer = setInterval(() => {
         if (beating) return
@@ -292,7 +274,6 @@ export function eventsServerExtension(
         try {
           next = await reader.read()
         } catch (error) {
-          // A tail error, e.g. RESOURCE_EXHAUSTED once the consumer fell behind retention.
           await terminate(toErrorObject(error))
           return
         }
@@ -326,7 +307,6 @@ export function eventsServerExtension(
     definition: EVENTS,
     settings: { listChanged: true },
     handlers: {
-      // Every event type on one page, like `tools/list`.
       'events/list': () => ({ events: [...catalog.list()] }),
       'events/poll': poll,
       'events/stream': stream,

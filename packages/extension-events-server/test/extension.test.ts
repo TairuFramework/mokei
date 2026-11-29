@@ -74,7 +74,6 @@ function setup(config: Setup = {}) {
   cleanup.push(() => transports.dispose())
   cleanup.push(() => server.dispose())
 
-  // Every message the server writes, in order, taken by predicate.
   const inbox: Array<Message> = []
   const waiters: Array<{ match: (message: Message) => boolean; resolve: (m: Message) => void }> = []
   void (async () => {
@@ -105,7 +104,6 @@ function setup(config: Setup = {}) {
       jsonrpc: '2.0',
       id,
       method,
-      // A `_meta` in `params` replaces the default `2026-07-28` one.
       params: { ...META, ...params },
     } as ClientRequest)
     return id
@@ -251,7 +249,6 @@ describe('events/poll', () => {
     const start = await catalog.store.head('order.created')
     const emitted = await emitOrders(catalog, 3)
     const first = await call('events/poll', poll(start ?? 'unknown', { maxEvents: 10 }))
-    // An unknown cursor reads from the oldest retained event.
     expect(first.result.events.map((e: Message) => e.eventId)).toEqual(
       emitted.slice(0, 2).map((e) => e.eventId),
     )
@@ -295,7 +292,6 @@ describe('events/poll', () => {
       poll(head.cursor ?? 'x', { arguments: { customer: 'alice' } }),
     )
     expect(result.events.map((e: Message) => e.eventId)).toEqual([alice?.eventId])
-    // The cursor moved past the filtered occurrence.
     expect(result.cursor).toBe(await catalog.store.head('order.created'))
   })
 })
@@ -370,7 +366,6 @@ describe('events/stream', () => {
     await gate.waitHeld()
     gate.release()
     const ids: Array<string> = [(await frame(id)).params.eventId]
-    // Emitted while the replay is held after its first event.
     const during = await emitOrders(catalog, 2)
     gate.open()
     while (ids.length < 7) {
@@ -436,7 +431,6 @@ describe('events/stream', () => {
     await frame(id)
     // Hold frame writes so the consumer cannot drain the tail.
     const gate = gateFrames(server)
-    // The first event is pulled and stuck in its write; the next ones evict the tail position.
     await emitOrders(catalog, 1)
     await gate.waitHeld()
     await emitOrders(catalog, 4)
@@ -500,11 +494,9 @@ describe('events/stream', () => {
     await settle()
     await emitOrders(catalog, 1)
     await settle()
-    // At most the frame already in flight when the cancel landed; no terminal, no new events.
     const after = pending(id)
     expect(after.every((m) => m.id == null)).toBe(true)
     expect(after.length).toBeLessThanOrEqual(1)
-    // The one frame in flight, if delivered, is the next replayed event: nothing past it.
     for (const message of after) {
       const eventId = (message.params as { eventId?: string } | undefined)?.eventId
       expect(eventId).toBe(emitted[1]?.eventId)

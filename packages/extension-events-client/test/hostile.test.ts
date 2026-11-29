@@ -29,7 +29,6 @@ describe('watch against a hostile server', () => {
     const watched = collect(events.watch({ name: 'ticks' }))
     const first = await stream(0)
     await first.write(...frames.active('c0'))
-    // Stamped with the stream's subscription id, but not an Events frame.
     await first.write('notifications/tools/list_changed', {})
     await first.write(...frames.event('e1', 'c1'))
     await until(() => watched.items.length === 2)
@@ -53,20 +52,18 @@ describe('watch against a hostile server', () => {
     const first = await stream(0)
     await first.write(...frames.event('e1', 'c1'))
     await settle()
-    // Fires the timers that handling the reopened request schedules.
     await advance(1)
     await stream(1)
     expect(first.request.signal.aborted).toBe(true)
     expect(sentCursors(sent, 'events/stream')).toEqual(['c0', 'c0'])
     expect(watched.items).toEqual([])
 
-    // A stream that never sends anything is dead once the pre-`active` deadline (90 s) passes.
+    // Dead once the pre-`active` deadline (90 s) passes.
     await advance(89_999)
     await settle()
     expect(sentCursors(sent, 'events/stream')).toHaveLength(2)
     await advance(1)
     await settle()
-    // Fires the timers that handling the reopened request schedules.
     await advance(1)
     await stream(2)
     await watched.reader.cancel()
@@ -83,15 +80,12 @@ describe('watch against a hostile server', () => {
     await settle()
     for (let index = 0; index < 5; index++) {
       await advance(500)
-      // Stamped with the stream's subscription id, but not an Events frame.
       await first.write('notifications/tools/list_changed', {})
       await settle()
     }
-    // 2500 ms since `active`: still alive.
     expect(streams).toHaveLength(1)
     await advance(500)
     await settle()
-    // Fires the timers that handling the reopened request schedules.
     await advance(1)
     await stream(1)
     expect(first.request.signal.aborted).toBe(true)
@@ -151,7 +145,6 @@ describe('watch against a hostile server', () => {
     expect(watched.done).toBe(true)
     expect(watched.failure).toBeInstanceOf(EventsWatchError)
     expect((watched.failure as EventsWatchError).message).toMatch(/closed/)
-    // The event read before the close is still delivered, and nothing reopened the stream.
     expect(eventIDs(watched.items)).toEqual(['e1'])
     expect(requests('events/stream')).toHaveLength(1)
   })
@@ -212,7 +205,6 @@ describe('watch against a hostile server', () => {
     expect(streams).toHaveLength(1)
     await advance(1)
     await settle()
-    // Fires the timers that handling the reopened request schedules.
     await advance(1)
     const second = await stream(1)
     // Beyond the timer range: capped, never run after 1 ms as an overflowed timer would be.
@@ -262,7 +254,7 @@ describe('watch against a hostile server', () => {
     const watch = events.watch({ name: 'ticks' })
     const first = await stream(0)
     await first.write(...frames.active('c0'))
-    // Nobody reads: the watch buffers up to 1000 items, then cancels the stream.
+    // Nobody reads: the watch buffers 1000 items, then cancels the stream.
     let written = 0
     try {
       for (; written < 1_100; written++) {
@@ -275,8 +267,7 @@ describe('watch against a hostile server', () => {
     await settle()
     expect(sentCursors(sent, 'events/stream')).toEqual([null])
 
-    // Draining to the low watermark (500 buffered) resumes from the cursor of the last buffered
-    // item, with no backoff.
+    // Draining to the low watermark (500) resumes from the last buffered cursor, no backoff.
     const reader = watch.getReader()
     const read: Array<string> = []
     const readEvent = async () => {
@@ -324,11 +315,10 @@ describe('watch against a hostile server', () => {
     while (read.length < 3_000) {
       const next = await reader.read()
       if (next.value?.type === 'event') read.push(next.value.event.eventId)
-      // A slow consumer: lets the stream run ahead between reads.
+      // Slow consumer: lets the stream run ahead between reads.
       await new Promise((resolve) => setImmediate(resolve))
     }
     expect(read).toEqual(Array.from({ length: 3_000 }, (_, n) => `e${n}`))
-    // One open, then one reopen per 500 items read past the first full buffer.
     expect(sentCursors(sent, 'events/stream').length).toBeLessThanOrEqual(6)
     await reader.cancel()
   })
@@ -342,8 +332,7 @@ describe('watch against a hostile server', () => {
     await first.write(...frames.active('c0'))
     await first.write(...frames.heartbeat('c1'))
     await settle()
-    // The stream ends (its terminal result, no `terminated` frame) while the client stays
-    // connected: a closed client ends the watch instead, see above.
+    // Terminal result without a `terminated` frame, client still connected.
     await first.writer.close()
     await settle()
     // Each reopen ends at once too; attempts are paced 500, 1000, 2000 ms.

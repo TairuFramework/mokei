@@ -11,16 +11,12 @@ import type { HandlerRequest, ServerClient } from './types.js'
 /**
  * The request an extension method handler receives.
  *
- * `stream()` holds the response open and returns a {@link ExtensionStream}; the handler then
- * returns its `response` in place of a result body. Only a method listed in the serving
- * extension's `streaming` may call it, once, before the handler returns or throws; otherwise it
- * throws a `TypeError`.
+ * `stream()` holds the response open; the handler returns its `response` in place of a result
+ * body. Only a `streaming` method may call it, once, before the handler settles (else `TypeError`).
  *
- * Return `response` promptly and write frames afterwards. The response is held only once the
- * handler returns: until then the request keeps its concurrency slot, and a graceful dispose
- * waits for the handler to return, up to the RPC's disposal deadline, before writing the
- * terminal. A handler that awaits its own frames' delivery, or anything else that may never
- * settle, before returning stalls that dispose until the deadline.
+ * Return `response` promptly, write frames afterwards: the response is held only once the handler
+ * returns, so a handler awaiting frame delivery (or anything that may never settle) stalls a
+ * graceful dispose until the RPC's disposal deadline.
  *
  * @internal
  */
@@ -53,8 +49,8 @@ export type ResourceProvider = {
 }
 
 /**
- * What an extension's {@link ServerExtension.attachHub} receives: fan-out to the `subscriptions/listen`
- * streams of the hub whose registered filter has `key: true`.
+ * What {@link ServerExtension.attachHub} receives: fan-out to `subscriptions/listen` streams whose
+ * filter has `key: true`.
  *
  * @internal
  */
@@ -75,14 +71,12 @@ export type ExtensionHub = {
  * - `cache` and `scopes` replace the server's for the extension's requests: its methods and the
  *   `resources/read` of a URI it owns. An unset `cache` field falls back to the server's; unset
  *   `scopes` means none.
- * - `uncached` lists client methods whose results never get cache hints.
- * - `streaming` lists client methods answered over a held stream rather than one response.
- * - `listen.filterKeys` are the `subscriptions/listen` filter keys the extension adds, alongside
- *   `definition.listenFilterKeys`. A key a registry definition declares is echoed and registered
- *   only by a server configured with an extension adding it; otherwise it is dropped from both.
- * - `attachHub` is called once by each subscription hub the extension is attached to (a server
- *   creating its own hub, or `createSubscriptionHub({ extensions })`); the returned detach runs on
- *   `hub.dispose()`.
+ * - `uncached`: client methods whose results get no cache hints.
+ * - `streaming`: client methods answered over a held stream.
+ * - `listen.filterKeys`: extra `subscriptions/listen` filter keys, besides
+ *   `definition.listenFilterKeys`. A registry-declared key is echoed and registered only by a
+ *   server configured with an extension adding it.
+ * - `attachHub`: called once per hub; the returned detach runs on `hub.dispose()`.
  *
  * @internal
  */

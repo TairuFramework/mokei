@@ -14,9 +14,7 @@ import { createRunsCommand } from './commands/runs.js'
 import { pkg } from './package-info.js'
 
 export function buildProgram(): Command {
-  // `@tejika/cli` sets name/version, enables positional options, and propagates
-  // showHelpAfterError to each subcommand. It does not set a description, so add
-  // Mokei's here.
+  // `@tejika/cli` sets no description; add Mokei's.
   const program = tejikaBuildProgram({
     name: 'mokei',
     version: pkg.version,

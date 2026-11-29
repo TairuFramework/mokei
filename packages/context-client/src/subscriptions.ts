@@ -14,14 +14,7 @@ export const DEFAULT_BACKOFF_CAP_MS = 30_000
 /** Notification frame carried on a `subscriptions/listen` stream. */
 export type SubscriptionNotification = ServerNotification
 
-/**
- * How a listen stream settled. Mirrors `context-rpc`'s `StreamSettle` so the driver stays
- * decoupled from the transport: `ContextClient`'s `openListen` maps one to the other verbatim.
- * - `result`: a terminal `subscriptions/listen` result arrived (graceful teardown).
- * - `error`: a terminal error, or a protocol/schema failure.
- * - `cancel`: the exchange was aborted locally.
- * - `closed`: the transport dropped and the exchange was ended.
- */
+/** How a listen stream settled; mirrors `context-rpc`'s `StreamSettle`. */
 export type ListenSettleReason = 'result' | 'error' | 'cancel' | 'closed'
 export type ListenSettle = { reason: ListenSettleReason; error?: Error }
 
@@ -39,10 +32,7 @@ export type ListenHandle = {
   abort: (reason?: Error) => void
 }
 
-/**
- * Injected seam that opens one `subscriptions/listen` exchange carrying `filter`, routing
- * frames to `handlers`. `ContextClient` backs it with `_registerStreamExchange`; tests supply a fake.
- */
+/** Injected seam opening one `subscriptions/listen` exchange; tests supply a fake. */
 export type OpenListen = (filter: SubscriptionFilter, handlers: ListenHandlers) => ListenHandle
 
 /** Emitted before each reconnect attempt. */
@@ -52,10 +42,7 @@ export type SubscriptionDriverParams = {
   openListen: OpenListen
   /** Base filter (listChanged opt-ins); `resourceSubscriptions` is managed by the driver. */
   filter?: SubscriptionFilter
-  /**
-   * Filter keys merged over `filter` each time a stream opens (extension listen contributions),
-   * so a contribution registered or removed after construction reaches the next open.
-   */
+  /** Filter keys merged over `filter` at each open (extension listen contributions). */
   extraFilter?: () => SubscriptionFilter
   /** Notification sink for delivered (non-`acknowledged`) frames. */
   onNotification?: (notification: SubscriptionNotification) => void
@@ -67,14 +54,7 @@ export type SubscriptionDriverParams = {
   backoffBaseMs?: number
   /** Backoff cap delay (ms). Defaults to {@link DEFAULT_BACKOFF_CAP_MS}. */
   backoffCapMs?: number
-  /**
-   * Bounds how long a candidate open (a mutation or a reconnect) waits for its `acknowledged`
-   * frame before failing, applied whenever a mutation passes no `timeout` of its own. Without it
-   * a silent server that opens the stream but never acks wedges the single mutation queue
-   * forever -- a reconnect candidate especially, since no caller supplies its timeout. Unset means
-   * unbounded (the pre-hardening behaviour); the configured default is wired at the `ContextClient`
-   * layer.
-   */
+  /** Ack bound for a candidate open; unset is unbounded (a silent server wedges the queue). */
   ackTimeoutMs?: number
   /** Clock seam for backoff; injected in tests. Defaults to a real timer. */
   delay?: (ms: number) => Promise<void>
@@ -123,23 +103,18 @@ function realDelay(ms: number): Promise<void> {
 }
 
 /**
- * Client-side resource-subscription state machine (SEP-2575, 2026-07-28).
+ * Client-side resource-subscription state machine (SEP-2575, 2026-07-28): one long-lived
+ * `subscriptions/listen` stream, re-opened as a new generation when the filter changes or the
+ * stream drops. Invariants:
  *
- * Models the desired subscription filter as a single long-lived `subscriptions/listen`
- * stream that is re-opened (a new **generation**) whenever the filter changes or the stream
- * drops. Invariants:
- *
- * - **Open-before-retire.** A mutation opens a new candidate carrying the updated filter and
- *   only aborts the previous exchange once the candidate's `acknowledged` frame arrives --
- *   never a window with no active listen.
- * - **Generation gating.** Each generation closes over its number; a frame from a superseded
- *   (retired) generation is dropped.
- * - **Ack-first contract.** A candidate's first frame MUST be `acknowledged`; any other first
- *   frame is a protocol error routed via the error sink, not a silent drop.
- * - **Single queue.** Mutations (subscribe/unsubscribe) and reconnects serialise on one queue,
- *   so each settles on its own generation's ack and a reconnect never overtakes an
+ * - Open-before-retire: the previous exchange is aborted only once the candidate's `acknowledged`
+ *   frame arrives.
+ * - Frames from a superseded generation are dropped.
+ * - A candidate's first frame must be `acknowledged`; anything else is a protocol error sent to
+ *   the error sink.
+ * - Mutations and reconnects serialise on one queue; a reconnect never overtakes an
  *   unacknowledged candidate.
- * - **Capped backoff.** Reconnects back off from 1s, doubling, capped at 30s.
+ * - Reconnect backoff starts at 1s, doubles, caps at 30s.
  */
 export class SubscriptionDriver {
   #openListen: OpenListen
@@ -155,10 +130,7 @@ export class SubscriptionDriver {
 
   #desiredResources: Set<string> = new Set()
   #activeGeneration: Generation | null = null
-  // The candidate currently being opened and awaited by `#openAndPromote` (a mutation or a
-  // reconnect), before it is promoted to `#activeGeneration`. Tracked so `dispose()` can tear
-  // down an in-flight candidate that has opened but not yet acknowledged -- otherwise a silent
-  // server leaves its ack promise pending forever, hanging the mutation and its queue.
+  // In-flight candidate awaiting ack, so `dispose()` can fail it instead of hanging the queue.
   #pendingGeneration: Generation | null = null
   #generationCounter = 0
   #reconnectAttempt = 0
@@ -206,12 +178,7 @@ export class SubscriptionDriver {
     }, params)
   }
 
-  /**
-   * Open the base listen stream (the current desired filter with no change to the resource set),
-   * resolving once it is acknowledged. Used by the consumer's auto-open after setup to establish
-   * the listChanged stream before any resource subscription. Serializes on the same queue as the
-   * mutations, so an auto-open never races an in-flight subscribe.
-   */
+  /** Opens the base listen stream and resolves on ack; serialised on the mutation queue. */
   open(options?: { signal?: AbortSignal; timeout?: number }): Promise<void> {
     return this.#enqueue(() => {
       if (this.#disposed) {
@@ -221,15 +188,7 @@ export class SubscriptionDriver {
     })
   }
 
-  /**
-   * Stop the driver: tear down the in-flight candidate and the active stream, and suppress
-   * further reconnects.
-   *
-   * Failing the pending candidate (if any) is what keeps disposal from hanging: its
-   * `#openAndPromote` is awaiting an ack that a silent server may never send, and rejecting that
-   * ack both aborts the candidate's exchange and unblocks the single mutation queue, so every
-   * queued mutation behind it runs its own disposed-check and rejects rather than waiting forever.
-   */
+  /** Stops the driver and reconnects; fails the pending candidate so queued mutations reject. */
   dispose(): void {
     this.#disposed = true
     const pending = this.#pendingGeneration
@@ -276,10 +235,7 @@ export class SubscriptionDriver {
     }
   }
 
-  /**
-   * Open a candidate listen for `target`, await its ack, promote it, then retire the previous
-   * generation. Throws if the candidate fails before acknowledgement.
-   */
+  /** Opens a candidate for `target`, awaits its ack, promotes it, then retires the previous one. */
   async #openAndPromote(
     target: Set<string>,
     options?: { signal?: AbortSignal; timeout?: number },
@@ -297,7 +253,7 @@ export class SubscriptionDriver {
     // The terminal promise is surfaced through `onSettle`; guard against unhandled rejection.
     handle.exchange.catch(noop)
     generation.abort = handle.abort
-    // Aborted in the window before the real abort was installed: tear the just-opened exchange down.
+    // Aborted before the real abort was installed: tear the just-opened exchange down.
     if (generation.retired) {
       handle.abort(new Error('Subscription candidate aborted before open completed'))
     }
@@ -371,12 +327,8 @@ export class SubscriptionDriver {
     const timeout = options?.timeout ?? this.#ackTimeoutMs
     if (timeout != null && timeout > 0) {
       const timer = setTimeout(() => {
-        // Retryable so a reconnect candidate that times out backs off and retries rather than
-        // giving up: `#runReconnect` only re-schedules on a `SubscriptionStreamError` whose
-        // `retryable` is set (`isRetryable`). It still rejects a user mutation's awaited promise --
-        // `#openAndPromote` throws this out of the ack await either way -- so a
-        // `subscribeResource`/`unsubscribeResource` caller still surfaces the timeout; the
-        // `retryable` flag only governs the automatic reconnect path, which no caller awaits.
+        // Retryable so a timed-out reconnect retries (`#runReconnect`); a user mutation still
+        // rejects with it, since `#openAndPromote` throws it out of the ack await.
         this.#failGeneration(
           generation,
           new SubscriptionStreamError({

@@ -96,7 +96,6 @@ describe('createEventCatalog', () => {
       expect(() => catalog.define(type)).toThrow(/x-mcp-header/)
       expect(catalog.list()).toEqual([])
     }
-    // A property merely named x-mcp-header is not the annotation
     const named: EventTypeDefinition = {
       ...orderCreated,
       inputSchema: { type: 'object', properties: { 'x-mcp-header': { type: 'string' } } },
@@ -117,7 +116,6 @@ describe('createEventCatalog', () => {
       const type = { ...orderCreated, inputSchema }
       expect(() => createEventCatalog({ types: [type] })).toThrow(/x-mcp-header/)
     }
-    // `dependencies` with a property-name array is not a schema
     const required: EventTypeDefinition = {
       ...orderCreated,
       inputSchema: { type: 'object', dependencies: { customer: ['region'] } } as unknown as Schema,

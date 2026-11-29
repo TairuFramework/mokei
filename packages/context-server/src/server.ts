@@ -146,20 +146,16 @@ const LOGGING_LEVELS: Record<LoggingLevel, number> = {
 } as const
 
 /**
- * Accepts any message shape known to any registered revision, not just the revisions this
- * instance is configured to serve: an unsupported-but-well-formed request (e.g. a `ping` on a
- * `2026-07-28`-only server) must fail with `METHOD_NOT_FOUND`/`UNSUPPORTED_PROTOCOL_VERSION`
- * from `#resolveProtocol` -- a semantic decision -- rather than `INVALID_REQUEST` from the wire
- * parser, which cannot tell "malformed" from "not what this server was configured to speak."
- * A request this union rejects is classified by `#gateRequest` (the RPC layer's
- * `assertMethodServed` hook): `METHOD_NOT_FOUND` when its method is not served,
- * `INVALID_PARAMS` when it is; only a malformed JSON-RPC envelope stays `INVALID_REQUEST`.
+ * Accepts any shape known to any revision, not just the configured ones, so an unsupported request
+ * (e.g. `ping` on a `2026-07-28`-only server) fails semantically (`METHOD_NOT_FOUND`), not as
+ * `INVALID_REQUEST`. `#gateRequest` (via `assertMethodServed`) classifies rejections: unserved
+ * method `METHOD_NOT_FOUND`, else `INVALID_PARAMS`; only a bad envelope stays `INVALID_REQUEST`.
  */
 const validateClientMessage = createValidator<Schema, ClientMessage>({
   anyOf: PROTOCOL_VERSIONS.map((version) => PROTOCOLS[version].clientMessage),
 } as Schema)
 
-/** Request methods any registered revision defines -- every other method is unknown outright. */
+/** Methods any registered revision defines. */
 const KNOWN_CLIENT_METHODS: ReadonlySet<string> = new Set(
   PROTOCOL_VERSIONS.flatMap((version) => Array.from(PROTOCOLS[version].clientMethods)),
 )
@@ -194,9 +190,8 @@ export type ServerConfig = {
   tools?: ToolDefinitions
   tasks?: TaskManager
   /**
-   * Extensions this server serves, as built by an `@mokei/extension-*-server` package. Each is
-   * matched to the registry by `definition.id`. Ids must be unique, and distinct from the server's
-   * own extensions.
+   * Extensions served, matched to the registry by `definition.id` (unique, and distinct from the
+   * server's own).
    */
   extensions?: ReadonlyArray<ServerExtension>
   /** Advertise the OAuth client credentials extension (default `false`). */
@@ -209,9 +204,8 @@ export type ServerConfig = {
   /** @internal test hook: registry used to look up extensions by method (default `EXTENSIONS`). */
   _registry?: ReadonlyArray<ExtensionDefinition>
   /**
-   * Owns resource subscriptions (SEP-1391 `subscriptions/listen`): creates and owns a
-   * {@link SubscriptionHub} bound to this server's own `events`, disposing it on teardown.
-   * Mutually exclusive with `subscriptionHub` -- pass one or the other, never both.
+   * Creates and owns a {@link SubscriptionHub} for `subscriptions/listen` (SEP-1391). Exclusive
+   * with `subscriptionHub`.
    */
   subscriptions?: boolean
 }
@@ -222,21 +216,18 @@ export type ServerParams = ServerConfig & {
    * answers for a request first. */
   auth?: ServerAuth
   /**
-   * Resolves one inbound request's auth by its JSON-RPC id, for a transport that multiplexes
-   * requests carrying different tokens of one subject onto a single server (the HTTP session
-   * path). An `undefined` answer falls back to {@link auth}.
+   * Per-request auth by JSON-RPC id, for transports multiplexing tokens onto one server (HTTP
+   * sessions); `undefined` falls back to {@link auth}.
    */
   resolveAuth?: ResolveAuth
   /**
-   * Borrows an externally-owned {@link SubscriptionHub} for stateless HTTP: the
-   * server serves `subscriptions/listen` against it but neither re-subscribes its producers nor
-   * disposes it. Affects capability advertising the same way `subscriptions: true` does.
+   * Borrows an externally-owned {@link SubscriptionHub} (stateless HTTP); never re-subscribes or
+   * disposes it. Advertises like `subscriptions: true`.
    */
   subscriptionHub?: SubscriptionHub
   /**
-   * Identifies this server's connection inside a shared hub, keeping subscriptions from two
-   * connections that reuse the same JSON-RPC id distinct. Defaults to a process-unique value;
-   * the HTTP per-POST server injects its own.
+   * Connection id inside a shared hub, keeping reused JSON-RPC ids distinct. Defaults to a
+   * process-unique value.
    */
   connectionID?: string
   /** Request handlers allowed to run at once (default 100). */
@@ -244,9 +235,8 @@ export type ServerParams = ServerConfig & {
   /** Requests allowed to wait for a slot before further requests are refused (default 1000). */
   maxQueuedRequests?: number
   /**
-   * Called for an inbound frame that could neither be validated nor routed to anything --
-   * an invalid notification, or a malformed frame naming an id nobody is waiting on -- and
-   * for request handlers that failed. Without it such frames vanish silently.
+   * Called for unvalidatable/unroutable inbound frames and failed request handlers; without it they
+   * vanish silently.
    */
   onError?: (error: Error) => void
 }
@@ -281,11 +271,7 @@ type ServerTypes = {
   SendResult: ServerResult | HeldResponse<ServerResult>
 }
 
-/**
- * Process-unique id distinguishing one server's subscriptions from another's inside a shared
- * hub. A plain (stdio) server owns its own hub, so any stable value would do; a counter keeps it
- * RN-safe (no `crypto`) and lets the HTTP per-POST server inject its own via `connectionID`.
- */
+/** Process-unique connection id; a counter, not `crypto`, to stay RN-safe. */
 let nextConnectionID = 0
 
 export class ContextServer extends ContextRPC<ServerTypes> {
@@ -315,11 +301,10 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   #serverExtensions = new Map<string, ServerExtension>()
   /** Client methods of the configured extensions, cacheable alongside the core ones. */
   #extensionMethods = new Set<string>()
-  /** Client methods of the configured extensions answered over a held stream. */
   #streamingMethods = new Set<string>()
-  /** `subscriptions/listen` filter keys declared by the registry's extensions. */
+  /** Listen filter keys declared by the registry's extensions. */
   #extensionFilterKeys = new Set<string>()
-  /** `subscriptions/listen` filter keys the configured extensions add. */
+  /** Listen filter keys the configured extensions add. */
   #listenFilterKeys = new Set<string>()
   /** Whether an extension declares `resources: {}` for a server without its own `resources`. */
   #extensionResources = false
@@ -331,14 +316,13 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   // True when this server created the hub (owner) and must dispose it; false when it borrows one.
   #ownsHub = false
   #singleExchange = false
-  /** Graceful ends of the open extension streams, run on graceful dispose. */
   #openStreams = new Set<() => Promise<void>>()
 
   constructor(params: ServerParams) {
     super({
       transport: params.transport,
       validateMessageIn: validateClientMessage,
-      // The same gate a valid request passes, so "is this method served" has one answer.
+      // Same gate as a valid request: one answer to "is this method served".
       assertMethodServed: (request) => {
         this.#gateRequest(request as ClientRequest)
       },
@@ -405,12 +389,9 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     // `verify` in after passing the guard with `mint` alone.
     const requestState =
       params.requestState == null ? undefined : Object.freeze({ ...params.requestState })
-    // `verify` without `mint` is a silently broken configuration, not a legitimate one: a handler
-    // that mints with the default `JSON.stringify` (there being no custom `mint` to use instead)
-    // produces a string the custom `verify` was never written to accept, so every MRTR flow on
-    // this server fails on its second round with no clue pointing at the missing `mint`. `mint`
-    // without `verify` is fine and stays unchecked -- it is documented as the raw-passthrough mode
-    // (`RequestStateHooks`), just without the default JSON encoding.
+    // `verify` without `mint` silently breaks every MRTR flow on its second round (default
+    // `JSON.stringify` mint output is not what `verify` accepts). `mint` alone is fine (raw
+    // passthrough).
     if (requestState?.verify != null && requestState.mint == null) {
       throw new Error(
         'requestState.verify is configured without requestState.mint: pass a matching `mint` (or drop `verify`)',
@@ -458,7 +439,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     }
     this.#connectionID = params.connectionID ?? `context-server-${nextConnectionID++}`
     if (params.subscriptions === true) {
-      // The owned hub attaches this server's extensions; a borrowed one is its creator's to attach.
+      // A borrowed hub is its creator's to attach.
       this.#subscriptionHub = createSubscriptionHub({
         events: this.events,
         tasks: this.#tasks,
@@ -491,19 +472,14 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     this._handle()
   }
 
-  /**
-   * Client methods of the configured extensions answered over a held stream.
-   *
-   * @internal
-   */
+  /** @internal */
   get _streamingMethods(): ReadonlySet<string> {
     return this.#streamingMethods
   }
 
   /**
-   * Marks this server's wire as one throwaway exchange, like a borrower's: the HTTP per-POST
-   * server of a streaming extension method, which may have no hub to borrow. An abrupt end of its
-   * stream then disposes the server, ending the exchange.
+   * Marks this wire as one throwaway exchange, like a borrower's (HTTP per-POST server of a
+   * streaming method, possibly with no hub): an abrupt stream end disposes the server.
    *
    * @internal
    */
@@ -519,14 +495,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * The OAuth scopes a request needs beyond the server-wide ones: the called tool's
-   * {@link GenericToolDefinition.scopes} for `tools/call`, the prompt's for `prompts/get`, and
-   * {@link ResourceDefinitions.scopes} for `resources/read`. For a configured extension's methods
-   * and a `resources/read` of a URI its provider owns, the extension's
-   * {@link ServerExtension.scopes} replace those (`[]` when it sets none). `[]` for any
-   * other method, or an unknown tool or prompt. Reads only `method` and `params.name` /
-   * `params.uri`, so a transport can check it before dispatch (the HTTP server answers
-   * `403 insufficient_scope` from it).
+   * OAuth scopes beyond server-wide ones (tool, prompt, resources or extension). Reads only
+   * `method`, `params.name`/`params.uri`, so transports can check before dispatch.
    */
   requiredScopes(request: { method?: unknown; params?: unknown }): Array<string> {
     const extension = this.#extensionFor(request)
@@ -554,9 +524,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * The configured extension that answers this request: the one whose definition, looked up in
-   * the registry, claims the method, or for `resources/read` the first whose provider owns the
-   * URI. Such a request uses the extension's scopes and cache hints.
+   * The configured extension answering this request (by method, or first provider owning the
+   * `resources/read` URI).
    */
   #extensionFor(request: { method?: unknown; params?: unknown }): ServerExtension | undefined {
     if (this.#serverExtensions.size === 0 || typeof request.method !== 'string') return undefined
@@ -573,8 +542,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * The `inputSchema` of the tool `name` serves, or `undefined` for an unknown tool. The HTTP
-   * server reads its `x-mcp-header` annotations to check `Mcp-Param-*` headers before dispatch.
+   * The `inputSchema` of tool `name`, or `undefined`; HTTP checks its `x-mcp-header` annotations.
    */
   toolInputSchema(name: string): Tool['inputSchema'] | undefined {
     return Object.hasOwn(this.#tools, name) ? this.#tools[name]?.inputSchema : undefined
@@ -584,24 +552,14 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     return this.#clientInitialize
   }
 
-  /**
-   * Session-scoped log: delivered when the client opted in through `logging/setLevel`
-   * (`2025-11-25`). Also the `log` a handler gets on any revision where `isPerRequestLogLevel`
-   * is `false`.
-   */
+  /** Session-scoped log, delivered per `logging/setLevel` (`2025-11-25`). */
   log(params: LogParams) {
     this.#emitLog(params, this.#clientLoggingLevel)
   }
 
   /**
-   * Raises the `log` event, and writes `notifications/message` when `level` admits it.
-   *
-   * Emission and transmission are one call rather than an `events.on('log')` bridge because the
-   * two revisions decide delivery from different sources -- a standing `logging/setLevel` on
-   * `2025-11-25`, the request's own `_meta` on `2026-07-28`. With a bridge, the per-request
-   * writer would have to emit the event to stay observable and would then get a *second*,
-   * session-scoped write on a server serving both revisions. Here every `client.log()` produces
-   * exactly one event and at most one frame, whichever revision the request came in on.
+   * Raises the `log` event, and writes `notifications/message` when `level` admits it. Not an
+   * `events.on('log')` bridge: that would double-write on a server serving both revisions.
    */
   #emitLog(params: LogParams, level?: LoggingLevel): void {
     this.events.emit('log', params)
@@ -636,13 +594,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * Resolves the protocol revision that applies to an inbound request.
-   *
-   * An `initialize` request selects the handshake revision configured on this server;
-   * anything else is resolved from the request's own `_meta`
-   * (specification/2026-07-28/basic/versioning). When `_meta` carries no protocol version,
-   * resolution falls back to the one configured revision that does not require it
-   * (`2025-11-25`) -- a revision that requires `_meta` can never be inferred silently.
+   * Resolves the revision: `initialize` uses the handshake revision, else `_meta`; with no version,
+   * the configured revision not requiring `_meta` (`2025-11-25`).
    */
   #resolveProtocol(request: ClientRequest): ProtocolDefinition {
     if (request.method === 'initialize') {
@@ -683,8 +636,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       throw new RPCError({
         code: UNSUPPORTED_PROTOCOL_VERSION,
         message: 'Unsupported protocol version',
-        // A request that failed the wire schema reaches here unvalidated (`#gateRequest`), so
-        // only a string `requested` is echoed back to the peer.
+        // Reached unvalidated via `#gateRequest`: echo `requested` only when a string.
         data:
           typeof requested === 'string'
             ? { supported: this.#protocolVersions, requested }
@@ -707,23 +659,9 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * Builds the `ServerClient` a request's handlers see.
-   *
-   * `createMessage`/`elicit`/`listRoots` are gated individually on whether their own method
-   * (`sampling/createMessage`/`elicitation/create`/`roots/list`) is in `protocol.serverMethods`
-   * -- the method the call would actually need to send. A revision missing one rejects it with
-   * `MRTRNotSupportedError`: there is nothing on the wire to send it as, because that revision
-   * replaces server-initiated requests with multi round-trip requests (MRTR, SEP-2322) -- a
-   * handler on it reaches the client by suspending (`inputRequired()`) and being re-invoked with
-   * `inputResponses`, not by awaiting one of these three. `log` is gated on the independent
-   * `isPerRequestLogLevel(protocol)`: when true it scopes emission to the level this request
-   * opted into via `_meta`, instead of a standing session level.
-   *
-   * `2025-11-25` has all three methods in `serverMethods` and `isPerRequestLogLevel` `false`,
-   * so this returns the constructor-built, session-scoped `#client` unchanged -- its `log` is
-   * `ContextServer.log`, gated by `#clientLoggingLevel` (`logging/setLevel`). Any other
-   * combination builds a fresh client per request, so it can close over the request's resolved
-   * `logLevel`.
+   * Builds the `ServerClient` a request's handlers see. `createMessage`/`elicit`/`listRoots` throw
+   * `MRTRNotSupportedError` when the revision lacks their method (it uses MRTR, SEP-2322); `log`
+   * follows `isPerRequestLogLevel`. `2025-11-25` reuses the session-scoped `#client`.
    */
   #createClient(protocol: ProtocolDefinition, logLevel?: LoggingLevel): ServerClient {
     const supportsCreateMessage = protocol.serverMethods.has('sampling/createMessage')
@@ -766,12 +704,9 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * Decides whether this server serves `request`'s method, before anything reads its params:
-   * resolves the revision, then refuses a method that revision (or this server's extension
-   * configuration) does not serve with `METHOD_NOT_FOUND`, and an extension method the client did
-   * not declare with `MISSING_REQUIRED_CLIENT_CAPABILITY`. `#resolveProtocol`'s own errors pass
-   * through. Shared by `_handleRequest` and the RPC layer's `assertMethodServed`, which runs it on
-   * a request that failed the wire schema -- so it reads nothing beyond the method and `_meta`.
+   * Refuses a method not served (`METHOD_NOT_FOUND`) or an undeclared extension method
+   * (`MISSING_REQUIRED_CLIENT_CAPABILITY`). Also runs on requests that failed the wire schema, so
+   * it must read nothing beyond the method and `_meta`.
    */
   #gateRequest(request: ClientRequest): {
     protocol: ProtocolDefinition
@@ -782,7 +717,6 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         code: METHOD_NOT_FOUND,
         message: `Unsupported method: ${request.method}`,
       })
-    // Unknown to every revision: no revision to resolve could serve it.
     if (!KNOWN_CLIENT_METHODS.has(request.method)) {
       throw unsupported()
     }
@@ -829,10 +763,9 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       protocol.inputRequestMethods.size > 0 && request.method !== 'tasks/update'
         ? liftRetryParams(request.params)
         : { params: request.params, lifted: {} }
-    // `verify` runs before the handler and its refusal must answer the request with -32602
-    // rather than throw past this dispatch loop -- but the throw sits outside the `catch` so it
-    // is a fresh, unchained error: the hook's own error may carry internals (secrets, stack
-    // frames) that must not ride along on `.cause` into a response a peer can read.
+    // `verify` refusal answers -32602. The throw sits outside the `catch` so it is a fresh,
+    // unchained error: the hook's error may carry internals that must not ride `.cause` to the
+    // peer.
     let requestStateError: string | undefined
     let requestState: unknown
     try {
@@ -859,11 +792,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     const result = await withRequestMeta(meta, () => {
       return this.#dispatchRequest(liftedRequest, protocol, client, signal, mrtr, handlerMeta, auth)
     })
-    // A held response (`subscriptions/listen` or an extension stream) is already the wrapped
-    // terminal (or, more precisely, its `terminal` promise resolves to one): the RPC layer writes it
-    // verbatim without wrapping, so it must skip `wrapResult` here -- passing it through
-    // `applyCacheHints`/`wrapResult` would stamp a `resultType`/serverInfo a listen terminal must
-    // not carry, and wrap an extension terminal twice.
+    // A held response's terminal is already wrapped and written verbatim: skip `wrapResult`, which
+    // would stamp a `resultType`/serverInfo a listen terminal must not carry (and double-wrap).
     if (isHeldResponse(result)) {
       return result
     }
@@ -917,7 +847,6 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     return this.#wrapResult(request, protocol, result as Record<string, unknown>)
   }
 
-  /** Wraps a result body: cache hints when the revision requires them, then the envelope. */
   #wrapResult(
     request: ClientRequest,
     protocol: ProtocolDefinition,
@@ -929,10 +858,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     return protocol.wrapResult(body, { serverInfo: this.#serverInfo }) as ServerResult
   }
 
-  /**
-   * An extension's cache hints take precedence over the server's for its requests. An unset field
-   * falls back to the server's.
-   */
+  /** An extension's cache hints override the server's per field. */
   #cacheFor(request: ClientRequest): CacheHints | undefined {
     const extension = this.#extensionFor(request)
     if (extension != null) {
@@ -1108,10 +1034,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * Answers a request from the configured extensions, ahead of the core `switch`: an extension
-   * method by its handler (`_handleRequest` already refused one without), a `resources/read` by the
-   * first provider owning the URI, and, when an extension declared `resources: {}` for a server
-   * without its own `resources`, the empty list pages and `Resource not found`.
+   * Answers from configured extensions ahead of the core `switch`: method handler, or first
+   * provider owning the `resources/read` URI.
    */
   async #dispatchExtension(
     request: ClientRequest,
@@ -1126,7 +1050,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     const handler = extension == null ? undefined : this.#handlerFor(extension, request.method)
     if (extension != null && handler != null) {
       let opened: OpenedExtensionStream | undefined
-      // Set once the handler returned or threw: a stream opened later would be held by no one.
+      // A stream opened after the handler settled would be held by no one.
       let settled = false
       const stream = (options?: ExtensionStreamOptions) => {
         if (extension.streaming?.includes(request.method) !== true) {
@@ -1154,7 +1078,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         })
       } catch (cause) {
         settled = true
-        // Read through a cast: TypeScript narrows `opened` to `undefined` across the closure.
+        // Cast: TypeScript narrows `opened` to `undefined` across the closure.
         ;(opened as OpenedExtensionStream | undefined)?.discard(cause)
         throw cause
       }
@@ -1288,11 +1212,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     })
   }
 
-  /**
-   * The listen filter this server serves. A key a registry extension declares in
-   * `listenFilterKeys` is kept only when an extension configured on this server adds it; every
-   * other key passes verbatim.
-   */
+  /** Drops registry-declared filter keys no extension configured on this server adds. */
   #servedFilter(filter: SubscriptionFilter): SubscriptionFilter {
     const served: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(filter)) {
@@ -1304,13 +1224,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * Serves one `subscriptions/listen` request (SEP-1391). Returns a held response: no result body
-   * is written now -- the stream stays open, the acknowledgement is the first frame on it, and the
-   * terminal result is written only on graceful teardown.
-   *
-   * Ack-first: the `notifications/subscriptions/acknowledged` frame is *written* (awaited) before
-   * the entry is registered with the hub, so a producer event can never target a stream the
-   * client has not yet seen acknowledged.
+   * Serves `subscriptions/listen` (SEP-1391) as a held response. Ack-first: the acknowledged frame
+   * is written before hub registration, so no event targets an unacknowledged stream.
    */
   async #listen(
     request: SubscriptionsListenRequest,
@@ -1330,26 +1245,21 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       acceptedTaskIDs === undefined ? filter : { ...filter, taskIds: acceptedTaskIDs }
 
     let handle: SubscriptionHandle | undefined
-    // The abrupt teardown path, shared by backpressure/write failure (`onFailure`) and request
-    // abort/cancel (`signal`): unregister from the hub and reject the held terminal so the request
-    // settles with no terminal result written. Idempotent via the hub handle + deferred.
+    // Abrupt teardown for writer failure and request abort: unregister, reject the held terminal.
     const stream: HeldStream = new HeldStream({
       id,
       protocol,
       write: (message) => this._write(message),
       holdResponse: (params) => this._holdResponse(params),
       onFailure: (error) => stream.teardown(error),
-      // Fires only on writer failure (backpressure/write rejection), never on request-abort.
+      // Writer failure only, never request-abort.
       onSinkClose: () => this.#closeBorrowedExchange(),
       onTeardown: (reason) => handle?.close(reason),
     })
 
-    // Ack-first: resolves only after the acknowledgement is written. A rejection here (the write
-    // failed, or the request was aborted mid-write) throws out of `#listen`, so the listen request
-    // answers with an error response and no entry is ever registered.
-    // The acknowledged notification lives only in the `2026-07-28` revision union, not the
-    // cross-revision aggregate `ServerNotification` the writer is typed against; the cast bridges
-    // that. The wire schema for the revision this listen resolved to admits it.
+    // A rejection (write failed or aborted) throws out of `#listen`: error response, no entry
+    // registered. Cast: the acknowledged notification is only in the `2026-07-28` union, not the
+    // aggregate `ServerNotification`.
     await stream.enqueue({
       jsonrpc: '2.0',
       method: 'notifications/subscriptions/acknowledged',
@@ -1380,22 +1290,16 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       complete: () => stream.complete({ _meta: { [META_SUBSCRIPTION_ID]: id } } as ServerResult),
     })
 
-    // Request abort (a client `notifications/cancelled`, or `dispose`'s `abortAll`) routes to the
-    // same abrupt teardown. On graceful dispose the terminal is already resolved by `complete()`,
-    // so this is a no-op. An abort that already fired during the `enqueue(ack)` await is caught too:
-    // without it the entry just registered would stay registered, silently delivering to a request
-    // the client already cancelled.
+    // Abort routes to the same abrupt teardown (no-op after graceful `complete()`). Also catches an
+    // abort fired during the `enqueue(ack)` await, which would leave the entry registered.
     stream.bindSignal(signal)
 
     return held
   }
 
   /**
-   * On an explicit `dispose()`, before the transport closes: end every open extension stream like
-   * its `close()`, and, if this server owns its subscription hub, resolve every held
-   * `subscriptions/listen` terminal (their writes are then awaited by the RPC layer's held-response
-   * flush) and release the hub. A borrower leaves the hub alone -- its owner drives graceful
-   * teardown of listen streams.
+   * On explicit `dispose()`, before the transport closes: end open extension streams, and if
+   * this server owns its hub, resolve held listen terminals and release it.
    */
   async _beforeTransportClose(_reason: Error): Promise<void> {
     const ownedHub = this.#ownsHub ? this.#subscriptionHub : undefined
@@ -1407,9 +1311,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   /**
-   * A borrower's wire is one throwaway exchange, so dispose it (closing the transport finishes the
-   * exchange); an owner shares its wire across exchanges, so keep it open. A server marked by
-   * {@link _markSingleExchange} is disposed the same way.
+   * A borrower's (or `_markSingleExchange`d) wire is one throwaway exchange: dispose to finish it.
+   * An owner shares its wire across exchanges: keep it open.
    */
   #closeBorrowedExchange(): void {
     if (this.#singleExchange || (this.#subscriptionHub != null && !this.#ownsHub)) {
@@ -1417,7 +1320,6 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     }
   }
 
-  /** Opens the held stream of an extension request; see `ExtensionHandlerRequest.stream`. */
   #openStream(
     request: ClientRequest,
     protocol: ProtocolDefinition,

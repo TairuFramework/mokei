@@ -42,7 +42,6 @@ type SetupOptions = {
   resources?: boolean
 }
 
-/** A real `2026-07-28` server serving `events/stream` through a test Events extension. */
 function setup(options: SetupOptions = {}) {
   const pair = new DirectTransports<ServerMessage, ClientMessage>()
   cleanup.push(() => pair.dispose())
@@ -93,7 +92,6 @@ function setup(options: SetupOptions = {}) {
   return { client, server, sent, hub: hub.promise, listens }
 }
 
-/** A handler that opens a stream and hands it, with its request, to the test. */
 function streamingHandler(result?: Record<string, unknown>) {
   const opened = defer<{ writer: WritableStreamDefaultWriter; request: ExtensionHandlerRequest }>()
   const handler: Handler = (request) => {
@@ -420,7 +418,6 @@ describe('onListenNotification', () => {
       method: EVENTS_LIST_CHANGED_METHOD,
       params: {},
     } as unknown as ServerNotification)
-    // Delivered to the listener still registered, so the notification did arrive.
     await vi.waitFor(() => {
       expect(kept).toHaveBeenCalledOnce()
     })

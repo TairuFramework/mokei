@@ -47,29 +47,17 @@ export type EventsClient = {
   /** One `events/poll` request. Rejects with `RPCError` if the result is not a poll result. */
   poll(params: PollEventsParams, options?: RequestOptions): Promise<PollEventsResult>
   /**
-   * Opens one `events/stream` request and exposes its frames, each checked against its method's
-   * schema; notifications that are not well-formed Events frames are dropped. No reconnects.
-   * Cancelling `frames` or aborting `signal` cancels the request.
-   *
-   * Notifications are buffered until `frames` is read, up to `maxBufferedNotifications`
-   * (default 1000). A consumer that falls further behind cancels the request and `frames`
-   * errors with an `RPCError` of code -32025 (`EVENTS_ERROR.RESOURCE_EXHAUSTED`); read
-   * promptly, or use `watch`, which reads continuously and reconnects.
+   * Opens one `events/stream` request and exposes its schema-checked frames; malformed
+   * notifications are dropped. No reconnects. Buffers up to `maxBufferedNotifications` (default
+   * 1000), then errors `frames` with `RESOURCE_EXHAUSTED`; use `watch` for slow readers.
    */
   stream(
     params: StreamEventsParams,
     options?: { signal?: AbortSignal; maxBufferedNotifications?: number },
   ): { frames: ReadableStream<EventStreamFrame>; result: Promise<unknown> }
-  /**
-   * Watches an event type: streams or polls, reconnects with backoff from the last cursor and
-   * drops duplicate event ids. Cancel the stream or abort `signal` to stop. A fatal ending errors
-   * the stream with `EventsWatchError`.
-   */
+  /** Watches an event type: streams or polls, reconnects from the last cursor, dedups event ids. */
   watch(params: WatchParams, options?: { signal?: AbortSignal }): ReadableStream<WatchItem>
-  /**
-   * Calls `listener` on each `notifications/events/list_changed`, received over the client's
-   * `subscriptions/listen` stream. Returns a function that stops delivery.
-   */
+  /** Calls `listener` on each `events/list_changed`; returns an unsubscribe function. */
   onListChanged(listener: () => void): () => void
 }
 
@@ -86,8 +74,7 @@ function checkResult<R>(validate: RecordValidator, method: string, result: unkno
 
 /**
  * Wraps `client` with the Events extension methods. The client must be built with
- * `extensions: [EVENTS]`; otherwise every request is refused locally before anything is sent.
- * Event payloads are passed through as untrusted data, never checked against `payloadSchema`.
+ * `extensions: [EVENTS]`. Event payloads are untrusted, never checked against `payloadSchema`.
  */
 export function createEventsClient<T extends ContextTypes>(client: ContextClient<T>): EventsClient {
   const requestList = async (
@@ -157,9 +144,8 @@ export function createEventsClient<T extends ContextTypes>(client: ContextClient
     },
 
     onListChanged(listener) {
-      // Always enabled while registered: the server drops the key itself when it does not serve
-      // list changes. Reading the server's declared settings here would drop the key on the
-      // listen reopened after discovery is reset.
+      // Always enabled: the server drops the key itself if it serves no list changes. Reading
+      // declared settings here would drop the key on the listen reopened after a discovery reset.
       return onListenNotification(client, {
         filterKey: 'eventsListChanged',
         method: EVENTS_LIST_CHANGED_METHOD,
