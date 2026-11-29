@@ -284,6 +284,9 @@ catalogs:
     '@sozai/http-server':
       specifier: ^0.2.2
       version: 0.2.2
+    '@sozai/http-util':
+      specifier: ^0.1.0
+      version: 0.1.0
     '@sozai/json':
       specifier: ^0.3.0
       version: 0.3.0
@@ -578,6 +581,12 @@ importers:
       '@mokei/context-rpc':
         specifier: workspace:^
         version: link:../packages/context-rpc
+      '@mokei/extension-events-client':
+        specifier: workspace:^
+        version: link:../packages/extension-events-client
+      '@mokei/extension-events-server':
+        specifier: workspace:^
+        version: link:../packages/extension-events-server
       '@mokei/extension-skills':
         specifier: workspace:^
         version: link:../packages/extension-skills
@@ -947,6 +956,9 @@ importers:
       '@mokei/context-server-node':
         specifier: workspace:^
         version: link:../context-server-node
+      '@mokei/extension-events-client':
+        specifier: workspace:^
+        version: link:../extension-events-client
       '@mokei/flow-client':
         specifier: workspace:^
         version: link:../flow-client
@@ -1253,6 +1265,68 @@ importers:
       '@mokei/mcp-system-one':
         specifier: workspace:^
         version: link:../../mcp-servers/system-one
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+
+  packages/extension-events-client:
+    dependencies:
+      '@mokei/context-client':
+        specifier: workspace:^
+        version: link:../context-client
+      '@mokei/context-protocol':
+        specifier: workspace:^
+        version: link:../context-protocol
+      '@mokei/context-rpc':
+        specifier: workspace:^
+        version: link:../context-rpc
+      '@sozai/async':
+        specifier: 'catalog:'
+        version: 0.4.3
+      '@sozai/schema':
+        specifier: 'catalog:'
+        version: 0.1.6
+    devDependencies:
+      '@enkaku/transport':
+        specifier: 'catalog:'
+        version: 0.23.3(@logtape/logtape@2.4.2)
+      '@mokei/context-server':
+        specifier: workspace:^
+        version: link:../context-server
+      '@mokei/extension-events-server':
+        specifier: workspace:^
+        version: link:../extension-events-server
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+
+  packages/extension-events-server:
+    dependencies:
+      '@mokei/context-protocol':
+        specifier: workspace:^
+        version: link:../context-protocol
+      '@mokei/context-rpc':
+        specifier: workspace:^
+        version: link:../context-rpc
+      '@mokei/context-server':
+        specifier: workspace:^
+        version: link:../context-server
+      '@sozai/async':
+        specifier: 'catalog:'
+        version: 0.4.3
+      '@sozai/event':
+        specifier: 'catalog:'
+        version: 0.1.7(@logtape/logtape@2.4.2)
+      '@sozai/runtime':
+        specifier: 'catalog:'
+        version: 0.1.0
+      '@sozai/schema':
+        specifier: 'catalog:'
+        version: 0.1.6
+    devDependencies:
+      '@enkaku/transport':
+        specifier: 'catalog:'
+        version: 0.23.3(@logtape/logtape@2.4.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
@@ -1734,6 +1808,9 @@ importers:
       '@sozai/event':
         specifier: 'catalog:'
         version: 0.1.7(@logtape/logtape@2.4.2)
+      '@sozai/http-util':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/runtime':
         specifier: 'catalog:'
         version: 0.1.0
@@ -1820,6 +1897,9 @@ importers:
       '@mokei/context-protocol':
         specifier: workspace:^
         version: link:../context-protocol
+      '@sozai/http-util':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.6
@@ -1957,6 +2037,9 @@ importers:
       '@sozai/async':
         specifier: 'catalog:'
         version: 0.4.3
+      '@sozai/http-util':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.6

@@ -12,6 +12,7 @@ import { isSupportedProtocolVersion } from '@mokei/context-protocol'
 import {
   type ContextFactory,
   ContextHost,
+  type CreateHostedContextParams,
   createHostedContext,
   type HostedContext,
   ReconnectDeclinedError,
@@ -36,15 +37,13 @@ export type SpawnHostedContextParams = SpawnContextServerParams & {
   maxMessageSize?: number
   /** Grace period (ms) between SIGTERM and SIGKILL on dispose. Default 5000. */
   killTimeout?: number
-  /**
-   * Revision the client speaks, or `'auto'` to probe the server. Defaults to `'auto'`:
-   * the probe resolves `'2026-07-28'` when the server serves it and falls back to
-   * `'2025-11-25'` otherwise. Pin a revision to skip the probe's extra round trip.
-   */
+  /** Revision the client speaks; `'auto'` (default) probes. Pin to skip the probe round trip. */
   protocolVersion?: ProtocolVersion | 'auto'
   elicit?: ElicitHandler
   /** Declare the Tasks extension on the client. Default `false`. */
   tasks?: boolean
+  /** Further extensions to declare on the client, as `ContextClient`'s `extensions` option. */
+  extensions?: CreateHostedContextParams['extensions']
 }
 
 export async function spawnHostedContext<T extends ContextTypes = UnknownContextTypes>(
@@ -59,12 +58,11 @@ export async function spawnHostedContext<T extends ContextTypes = UnknownContext
     protocolVersion,
     elicit,
     tasks,
+    extensions,
     ...spawnParams
   } = params
-  // Validated before spawning: `ContextClient`'s constructor also rejects an unsupported pin,
-  // but only after `createHostedContext` builds it below -- by which point the child would
-  // already be running with no disposer wired up to reap it. Same predicate the client uses, so
-  // the supported-version list is not duplicated here.
+  // Validated before spawning: the client constructor would reject it only after the child is
+  // already running with no disposer. Same predicate as the client's.
   if (
     protocolVersion != null &&
     protocolVersion !== 'auto' &&
@@ -84,16 +82,11 @@ export async function spawnHostedContext<T extends ContextTypes = UnknownContext
     maxBufferSize: maxBufferSize ?? DEFAULT_MAX_BUFFER_SIZE,
     maxMessageSize,
     onInvalidJSON: (value, controller) => {
-      // Strict: a server that can't speak clean JSONL is broken. Turn the bad
-      // line into a stream error so it surfaces as `readFailed` and reaps the
-      // context, instead of silently vanishing.
+      // Strict: a bad line becomes a stream error, surfacing as `readFailed` and reaping.
       controller.error(new Error(`Invalid JSON on context stdout: ${value.slice(0, 200)}`))
     },
   })
-  // Single seam: every fatal framing fault (invalid JSON or buffer overflow)
-  // surfaces here. No child kill -- the host's reap disposes the transport (via
-  // the dispose below), which kills the child, so handling the fault here would
-  // only duplicate that teardown.
+  // Single seam for fatal framing faults. No child kill: the host's reap disposes the transport.
   transport.events.on('readFailed', ({ error }) => {
     onStreamError?.(error)
   })
@@ -102,6 +95,7 @@ export async function spawnHostedContext<T extends ContextTypes = UnknownContext
     protocolVersion,
     elicit,
     tasks,
+    extensions,
     dispose: async () => {
       // Already exited -- nothing to reap.
       if (childProcess.exitCode != null || childProcess.signalCode != null) {
@@ -131,10 +125,8 @@ export type RespawnContextServer = (
 
 export type LocalReconnectOptions = ReconnectOptions & {
   /**
-   * Called once per loss, before the first attempt, with the params of the last spawn. The params
-   * it returns are used for every attempt of that loss and become `previous` for the next one;
-   * `false` ends the reconnect with `context:failed`. Without it, each attempt reuses the
-   * previous params.
+   * Called once per loss, before the first attempt; its params serve every attempt and become
+   * `previous` next time. `false` ends the reconnect with `context:failed`. Default: reuse params.
    */
   respawn?: RespawnContextServer
 }
@@ -146,18 +138,9 @@ export type AddLocalContextParams = SpawnContextServerParams & {
   maxBufferSize?: number
   /** Optional tighter per-message cap in bytes. */
   maxMessageSize?: number
-  /**
-   * Revision the client speaks, or `'auto'` to probe the server. Defaults to `'auto'`:
-   * the probe resolves `'2026-07-28'` when the server serves it and falls back to
-   * `'2025-11-25'` otherwise. Pin a revision to skip the probe's extra round trip.
-   */
+  /** Revision the client speaks; `'auto'` (default) probes. Pin to skip the probe round trip. */
   protocolVersion?: ProtocolVersion | 'auto'
-  /**
-   * Respawn the server when it exits or its output breaks, instead of removing the context
-   * (`true` = defaults). Applies once `setup()` has committed the context's tools. Clients
-   * returned by `addLocalContext` or read from `getContext(key).client` earlier go stale after a
-   * reconnect; `getContext(key).client` always returns the current one.
-   */
+  /** Respawn on exit or broken output instead of removing the context (`true` = defaults). */
   reconnect?: boolean | LocalReconnectOptions
 }
 
@@ -209,18 +192,9 @@ export class NodeContextHost extends ContextHost {
         tasks: this.tasksEnabled,
         elicit: elicitHandler,
         onStreamError: (error) => {
-          // A framing fault only occurs while the read loop is actively pulling
-          // the child's stdout -- i.e. during a request the host drove (setup /
-          // callTool). At that point the entry is still registered, so a present
-          // entry is the normal case here. An idle context never reaches this:
-          // with no consumer, the child's output is held by OS pipe backpressure
-          // (bounded by the kernel pipe buffer, not host memory), so a flood from
-          // an unused server cannot overflow the framer or exhaust the host.
-          //
-          // The current-client check guards the remaining teardown case: a `readFailed`
-          // that lands after the entry is already gone (disposal, or the
-          // re-rejection our own remove() causes) is noise, not a fault -- this is
-          // what keeps a clean remove() from emitting a bogus context:failed.
+          // Framing faults occur only during driven requests, so the entry is normally registered.
+          // The current-client check drops a `readFailed` landing after removal, which would emit a
+          // bogus context:failed.
           if (client == null || !isCurrent()) {
             return
           }

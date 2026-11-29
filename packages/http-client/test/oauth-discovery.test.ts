@@ -4,6 +4,7 @@ import {
   authServerMetadataURLs,
   discover,
   fetchAuthServerMetadata,
+  isLoopbackHost,
   parseResourceMetadataURL,
   protectedResourceMetadataURLs,
 } from '../src/oauth/discovery.js'
@@ -481,4 +482,13 @@ describe('grant checks', () => {
       ).rejects.toThrow(/https/)
     }
   })
+})
+
+test('isLoopbackHost accepts localhost names and loopback literals only', () => {
+  for (const host of ['localhost', 'app.localhost', '127.0.0.1', '127.0.0.2', '::1', '[::1]']) {
+    expect(isLoopbackHost(host)).toBe(true)
+  }
+  for (const host of ['example.com', 'localhost.example.com', '10.0.0.1', '[::2]']) {
+    expect(isLoopbackHost(host)).toBe(false)
+  }
 })

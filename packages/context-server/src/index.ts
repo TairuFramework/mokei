@@ -34,10 +34,12 @@ export {
 } from './definitions.js'
 export type {
   ExtensionHandlerRequest,
+  ExtensionHub,
   ExtensionMethodHandler,
   ResourceProvider,
   ServerExtension,
 } from './extension.js'
+export type { ExtensionStream, ExtensionStreamOptions } from './held-stream.js'
 export {
   defaultMintRequestState,
   type InputRequiredResult,

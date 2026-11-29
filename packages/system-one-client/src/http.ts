@@ -1,4 +1,5 @@
 import { RetryExhaustedError, type RetryPolicy, retry, TimeoutInterruption } from '@sozai/async'
+import { parseRetryAfter } from '@sozai/http-util'
 import ky, { HTTPError, type KyInstance } from 'ky'
 
 import type { SystemOneBackend, SystemOneBackendPredictParams, SystemOneResult } from './backend.js'
@@ -100,11 +101,7 @@ function withReason(message: string, issues: Array<ValidationIssue>): string {
 
 /** `Retry-After` as delay-seconds or an HTTP date, in milliseconds. */
 function retryAfterMs(response: Response): number | undefined {
-  const value = response.headers.get('retry-after')?.trim()
-  if (value == null || value === '') return undefined
-  if (/^\d+$/.test(value)) return Number(value) * 1000
-  const at = Date.parse(value)
-  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now())
+  return parseRetryAfter(response.headers.get('retry-after')?.trim() ?? null, Date.now())
 }
 
 async function mapError<T>(run: () => Promise<T>): Promise<T> {

@@ -9,6 +9,7 @@ export const subscriptionFilter = {
     toolsListChanged: { type: 'boolean' },
     promptsListChanged: { type: 'boolean' },
     resourcesListChanged: { type: 'boolean' },
+    eventsListChanged: { type: 'boolean' },
     // Plain string, not `format: 'uri'`: core@2.0.0 types these as `z.array(z.string())`, so a URI
     // constraint would reject core-valid peer filters.
     resourceSubscriptions: { type: 'array', items: { type: 'string' } },

@@ -5,11 +5,7 @@ import { run } from '../src/index.js'
 import { parseProtocolOption } from '../src/options.js'
 import { buildProgram } from '../src/program.js'
 
-/**
- * Configure a program (and its subcommands) to throw on error/exit and capture
- * output instead of writing to the real streams, so usage errors can be
- * asserted without exiting the test process.
- */
+/** Makes a program and its subcommands throw on exit and capture output. */
 function captureProgram(program: Command): { out: Array<string>; err: Array<string> } {
   const out: Array<string> = []
   const err: Array<string> = []
@@ -31,10 +27,11 @@ describe('buildProgram', () => {
   const program = buildProgram()
   const commandNames = program.commands.map((c) => c.name())
 
-  test('exposes exactly 9 commands', () => {
+  test('exposes exactly 10 commands', () => {
     expect(commandNames).toEqual([
       'chat',
       'inspect',
+      'events',
       'monitor',
       'proxy',
       'daemon',
@@ -42,6 +39,20 @@ describe('buildProgram', () => {
       'runs',
       'inbox',
       'auth',
+    ])
+  })
+
+  test('events has list and watch, with watch options', () => {
+    const events = program.commands.find((c) => c.name() === 'events')
+    expect(events?.commands.map((c) => c.name())).toEqual(['list', 'watch'])
+    const watch = events?.commands.find((c) => c.name() === 'watch')
+    expect(watch?.options.map((o) => o.long)).toEqual([
+      '--args',
+      '--cursor',
+      '--max-age',
+      '--max-attempts',
+      '--mode',
+      '--protocol',
     ])
   })
 

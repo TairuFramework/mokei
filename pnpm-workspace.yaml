@@ -42,6 +42,7 @@ catalog:
   '@sozai/event': ^0.1.7
   '@sozai/generator': ^0.2.2
   '@sozai/http-server': ^0.2.2
+  '@sozai/http-util': ^0.1.0
   '@sozai/log': ^0.4.0
   '@sozai/otel': ^0.4.0
   '@sozai/flow-graph': ^0.3.0

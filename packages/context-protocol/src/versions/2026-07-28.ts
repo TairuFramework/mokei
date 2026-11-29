@@ -4,6 +4,19 @@ import { clientResponse } from '../client.js'
 import { completeRequest, completeResult } from '../completion.js'
 import { elicitRequestParams, elicitResult } from '../elicitation.js'
 import {
+  eventsActiveNotification,
+  eventsErrorNotification,
+  eventsEventNotification,
+  eventsHeartbeatNotification,
+  eventsListChangedNotification,
+  eventsTerminatedNotification,
+  listEventsRequest,
+  listEventsResultSchema,
+  pollEventsRequest,
+  pollEventsResultSchema,
+  streamEventsRequest,
+} from '../events.js'
+import {
   type ClientCapabilities,
   clientCapabilities,
   implementation,
@@ -506,6 +519,9 @@ export const clientRequest = {
     withProtocolMeta(forbidRetryParams(listSkillsRequest)),
     withProtocolMeta(forbidRetryParams(getSkillRequest)),
     withProtocolMeta(forbidRetryParams(readResourceDirectoryRequest)),
+    withProtocolMeta(forbidRetryParams(listEventsRequest)),
+    withProtocolMeta(forbidRetryParams(pollEventsRequest)),
+    withProtocolMeta(forbidRetryParams(streamEventsRequest)),
   ],
 } as const satisfies Schema
 export type ClientRequest =
@@ -525,6 +541,9 @@ export type ClientRequest =
   | FromSchema<typeof listSkillsRequest>
   | FromSchema<typeof getSkillRequest>
   | FromSchema<typeof readResourceDirectoryRequest>
+  | FromSchema<typeof listEventsRequest>
+  | FromSchema<typeof pollEventsRequest>
+  | FromSchema<typeof streamEventsRequest>
 
 /**
  * Notifications a client may send in this revision. `2025-11-25`'s `initialized` and
@@ -563,6 +582,12 @@ export const serverNotification = {
     promptListChangedNotification,
     subscriptionsAcknowledgedNotification,
     taskNotification,
+    eventsActiveNotification,
+    eventsEventNotification,
+    eventsHeartbeatNotification,
+    eventsErrorNotification,
+    eventsTerminatedNotification,
+    eventsListChangedNotification,
   ],
 } as const satisfies Schema
 
@@ -694,6 +719,8 @@ export const serverResult = {
     withResultType(listSkillsResult),
     withResultType(getSkillResult),
     withResultType(readResourceDirectoryResult),
+    withResultType(listEventsResultSchema),
+    withResultType(pollEventsResultSchema),
   ],
 } as const satisfies Schema
 /**
@@ -722,6 +749,8 @@ export type ServerResult =
   | CompleteResultOf<typeof listSkillsResult>
   | CompleteResultOf<typeof getSkillResult>
   | CompleteResultOf<typeof readResourceDirectoryResult>
+  | CompleteResultOf<typeof listEventsResultSchema>
+  | CompleteResultOf<typeof pollEventsResultSchema>
 
 export const serverResponse = {
   anyOf: [
@@ -771,6 +800,9 @@ export const PROTOCOL = {
     'skills/list',
     'skills/get',
     'resources/directory/read',
+    'events/list',
+    'events/poll',
+    'events/stream',
   ]),
   // Mirrors `clientNotification` above: `notifications/initialized` and
   // `notifications/roots/list_changed` are gone with the handshake and with server-initiated
