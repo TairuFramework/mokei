@@ -2,7 +2,7 @@ import { startMonitor } from '@mokei/host-monitor'
 import { settleSequential } from '@sozai/async'
 import { afterEach, expect, test } from 'vitest'
 
-import { connectTab } from '../support/connect-tab.js'
+import { connectTab, type TabOptions } from '../support/connect-tab.js'
 import { startFlowMonitorDaemon } from '../support/flow-monitor-daemon.js'
 
 const cleanups: Array<() => Promise<void>> = []
@@ -16,7 +16,7 @@ async function setup() {
   const monitor = await startMonitor({ socketPath: daemon.socketPath })
   cleanups.push(() => monitor.disposer.dispose())
   const { client } = daemon
-  const tab = async (options: Parameters<typeof connectTab>[1]) => {
+  const tab = async (options: TabOptions) => {
     const connected = await connectTab(monitor, options)
     cleanups.push(() => connected.close())
     return connected

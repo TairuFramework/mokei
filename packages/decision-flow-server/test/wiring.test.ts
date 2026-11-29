@@ -2,6 +2,7 @@ import type { CallToolResult } from '@mokei/context-protocol'
 import { createMemoryTaskStore, type JSONValue } from '@mokei/context-server'
 import {
   type AgentEvent,
+  type AgentParams,
   AgentSession,
   Session,
   type ToolApprovalRequest,
@@ -102,7 +103,7 @@ async function runAgentCall(
       inputTokens: 1,
       outputTokens: 1,
     }),
-  } as unknown as ConstructorParameters<typeof AgentSession>[0]['provider']
+  } as unknown as AgentParams['provider']
   const agent = new AgentSession({
     session: value,
     provider,
@@ -409,7 +410,7 @@ test('new AgentSession advertises and executes inline and registered flows witho
       inputTokens: 1,
       outputTokens: 1,
     }),
-  } as unknown as ConstructorParameters<typeof AgentSession>[0]['provider']
+  } as unknown as AgentParams['provider']
   const results: Array<CallToolResult> = []
   const agent = new AgentSession({
     session: value,

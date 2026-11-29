@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { createHTTPHandler, type HTTPHandler } from '../src/handler.js'
 import { validateParamHeaders } from '../src/headers.js'
-import { serveHTTP } from '../src/serve.js'
+import { type ServeHTTPResult, serveHTTP } from '../src/serve.js'
 import { statelessHeaders } from './mcp-headers.js'
 
 const META = {
@@ -34,7 +34,7 @@ function deployTool(header: string, calls: Array<unknown>): ToolDefinitions {
 }
 
 let handler: HTTPHandler | undefined
-let served: Awaited<ReturnType<typeof serveHTTP>> | undefined
+let served: ServeHTTPResult | undefined
 
 afterEach(async () => {
   await handler?.dispose()

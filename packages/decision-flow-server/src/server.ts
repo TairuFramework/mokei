@@ -5,6 +5,7 @@ import {
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
 import type {
+  HandlerRequest,
   JSONValue,
   ServerConfig,
   TaskManager,
@@ -45,12 +46,16 @@ function errorResult(message: string): CallToolResult {
   return { isError: true, content: [{ type: 'text', text: message }] }
 }
 
-export async function createDecisionFlowServer(params: DecisionFlowServerParams): Promise<{
+export type DecisionFlowServer = {
   config: Omit<ServerConfig, 'tasks'> & { tasks: TaskManager }
   tools: ToolDefinitions
   recoveryTools: ToolDefinitions
   recover: NonNullable<TaskManagerParams['recover']>
-}> {
+}
+
+export async function createDecisionFlowServer(
+  params: DecisionFlowServerParams,
+): Promise<DecisionFlowServer> {
   const elicitation = params.elicitation ?? (() => false)
   const registry = params.registry ?? createFlowRegistry(params.flows ?? [])
   const tools: ToolDefinitions = {
@@ -109,7 +114,7 @@ export async function createDecisionFlowServer(params: DecisionFlowServerParams)
     },
   }
 
-  type Request = Parameters<(typeof tools)['run_flow']['handler']>[0]
+  type Request = HandlerRequest<{ input: Record<string, unknown> }>
 
   async function runFlow(name: string, definition: unknown, input: unknown, request: Request) {
     const depth = readFlowDepth(request.meta)

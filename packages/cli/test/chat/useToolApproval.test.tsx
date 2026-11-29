@@ -5,9 +5,7 @@ import { act, createElement, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { useToolApproval } from '../../src/chat/hooks/useToolApproval.js'
-
-type HookAPI = ReturnType<typeof useToolApproval>
+import { type ToolApprovalAPI, useToolApproval } from '../../src/chat/hooks/useToolApproval.js'
 
 /**
  * Minimal renderHook that mounts in a jsdom container and synchronously
@@ -18,7 +16,7 @@ function renderHook() {
   document.body.appendChild(container)
 
   // We use a ref-box so the test always sees the latest render value.
-  const box: { current: HookAPI | null } = { current: null }
+  const box: { current: ToolApprovalAPI | null } = { current: null }
 
   function Harness() {
     const api = useToolApproval()
@@ -36,7 +34,7 @@ function renderHook() {
   })
 
   return {
-    get api(): HookAPI {
+    get api(): ToolApprovalAPI {
       if (box.current === null) throw new Error('hook not mounted')
       return box.current
     },

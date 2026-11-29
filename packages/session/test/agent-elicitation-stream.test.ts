@@ -5,6 +5,7 @@ import type {
   InputResponse,
   Tool,
 } from '@mokei/context-protocol'
+import type { HostElicitOverride } from '@mokei/host'
 import type {
   AggregatedMessage,
   FunctionToolCall,
@@ -411,7 +412,7 @@ describe('AgentSession elicitation stream', () => {
     })
     const host = harness.session.contextHost
     const handleElicitation = host.handleElicitation.bind(host)
-    let dispatch: Parameters<typeof host.handleElicitation>[0] | undefined
+    let dispatch: HostElicitOverride | undefined
     const capture = vi.spyOn(host, 'handleElicitation').mockImplementation((handler) => {
       dispatch = handler
       return handleElicitation(handler)

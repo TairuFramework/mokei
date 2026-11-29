@@ -35,10 +35,9 @@ export class FlowFileError extends Error {
   }
 }
 
-export async function loadFlowDirs(dirs: Array<string>): Promise<{
-  files: Array<string>
-  flows: Array<FlowDefinition>
-}> {
+export type FlowDirsResult = { files: Array<string>; flows: Array<FlowDefinition> }
+
+export async function loadFlowDirs(dirs: Array<string>): Promise<FlowDirsResult> {
   const files: Array<string> = []
   const flows: Array<FlowDefinition> = []
   for (const directory of dirs) {

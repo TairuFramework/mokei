@@ -8,6 +8,7 @@ import { getTelemetryStore } from '@hozon/store-telemetry'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import {
+  type MokeiDatabaseParams,
   mokeiStoreDefinitions,
   openMokeiDatabase,
   traceIndexStoreDefinition,
@@ -25,7 +26,7 @@ afterEach(async () => {
   for (const db of handles.splice(0)) await db.close()
   await rm(directory, { recursive: true, force: true })
 })
-async function open(params: Parameters<typeof openMokeiDatabase>[0] = {}) {
+async function open(params: MokeiDatabaseParams = {}) {
   const db = await openMokeiDatabase(params)
   handles.push(db)
   return db

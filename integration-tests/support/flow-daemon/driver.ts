@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import type { TaskRecord } from '@mokei/context-server'
-import type { RunRecord, TraceStore } from '@mokei/flow-host'
+import type { FlowRunSnapshot, InboxItem } from '@mokei/flow-client'
+import type { RunRecord, StoredTrace } from '@mokei/flow-host'
 import { createClient, type HostClient } from '@mokei/host-node'
 import type { HostEvent } from '@mokei/host-protocol'
 import { settleAll } from '@sozai/async'
@@ -28,8 +29,33 @@ export type PromptAnswer = {
   action: 'accept' | 'decline' | 'cancel'
   content?: Record<string, unknown>
 }
-type SiblingRecord = { pid: number; type: 'started' | 'echo'; value?: string }
-export type FlowDaemonFixture = Awaited<ReturnType<typeof startFlowDaemonFixture>>
+export type SiblingRecord = { pid: number; type: 'started' | 'echo'; value?: string }
+export type FlowDaemonDatabase = { runs: Array<RunRecord>; tasks: Array<TaskRecord> }
+export type FlowDaemonSubscription = { events: Array<HostEvent>; close: () => Promise<void> }
+export type FlowDaemonFixture = {
+  directory: string
+  socketPath: string
+  pidPath: string
+  env: Record<string, string>
+  sibling: { command: string; args: Array<string> }
+  connect: () => Promise<HostClient>
+  wait: <T>(label: string, check: () => T | Promise<T>) => Promise<NonNullable<T>>
+  within: <T>(label: string, operation: Promise<T>, timeout?: number) => Promise<T>
+  restart: (expected?: string) => Promise<void>
+  dispose: () => Promise<void>
+  diagnostics: () => string
+  stop: (expectedExitCode?: number) => Promise<void>
+  kill: () => Promise<void>
+  desktopRecords: () => Array<DesktopRecord>
+  siblingRecords: () => Array<SiblingRecord>
+  notifications: () => Array<string>
+  readDatabase: () => FlowDaemonDatabase
+  readTrace: (traceID: string) => Promise<StoredTrace>
+  pending: (client: HostClient, runID: string) => Promise<InboxItem>
+  terminal: (client: HostClient, runID: string) => Promise<FlowRunSnapshot>
+  subscribe: (client: HostClient) => Promise<FlowDaemonSubscription>
+  answerPrompt: (index: number, result: PromptAnswer) => Promise<void>
+}
 
 function records<T>(path: string): Array<T> {
   if (!existsSync(path)) return []
@@ -70,7 +96,7 @@ export async function startFlowDaemonFixture(
     flushIntervalMs?: number
     otlp?: { endpoint: string }
   } = {},
-) {
+): Promise<FlowDaemonFixture> {
   const profile = createTestProfile('mokei', { baseDir: '/tmp' })
   const directory = profile.dir
   const socketPath = join(directory, 'daemon.sock')
@@ -253,7 +279,7 @@ export async function startFlowDaemonFixture(
     if (errors.length) throw new AggregateError(errors, 'Fixture cleanup failed')
   }
 
-  const fixture = {
+  const fixture: FlowDaemonFixture = {
     directory,
     socketPath,
     pidPath,
@@ -273,7 +299,7 @@ export async function startFlowDaemonFixture(
       desktopRecords().flatMap((record) =>
         record.type === 'notification' && record.message != null ? [record.message] : [],
       ),
-    readDatabase() {
+    readDatabase(): FlowDaemonDatabase {
       // This isolated reader sees committed WAL records and never migrates or writes the database.
       const db = new DatabaseSync(databasePath, { readOnly: true })
       try {
@@ -292,7 +318,7 @@ export async function startFlowDaemonFixture(
         db.close()
       }
     },
-    async readTrace(traceID: string): ReturnType<TraceStore['getTrace']> {
+    async readTrace(traceID: string): Promise<StoredTrace> {
       // Raw read-only SQL keeps the reader from ever migrating or writing the database.
       const db = new DatabaseSync(databasePath, { readOnly: true })
       try {

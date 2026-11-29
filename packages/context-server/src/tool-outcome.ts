@@ -1,6 +1,6 @@
 import { type CallToolResult, INTERNAL_ERROR, inferSchemaDraft } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
-import { createValidator, type Schema } from '@sozai/schema'
+import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
 import { ToolInputValidationError, ToolOutputValidationError } from './definitions.js'
 import type { GenericToolDefinition } from './types.js'
@@ -11,7 +11,7 @@ export type SettledToolOutcome =
   | { result: CallToolResult }
   | { error: { code: number; message: string; data?: unknown } }
 
-const outputValidators = new WeakMap<GenericToolDefinition, ReturnType<typeof createValidator>>()
+const outputValidators = new WeakMap<GenericToolDefinition, Validator<unknown>>()
 
 export function finalizeToolResult(
   tool: GenericToolDefinition,

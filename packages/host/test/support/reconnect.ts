@@ -17,6 +17,7 @@
  */
 import type * as EnkakuTransport from '@enkaku/transport'
 import type * as ContextClientModule from '@mokei/context-client'
+import type { CallToolResult, ListToolsRequest } from '@mokei/context-protocol'
 import type { ServerConfig } from '@mokei/context-server'
 
 import type { ContextHost } from '../../src/host.js'
@@ -58,8 +59,8 @@ export async function mockTransportModule(
 ): Promise<typeof EnkakuTransport> {
   const original = await importOriginal()
   class TrackedDirectTransports<R, W> extends original.DirectTransports<R, W> {
-    constructor(...args: ConstructorParameters<typeof original.DirectTransports>) {
-      super(...args)
+    constructor(options?: EnkakuTransport.DirectTransportsOptions) {
+      super(options)
       tracked.pairs.set(this.client, this)
     }
   }
@@ -72,7 +73,7 @@ export async function mockClientModule(
   const original = await importOriginal()
   type Client = InstanceType<typeof original.ContextClient>
   class TrackedClient extends original.ContextClient {
-    constructor(params: ConstructorParameters<typeof original.ContextClient>[0]) {
+    constructor(params: ContextClientModule.ClientParams) {
       super(params)
       tracked.transports.set(this, params.transport)
       tracked.clients.push(this)
@@ -89,10 +90,10 @@ export async function mockClientModule(
       }) as Client['callTool']
     }
 
-    override async listTools(...args: Parameters<Client['listTools']>) {
+    override async listTools(params?: ContextClientModule.ListParams<ListToolsRequest['params']>) {
       const hook = tracked.beforeListTools
       if (hook != null) await hook(this)
-      const result = await super.listTools(...args)
+      const result = await super.listTools(params)
       const after = tracked.afterListTools
       if (after != null) await after(this)
       return result
@@ -112,7 +113,13 @@ export async function loseServer(host: ContextHost, key: string): Promise<void> 
   await pairOf(host, key).server.dispose()
 }
 
-export function tool(description: string) {
+export type TestTool = {
+  description: string
+  inputSchema: { type: 'object' }
+  handler: () => CallToolResult
+}
+
+export function tool(description: string): TestTool {
   return {
     description,
     inputSchema: { type: 'object' as const },

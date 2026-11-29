@@ -8,9 +8,11 @@ import {
   isLocalToolID,
 } from '@mokei/host'
 import type {
+  AggregatedMessage,
   ClientToolMessage,
   FunctionToolCall,
   Message,
+  MessagePart,
   ProviderTypes,
   RetryInfo,
 } from '@mokei/model-provider'
@@ -463,7 +465,10 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         // the turn is aborted or times out. On abort we close the provider
         // stream (releases the reader / HTTP connection) and throw; the catch
         // below emits the timeout/error event.
-        type Pulled = Awaited<ReturnType<typeof chatTurn.next>>
+        type Pulled = IteratorResult<
+          MessagePart<T['MessagePart'], T['ToolCall']>,
+          AggregatedMessage<T['ToolCall']>
+        >
         // The pull in flight, kept across retry wake-ups so no chunk is requested twice.
         let pending: Promise<Pulled> | undefined
         const pull = (): Promise<Pulled | { retry: RetryInfo }> => {

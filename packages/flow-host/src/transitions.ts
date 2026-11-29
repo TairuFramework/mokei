@@ -33,6 +33,8 @@ export async function transition(
   throw new Error('Unreachable transition retry state')
 }
 
-export function createRunQueue(): { run<T>(runID: string, work: () => Promise<T>): Promise<T> } {
+export type RunQueue = { run<T>(runID: string, work: () => Promise<T>): Promise<T> }
+
+export function createRunQueue(): RunQueue {
   return createKeyedQueue<string>()
 }

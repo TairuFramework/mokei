@@ -6,10 +6,10 @@ import {
   createOAuthMiddleware,
   tokenStoreKey,
 } from '@mokei/http-client'
-import { createRuntime } from '@sozai/runtime'
+import { createRuntime, type Runtime } from '@sozai/runtime'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { ContextHost } from '../src/index.js'
+import { ContextHost, type HTTPContextParams } from '../src/index.js'
 import { nextEvent, record } from './support/reconnect.js'
 
 // Lets a test hide the transport's connection events from the host, so a loss is only seen
@@ -56,7 +56,17 @@ const tools = [
  * An in-memory `2025-11-25` Streamable HTTP server behind a runtime fetch stub. Each
  * `initialize` opens a new session (`s1`, `s2`, ...); `tools/call` answers with its session.
  */
-function server() {
+type TestServer = {
+  requests: Array<Incoming>
+  expired: Set<string>
+  sessions: () => number
+  runtime: Runtime
+  /** Applies `next` until it returns a value for a request, then stops. */
+  once: (next: Override) => void
+  always: (next: Override | undefined) => void
+}
+
+function server(): TestServer {
   const requests: Array<Incoming> = []
   const expired = new Set<string>()
   let sessions = 0
@@ -129,10 +139,7 @@ function server() {
 
 const hosts: Array<ContextHost> = []
 
-async function connect(
-  env: ReturnType<typeof server>,
-  extra: Partial<Parameters<ContextHost['addHTTPContext']>[0]> = {},
-) {
+async function connect(env: TestServer, extra: Partial<HTTPContextParams> = {}) {
   const host = new ContextHost()
   hosts.push(host)
   const events = record(host)

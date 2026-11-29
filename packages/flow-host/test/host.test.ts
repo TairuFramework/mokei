@@ -1,4 +1,4 @@
-import type { CallToolResult, CreateTaskResult } from '@mokei/context-protocol'
+import type { CallToolResult, CreateTaskResult, TasksGetResult } from '@mokei/context-protocol'
 import type { JSONValue } from '@mokei/context-server'
 import { createMemoryTaskStore } from '@mokei/context-server'
 import * as wiringModule from '@mokei/decision-flow-server'
@@ -14,7 +14,14 @@ import {
 import { createFlowHost } from '../src/host.js'
 import { createMemoryRunStore } from '../src/run-store.js'
 import type { FlowHost, RunRecord, RunState } from '../src/types.js'
-import { createFixture, deferred, echoFlow, emptyFlow } from './fixture.js'
+import {
+  createFixture,
+  deferred,
+  echoFlow,
+  emptyFlow,
+  type Fixture,
+  type FixtureParams,
+} from './fixture.js'
 
 const taskBase = {
   taskId: 'task',
@@ -32,12 +39,12 @@ type ToolClient = {
   }): Promise<CallToolResult | CreateTaskResult>
 }
 
-const fixtures: Array<Awaited<ReturnType<typeof createFixture>>> = []
+const fixtures: Array<Fixture> = []
 afterEach(async () => {
   vi.restoreAllMocks()
   await Promise.all(fixtures.splice(0).map((f) => f.dispose()))
 })
-async function fixture(params: Parameters<typeof createFixture>[0] = {}) {
+async function fixture(params: FixtureParams = {}) {
   const f = await createFixture(params)
   fixtures.push(f)
   return f
@@ -265,7 +272,7 @@ test('cancel working, terminal and unknown runs', async () => {
 test('late polls cannot move a terminal run', async () => {
   const { host, session } = await fixture({ allow: ['local:*'] })
   const client = session.contextHost.getContext('flow').client
-  const gate = deferred<Awaited<ReturnType<typeof client.tasks.get>>>()
+  const gate = deferred<TasksGetResult>()
   const entered = deferred<void>()
   const original = client.tasks.get.bind(client.tasks)
   vi.spyOn(client.tasks, 'get').mockImplementationOnce(() => {

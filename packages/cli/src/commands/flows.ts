@@ -6,7 +6,7 @@ import { createFlowControlServer } from '@mokei/flow-client'
 import { withCommandSignal } from '@tejika/cli'
 import { Command } from 'commander'
 
-import { connectFlowControl } from '../flow-control.js'
+import { connectFlowControl, type FlowControlConnection } from '../flow-control.js'
 import { withSocketPath } from '../options.js'
 import { addJSONOption, fail, parseJSONArg, printJSON } from '../output.js'
 import { withControl } from '../with-control.js'
@@ -49,7 +49,7 @@ async function runCheck(file: string, options: CommandOptions): Promise<void> {
 }
 
 async function runMCP(options: CommandOptions): Promise<void> {
-  let connection: Awaited<ReturnType<typeof connectFlowControl>> | undefined
+  let connection: FlowControlConnection | undefined
   try {
     connection = await connectFlowControl({ socketPath: options.socketPath, autoStart: true })
     const server = serveProcess(

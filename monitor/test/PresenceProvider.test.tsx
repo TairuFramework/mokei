@@ -1,7 +1,7 @@
 import type { FlowEvent } from '@mokei/flow-client'
 import type { MonitorPresenceReceive } from '@mokei/host-protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, type Mock, test, vi } from 'vitest'
 
 import { FlowContext, type FlowContextValue } from '../src/flow/FlowProvider.js'
 import { PresenceProvider, usePresence } from '../src/presence/PresenceProvider.js'
@@ -16,7 +16,7 @@ vi.mock('@mantine/notifications', () => ({ notifications: { show, hide } }))
 let permission: NotificationPermission
 let visible: DocumentVisibilityState
 let permissionStatus: EventTarget
-let notices: Array<{ close: ReturnType<typeof vi.fn>; onclick: (() => void) | null }>
+let notices: Array<{ close: Mock; onclick: (() => void) | null }>
 beforeEach(() => {
   vi.useFakeTimers()
   permission = 'granted'
@@ -60,8 +60,8 @@ afterEach(() => {
 function fixture() {
   const channels: Array<{
     controller: ReadableStreamDefaultController<MonitorPresenceReceive>
-    send: ReturnType<typeof vi.fn>
-    close: ReturnType<typeof vi.fn>
+    send: Mock
+    close: Mock
   }> = []
   const listeners = new Set<(event: FlowEvent) => void>()
   const list = vi.fn(async () => [{ id: 'item' }])

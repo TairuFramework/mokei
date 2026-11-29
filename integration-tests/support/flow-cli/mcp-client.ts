@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { NodeStreamsTransport } from '@enkaku/node-streams'
 import { type ClientTransport, ContextClient } from '@mokei/context-client'
 
@@ -12,14 +12,23 @@ export type ToolResult = {
   isError?: boolean
 }
 
-export type MCPConnection = Awaited<ReturnType<typeof connectMCP>>
+export type MCPExit = { code: number | null; signal: NodeJS.Signals | null }
+
+export type MCPConnection = {
+  client: ContextClient
+  child: ChildProcessWithoutNullStreams
+  call: (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => Promise<ToolResult>
+  exited: Promise<MCPExit>
+  stderr: () => string
+  dispose: () => Promise<void>
+}
 
 /**
  * Spawns `mokei flows mcp -s <socketPath>` and connects a `ContextClient` over its stdio.
  * `exited` settles with the process exit; `dispose` closes the client, then kills the process if
  * it has not exited on its own.
  */
-export async function connectMCP(env: CLIEnv, socketPath: string) {
+export async function connectMCP(env: CLIEnv, socketPath: string): Promise<MCPConnection> {
   const child = spawn(process.execPath, [CLI_BINARY, 'flows', 'mcp', '-s', socketPath], {
     cwd: CLI_CWD,
     env: { ...process.env, ...env },
@@ -31,7 +40,7 @@ export async function connectMCP(env: CLIEnv, socketPath: string) {
   })
   // A dead child turns a late client write into EPIPE; the test reports the exit instead.
   child.stdin.on('error', () => {})
-  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+  const exited = new Promise<MCPExit>((resolve) => {
     child.once('exit', (code, signal) => resolve({ code, signal }))
   })
   const transport = new NodeStreamsTransport({

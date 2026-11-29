@@ -4,13 +4,15 @@ import { pruneRuns } from '@mokei/flow-host'
 
 import { getFlowReporter } from './report.js'
 
+export type RetentionHandle = { stop(): Promise<void> }
+
 export function startRetention(params: {
   runStore: RunStore
   taskStore: TaskStore
   traceStore: TraceStore
   days: number
   intervalMs?: number
-}): { stop(): Promise<void> } {
+}): RetentionHandle {
   const { runStore, taskStore, traceStore, days, intervalMs = 86400000 } = params
   const report = getFlowReporter('@mokei/flow-host')
   let running: Promise<void> | undefined

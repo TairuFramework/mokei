@@ -2,7 +2,9 @@ import { HandlerError, type ProcedureHandlers } from '@enkaku/server'
 import type { MonitorProcedure, Protocol } from '@mokei/host-protocol'
 
 import {
+  type MonitorAttachment,
   MonitorAttachmentNotFoundError,
+  type MonitorConnection,
   type MonitorPresence,
   MonitorURLError,
 } from './monitor-presence.js'
@@ -13,7 +15,7 @@ export function createMonitorHandlers(presence: MonitorPresence): MonitorHandler
   return {
     'monitor.attach': async ({ param, signal, writable }) => {
       if (signal.aborted) return
-      let attachment: ReturnType<MonitorPresence['attach']>
+      let attachment: MonitorAttachment
       try {
         attachment = presence.attach(param.url)
       } catch (error) {
@@ -50,7 +52,7 @@ export function createMonitorHandlers(presence: MonitorPresence): MonitorHandler
       const controller = new AbortController()
       const abort = () => controller.abort()
       const writer = writable.getWriter()
-      let connection: ReturnType<MonitorPresence['connect']>
+      let connection: MonitorConnection
       try {
         connection = presence.connect(param.attachmentID, {
           send: (message) => {

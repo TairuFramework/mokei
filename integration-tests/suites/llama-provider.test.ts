@@ -1,4 +1,5 @@
-import { LlamaProvider } from '@mokei/llama-provider'
+import { type ChatResponseChunk, LlamaProvider, type ToolCall } from '@mokei/llama-provider'
+import type { StreamChatRequest } from '@mokei/model-provider'
 import { describe, expect, test } from 'vitest'
 
 const GGUF = process.env.MOKEI_LLAMA_GGUF
@@ -10,7 +11,9 @@ type StreamPart = {
   toolCalls?: Array<{ name: string }>
 }
 
-async function drain(request: ReturnType<LlamaProvider['streamChat']>): Promise<Array<StreamPart>> {
+async function drain(
+  request: StreamChatRequest<ChatResponseChunk, ToolCall>,
+): Promise<Array<StreamPart>> {
   const stream = await request
   const reader = stream.getReader()
   const parts: Array<StreamPart> = []

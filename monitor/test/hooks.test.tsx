@@ -1,4 +1,10 @@
-import type { FlowControl, FlowEvent, RunListFilter } from '@mokei/flow-client'
+import type {
+  FlowControl,
+  FlowEvent,
+  FlowRunSnapshot,
+  InboxItem,
+  RunListFilter,
+} from '@mokei/flow-client'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -79,7 +85,7 @@ test('refresh keeps the current list until the new snapshot lands', async () => 
   const f = fixture()
   const { result } = renderHook(() => useRuns(), { wrapper: f.wrapper })
   await waitFor(() => expect(result.current.loading).toBe(false))
-  const snapshot = deferred<Array<ReturnType<typeof run>>>()
+  const snapshot = deferred<Array<FlowRunSnapshot>>()
   vi.mocked(f.control.runs.list).mockReturnValue(snapshot.promise)
   act(() => result.current.refresh())
   expect(result.current.runs).toEqual([run()])
@@ -91,8 +97,8 @@ test('refresh keeps the current list until the new snapshot lands', async () => 
 
 test('a rejected snapshot drains buffered IDs and newer live events win over their reads', async () => {
   const f = fixture()
-  const snapshot = deferred<Array<ReturnType<typeof run>>>()
-  const affected = deferred<ReturnType<typeof run>>()
+  const snapshot = deferred<Array<FlowRunSnapshot>>()
+  const affected = deferred<FlowRunSnapshot>()
   const error = new Error('Snapshot unavailable')
   vi.mocked(f.control.runs.list).mockReturnValue(snapshot.promise)
   vi.mocked(f.control.runs.get).mockReturnValue(affected.promise)
@@ -157,7 +163,7 @@ test('a limited list ignores runs outside its page leaving the filter', async ()
 
 test('buffered run events re-read affected IDs rather than replay stale data', async () => {
   const f = fixture()
-  const snapshot = deferred<Array<ReturnType<typeof run>>>()
+  const snapshot = deferred<Array<FlowRunSnapshot>>()
   vi.mocked(f.control.runs.list).mockReturnValue(snapshot.promise)
   vi.mocked(f.control.runs.get).mockResolvedValue(run('run-1', 'completed'))
   const { result } = renderHook(() => useRuns(), { wrapper: f.wrapper })
@@ -172,7 +178,7 @@ test('buffered run events re-read affected IDs rather than replay stale data', a
 
 test('live run events win over an affected-ID read in flight', async () => {
   const f = fixture()
-  const affected = deferred<ReturnType<typeof run>>()
+  const affected = deferred<FlowRunSnapshot>()
   vi.mocked(f.control.runs.get).mockReturnValue(affected.promise)
   const { result } = renderHook(() => useRun('run-1'), { wrapper: f.wrapper })
   act(() => {
@@ -183,8 +189,8 @@ test('live run events win over an affected-ID read in flight', async () => {
   })
   await waitFor(() => expect(result.current.loading).toBe(false))
   // A fresh snapshot buffers an event, then re-reads the affected run.
-  const read = deferred<ReturnType<typeof run>>()
-  const next = deferred<ReturnType<typeof run>>()
+  const read = deferred<FlowRunSnapshot>()
+  const next = deferred<FlowRunSnapshot>()
   vi.mocked(f.control.runs.get).mockReturnValueOnce(read.promise).mockReturnValueOnce(next.promise)
   act(() => {
     result.current.refresh()
@@ -206,7 +212,7 @@ test('live run events win over an affected-ID read in flight', async () => {
 
 test('filter changes discard an older list and live events respect the filter', async () => {
   const f = fixture()
-  const old = deferred<Array<ReturnType<typeof run>>>()
+  const old = deferred<Array<FlowRunSnapshot>>()
   vi.mocked(f.control.runs.list)
     .mockReturnValueOnce(old.promise)
     .mockResolvedValue([run('run-2', 'completed')])
@@ -227,7 +233,7 @@ test('filter changes discard an older list and live events respect the filter', 
 
 test('epoch changes discard an old run detail read', async () => {
   const f = fixture()
-  const old = deferred<ReturnType<typeof run>>()
+  const old = deferred<FlowRunSnapshot>()
   vi.mocked(f.control.runs.get)
     .mockReturnValueOnce(old.promise)
     .mockResolvedValue(run('run-1', 'completed'))
@@ -243,7 +249,7 @@ test('epoch changes discard an old run detail read', async () => {
 
 test('inbox settlement during a snapshot cannot be resurrected on refresh', async () => {
   const f = fixture()
-  const snapshot = deferred<Array<ReturnType<typeof item>>>()
+  const snapshot = deferred<Array<InboxItem>>()
   vi.mocked(f.control.inbox.list).mockReturnValueOnce(snapshot.promise).mockResolvedValue([item()])
   const { result } = renderHook(() => useInbox(), { wrapper: f.wrapper })
   act(() => {
@@ -264,7 +270,7 @@ test('inbox settlement during a snapshot cannot be resurrected on refresh', asyn
 
 test('a buffered added inbox item is re-read and detail observes settlement', async () => {
   const f = fixture()
-  const snapshot = deferred<ReturnType<typeof item>>()
+  const snapshot = deferred<InboxItem>()
   vi.mocked(f.control.inbox.get).mockReturnValueOnce(snapshot.promise).mockResolvedValue(item())
   const { result } = renderHook(() => useInboxItem('item-1'), { wrapper: f.wrapper })
   act(() => {

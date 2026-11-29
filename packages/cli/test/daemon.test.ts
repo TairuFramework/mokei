@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type * as NodeStreamsExports from '@enkaku/node-streams'
 import { createTransportStream } from '@enkaku/node-streams'
 import type * as AppNodeExports from '@mokei/app-node'
+import type { MokeiTelemetryParams } from '@mokei/app-node'
 import type * as FlowHostNodeExports from '@mokei/flow-host-node'
 import { createFlowService, type FlowService, type FlowServiceParams } from '@mokei/flow-host-node'
 import {
@@ -35,7 +36,7 @@ vi.mock('@mokei/app-node', async (importOriginal) => {
   const actual = await importOriginal<typeof AppNodeExports>()
   return {
     ...actual,
-    setupMokeiTelemetry: vi.fn((params: Parameters<typeof actual.setupMokeiTelemetry>[0]) => {
+    setupMokeiTelemetry: vi.fn((params: MokeiTelemetryParams) => {
       const recorder = new actual.LocalTraceRecorder(params)
       return { recorder, dispose: () => recorder.shutdown() }
     }),

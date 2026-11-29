@@ -23,6 +23,7 @@ export { createFlowRegistry, type FlowRegistry } from './registry.js'
 export {
   type ApprovalHook,
   createDecisionFlowServer,
+  type DecisionFlowServer,
   type DecisionFlowServerParams,
 } from './server.js'
 export {
@@ -30,6 +31,7 @@ export {
   hostToolCaller,
   type ToolCaller,
   type ToolCallOutcome,
+  type ToolCallParams,
   ToolUnavailableError,
 } from './tool-caller.js'
 export { type ToolNode, toolKind } from './tool-node.js'
@@ -40,4 +42,5 @@ export {
   type DecisionFlowWiring,
   type FlowApprovalRequest,
   type FlowApprovalStrategy,
+  type ToolApprovalResult,
 } from './wiring.js'

@@ -31,7 +31,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * An MCP endpoint behind OAuth: 401 until `Bearer fresh`, then JSON-RPC answers. `token`
  * overrides the token endpoint (default: issues `fresh`).
  */
-function server(options: { token?: (init?: RequestInit) => Promise<Response> } = {}) {
+type FetchStub = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+
+function server(options: { token?: (init?: RequestInit) => Promise<Response> } = {}): FetchStub {
   return async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     if (init?.signal?.aborted) throw init.signal.reason
     const url = String(input)
@@ -109,7 +111,7 @@ function neverHandler(seen: { signal?: AbortSignal }): AuthorizationHandler {
   }
 }
 
-function transportWith(fetch: ReturnType<typeof server>, handler: AuthorizationHandler) {
+function transportWith(fetch: FetchStub, handler: AuthorizationHandler) {
   return new HTTPTransport({
     url: RESOURCE,
     timeout: 50,

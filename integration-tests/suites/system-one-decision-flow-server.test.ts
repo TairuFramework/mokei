@@ -4,10 +4,11 @@ import { afterEach, describe, expect, inject, test } from 'vitest'
 
 import {
   createDecisionFlowFixture,
+  type DecisionFlowFixture,
   decisionFlowProvider,
 } from '../support/interop/decision-flow-fixture.ts'
 
-const fixtures: Array<Awaited<ReturnType<typeof createDecisionFlowFixture>>> = []
+const fixtures: Array<DecisionFlowFixture> = []
 
 afterEach(async () => {
   for (const fixture of fixtures.splice(0)) await fixture.dispose()

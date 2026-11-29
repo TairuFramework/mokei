@@ -1,9 +1,10 @@
 import type { FunctionToolCall } from '@mokei/model-provider'
+import type { AgentEvent } from '@mokei/session'
 import { describe, expect, test } from 'vitest'
 
 import { initialTurnState, type TurnState, turnReducer } from '../../src/chat/turn-reducer.js'
 
-function apply(events: Array<Parameters<typeof turnReducer>[1]>): TurnState {
+function apply(events: Array<AgentEvent>): TurnState {
   return events.reduce((s, e) => turnReducer(s, e), initialTurnState())
 }
 

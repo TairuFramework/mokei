@@ -10,12 +10,12 @@ import { lazy } from '@sozai/async'
 import { FlowConfigError, loadFlowConfig } from './config.js'
 import type { FlowDesktopAdapter, FlowDesktopController } from './desktop.js'
 import { createFlowDesktopController } from './desktop.js'
-import { FlowFileError, loadFlowDirs } from './flow-dirs.js'
+import { type FlowDirsResult, FlowFileError, loadFlowDirs } from './flow-dirs.js'
 import type { MonitorPresence } from './monitor-presence.js'
 import { createMonitorSurface } from './monitor-surface.js'
 import { createNativeSurface } from './native-surface.js'
 import { getFlowReporter } from './report.js'
-import { startRetention } from './retention.js'
+import { type RetentionHandle, startRetention } from './retention.js'
 import { getFlowRunStore } from './run-store.js'
 import { getFlowTaskStore } from './task-store.js'
 import { createFlowTraceStore, type FlowTraceStoreParams } from './trace-store.js'
@@ -219,7 +219,7 @@ export function createFlowServiceWithDependencies(
   let session: NodeSession | undefined
   let host: FlowHost | undefined
   let desktop: FlowDesktopController | undefined
-  let retention: ReturnType<typeof startRetention> | undefined
+  let retention: RetentionHandle | undefined
   let resources: FlowResources | undefined
   const operations = new Set<Promise<unknown>>()
   const cleanupErrors: Array<unknown> = []
@@ -261,7 +261,7 @@ export function createFlowServiceWithDependencies(
   async function initialize(): Promise<void> {
     if (stopping) return
     let stage = 'load configuration'
-    let loaded: Awaited<ReturnType<typeof loadFlowDirs>> | undefined
+    let loaded: FlowDirsResult | undefined
     publishStatus()
     try {
       if (stopping) return

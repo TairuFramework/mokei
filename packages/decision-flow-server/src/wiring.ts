@@ -1,9 +1,14 @@
-import { createTaskManager, type JSONValue, type TaskStore } from '@mokei/context-server'
+import {
+  createTaskManager,
+  type JSONValue,
+  type TaskManager,
+  type TaskStore,
+} from '@mokei/context-server'
 import type { Predictor } from '@mokei/decision-flow'
 import type { ContextHost, ContextTool } from '@mokei/host'
 import type {
   Session,
-  ToolApprovalFn,
+  ToolApprovalDecision,
   ToolApprovalRequest,
   ToolApprovalStrategy,
 } from '@mokei/session'
@@ -18,7 +23,7 @@ import { createGrantStore } from './grants.js'
 import { flowPlan } from './plan.js'
 import { createMCPPredictor, type PredictorFactory } from './predictor.js'
 import { createFlowRegistry, reachableFlows } from './registry.js'
-import { createDecisionFlowServer } from './server.js'
+import { createDecisionFlowServer, type DecisionFlowServer } from './server.js'
 import {
   hostToolCaller,
   markDecisionFlowContext,
@@ -38,11 +43,13 @@ export type FlowApprovalRequest = ToolApprovalRequest & {
   flow?: { id?: string; name: string; inline: boolean; tools: Array<string> }
 }
 
+export type ToolApprovalResult = boolean | ToolApprovalDecision
+
 export type FlowApprovalStrategy =
   | 'auto'
   | 'ask'
   | 'never'
-  | ((request: FlowApprovalRequest) => ReturnType<ToolApprovalFn>)
+  | ((request: FlowApprovalRequest) => Promise<ToolApprovalResult>)
 
 export type DecisionFlowWiring = {
   lookupFlow(flowID: string): FlowDefinition | undefined
@@ -63,14 +70,14 @@ export type AuthorizeResult =
 
 const pendingKeys = new WeakMap<ContextHost, Set<string>>()
 
-function decision(result: Awaited<ReturnType<ToolApprovalFn>>): boolean {
+function decision(result: ToolApprovalResult): boolean {
   return typeof result === 'boolean' ? result : result.approved
 }
 
 function applyStrategy(
   strategy: FlowApprovalStrategy,
   request: FlowApprovalRequest,
-): Promise<Awaited<ReturnType<ToolApprovalFn>>> {
+): Promise<ToolApprovalResult> {
   if (strategy === 'auto') return Promise.resolve(true)
   if (strategy === 'never') {
     return Promise.resolve({ approved: false, reason: 'Tool execution disabled' })
@@ -145,8 +152,8 @@ export async function addDecisionFlow(
   }
   reserved.add(params.key)
   const grants = createGrantStore()
-  let tasks: ReturnType<typeof createTaskManager> | undefined
-  let server: Awaited<ReturnType<typeof createDecisionFlowServer>> | undefined
+  let tasks: TaskManager | undefined
+  let server: DecisionFlowServer | undefined
   let registrationAttempted = false
   markDecisionFlowContext(host, params.key)
   try {

@@ -1,5 +1,5 @@
 import { ContextClient } from '@mokei/context-client'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import { type ClientAssertionSigner, createHTTPClient } from '../src/index.js'
 
@@ -39,7 +39,7 @@ function answerDiscover(
 }
 
 describe('createHTTPClient', () => {
-  let fetchMock: ReturnType<typeof vi.fn>
+  let fetchMock: Mock
 
   beforeEach(() => {
     fetchMock = vi.fn()

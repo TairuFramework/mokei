@@ -3,10 +3,10 @@ import type * as ContextClientModule from '@mokei/context-client'
 import { META_SUBSCRIPTION_ID } from '@mokei/context-protocol'
 import type { ServerConfig } from '@mokei/context-server'
 import { createMemoryTokenStore, createOAuthMiddleware, tokenStoreKey } from '@mokei/http-client'
-import { createRuntime } from '@sozai/runtime'
+import { createRuntime, type Runtime } from '@sozai/runtime'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { ContextHost } from '../src/index.js'
+import { ContextHost, type HTTPContextParams } from '../src/index.js'
 import {
   deferred,
   loseServer,
@@ -39,8 +39,8 @@ vi.mock('@enkaku/transport', async (importOriginal) => {
     importOriginal as () => Promise<typeof EnkakuTransport>,
   )
   class InterceptedDirectTransports<R, W> extends original.DirectTransports<R, W> {
-    constructor(...args: ConstructorParameters<typeof original.DirectTransports>) {
-      super(...args)
+    constructor(options?: EnkakuTransport.DirectTransportsOptions) {
+      super(options)
       const server = this.server as unknown as {
         read(): Promise<ReadableStreamReadResult<unknown>>
         write(message: unknown): Promise<void>
@@ -68,9 +68,10 @@ vi.mock('@mokei/context-client', async (importOriginal) => {
   const original = await mockClientModule(
     importOriginal as () => Promise<typeof ContextClientModule>,
   )
-  type Params = Parameters<InstanceType<typeof original.ContextClient>['subscribeResource']>[0]
   class HookedClient extends original.ContextClient {
-    override async subscribeResource(params: Params): Promise<void> {
+    override async subscribeResource(
+      params: ContextClientModule.ResourceSubscriptionParams,
+    ): Promise<void> {
       await hooks.beforeSubscribe?.(this, params.uri)
       await super.subscribeResource(params)
     }
@@ -350,7 +351,16 @@ function acknowledge(body: Body): Response {
  * A sessionless `2026-07-28` Streamable HTTP server behind a runtime fetch stub. `override`
  * answers a request first; `subscribe` is the `resources.subscribe` capability it advertises.
  */
-function httpServer() {
+type HTTPServer = {
+  listens: Array<Array<string>>
+  state: {
+    subscribe: boolean
+    override: ((body: Body) => Response | 'reject' | undefined) | undefined
+  }
+  runtime: Runtime
+}
+
+function httpServer(): HTTPServer {
   const listens: Array<Array<string>> = []
   const state = {
     subscribe: true,
@@ -401,10 +411,7 @@ function httpServer() {
   return { listens, state, runtime: createRuntime({ fetch: fetch as typeof globalThis.fetch }) }
 }
 
-async function connectHTTP(
-  env: ReturnType<typeof httpServer>,
-  extra: Partial<Parameters<ContextHost['addHTTPContext']>[0]> = {},
-) {
+async function connectHTTP(env: HTTPServer, extra: Partial<HTTPContextParams> = {}) {
   const host = new ContextHost()
   hosts.push(host)
   await host.addHTTPContext({
@@ -420,7 +427,7 @@ async function connectHTTP(
 }
 
 /** Drops the network under one call, then lets the reconnect through. */
-async function reconnectHTTP(host: ContextHost, env: ReturnType<typeof httpServer>) {
+async function reconnectHTTP(host: ContextHost, env: HTTPServer) {
   const previous = env.state.override
   let dropped = false
   env.state.override = (body) => {

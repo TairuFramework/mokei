@@ -3,7 +3,7 @@ import type { OAuthTokenVerifier } from '@teikyo/oauth'
 import { TokenVerificationError } from '@teikyo/oauth'
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { serveHTTP } from '../src/serve.js'
+import { type ServeHTTPResult, serveHTTP } from '../src/serve.js'
 import { mcpHeaders, statelessHeaders } from './mcp-headers.js'
 
 const RESOURCE = 'http://127.0.0.1/mcp'
@@ -30,7 +30,7 @@ const META = {
   'io.modelcontextprotocol/clientInfo': { name: 'scopes-test', version: '1.0.0' },
 }
 
-let server: Awaited<ReturnType<typeof serveHTTP>> | undefined
+let server: ServeHTTPResult | undefined
 
 afterEach(async () => {
   await server?.dispose()

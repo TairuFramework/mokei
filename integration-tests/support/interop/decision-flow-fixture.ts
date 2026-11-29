@@ -1,7 +1,14 @@
-import { createMemoryTaskStore, createTaskManager, createTool } from '@mokei/context-server'
-import { addDecisionFlow } from '@mokei/decision-flow-server'
+import {
+  createMemoryTaskStore,
+  createTaskManager,
+  createTool,
+  type TaskManager,
+  type TaskStore,
+} from '@mokei/context-server'
+import { addDecisionFlow, type DecisionFlowWiring } from '@mokei/decision-flow-server'
 import { createSystemOneConfig } from '@mokei/mcp-system-one'
-import { type AgentSession, Session } from '@mokei/session'
+import type { ModelProvider, ProviderTypes } from '@mokei/model-provider'
+import { Session } from '@mokei/session'
 import { SystemOneClient, type SystemOneResult } from '@mokei/system-one-client'
 import { whenAborted } from '@sozai/async'
 import type { FlowDefinition } from '@sozai/flow-graph'
@@ -31,13 +38,25 @@ const ticketSchema = {
   required: ['ticket'],
 }
 
+export type DecisionFlowFixture = {
+  definition: FlowDefinition
+  tickets: Array<Ticket>
+  session: Session
+  wiring: DecisionFlowWiring
+  ticketStarted: Promise<void>
+  siblingTasks: TaskManager
+  siblingStore: TaskStore
+  flowStore: TaskStore
+  dispose: () => Promise<void>
+}
+
 export async function createDecisionFlowFixture(
   options: {
     pauseTicket?: boolean
     responses?: Array<SystemOneResult>
     client?: SystemOneClient
   } = {},
-) {
+): Promise<DecisionFlowFixture> {
   const tickets: Array<Ticket> = []
   const siblingStore = createMemoryTaskStore()
   const siblingTasks = createTaskManager({ store: siblingStore })
@@ -190,5 +209,5 @@ export function decisionFlowProvider(definition: unknown) {
       inputTokens: 1,
       outputTokens: 1,
     }),
-  } as unknown as ConstructorParameters<typeof AgentSession>[0]['provider']
+  } as unknown as ModelProvider<ProviderTypes>
 }

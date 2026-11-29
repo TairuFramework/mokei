@@ -8,7 +8,7 @@ import { getMokeiLogger } from '@mokei/logger'
 import { InboxAnswerInvalidError, InboxItemNotFoundError } from './errors.js'
 import { isTaskNotFound } from './run-helpers.js'
 import type { RunStore } from './run-store.js'
-import type { createRunQueue } from './transitions.js'
+import type { RunQueue } from './transitions.js'
 import type { FlowHost, FlowHostEvents, InboxItem, InboxOutcome } from './types.js'
 
 type Entry = {
@@ -22,7 +22,7 @@ export function createInbox(params: {
   withRun<T>(runID: string, work: () => T): T
   client: ContextClient
   store: RunStore
-  queue: ReturnType<typeof createRunQueue>
+  queue: RunQueue
   emit<Event extends keyof FlowHostEvents>(event: Event, value: FlowHostEvents[Event]): void
   approve(runID: string, id: string): Promise<void>
   rejectApproval(id: string, outcome: 'declined' | 'cancelled', reason?: string): Promise<void>
