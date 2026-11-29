@@ -7,6 +7,7 @@ import {
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
 import type { RequestAuth } from '@mokei/context-server'
+import { EventEmitter } from '@sozai/event'
 import { createRuntime } from '@sozai/runtime'
 import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
@@ -174,18 +175,13 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
   const store = params.store ?? createMemoryEventStore()
   const runtime = createRuntime()
   const entries = new Map<string, Entry>()
-  const listChangedListeners = new Set<() => void>()
-  const removedListeners = new Set<(name: string) => void>()
+  const events = new EventEmitter<{ listChanged: undefined; removed: string }>()
 
   for (const definition of params.types) {
     entries.set(definition.name, createEntry(definition))
   }
 
-  const listChanged = (): void => {
-    for (const listener of listChangedListeners) {
-      listener()
-    }
-  }
+  const listChanged = (): void => events.fire('listChanged')
 
   const getEntry = (name: string): Entry => {
     const entry = entries.get(name)
@@ -227,9 +223,7 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
       if (!entries.delete(name)) {
         return
       }
-      for (const listener of removedListeners) {
-        listener(name)
-      }
+      events.fire('removed', name)
       // A re-defined type must not replay the removed definition's events to old cursors.
       try {
         const purged = store.purge?.(name)
@@ -251,17 +245,11 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
     },
 
     onListChanged(listener) {
-      listChangedListeners.add(listener)
-      return () => {
-        listChangedListeners.delete(listener)
-      }
+      return events.on('listChanged', listener)
     },
 
     onRemoved(listener) {
-      removedListeners.add(listener)
-      return () => {
-        removedListeners.delete(listener)
-      }
+      return events.on('removed', listener)
     },
 
     validateArguments(name, args) {

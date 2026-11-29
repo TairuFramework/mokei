@@ -1,6 +1,7 @@
 import { EVENTS_ERROR, type EventOccurrence } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
-import { defer, onAbort } from '@sozai/async'
+import { onAbort } from '@sozai/async'
+import { EventEmitter } from '@sozai/event'
 import { createRuntime } from '@sozai/runtime'
 
 /** An occurrence as kept by an `EventStore`, with the cursor resuming after it. */
@@ -64,14 +65,8 @@ export const DEFAULT_MAX_EVENT_AGE_MS = 3_600_000
 
 type Entry = { event: StoredEvent; seq: number; appendedAt: number }
 
-type Tail = {
-  /** An entry was appended to the stream. */
-  appended: () => void
-  /** An entry was evicted from the stream by retention. */
-  evicted: (entry: Entry) => void
-  /** The stream was purged: the tail ends. */
-  purged: () => void
-}
+/** Listeners run synchronously, so a tail sees an eviction before its next pull. */
+type StreamEvents = { appended: undefined; evicted: Entry; purged: undefined }
 
 type Stream = {
   entries: Array<Entry>
@@ -79,7 +74,7 @@ type Stream = {
   evictedThrough: number
   /** Sequence of the newest appended entry, 0 when none was. */
   headSeq: number
-  tails: Set<Tail>
+  events: EventEmitter<StreamEvents>
 }
 
 type Position = { seq: number; known: boolean }
@@ -103,7 +98,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
   const getStream = (name: string): Stream => {
     let stream = streams.get(name)
     if (stream == null) {
-      stream = { entries: [], evictedThrough: 0, headSeq: 0, tails: new Set() }
+      stream = { entries: [], evictedThrough: 0, headSeq: 0, events: new EventEmitter() }
       streams.set(name, stream)
     }
     return stream
@@ -113,9 +108,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
     const evicted = stream.entries.shift()
     if (evicted != null) {
       stream.evictedThrough = evicted.seq
-      for (const tail of stream.tails) {
-        tail.evicted(evicted)
-      }
+      stream.events.fire('evicted', evicted)
     }
   }
 
@@ -196,9 +189,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
         evictFirst(stream)
       }
       prune(stream)
-      for (const tail of stream.tails) {
-        tail.appended()
-      }
+      stream.events.fire('appended')
       return entry.event
     },
 
@@ -257,49 +248,19 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
         )
       }
 
-      let done = false
-      let waiting: (() => void) | null = null
+      // Aborted once the tail ends: drops its listeners and releases a pending pull.
+      const ended = new AbortController()
       let controller: ReadableStreamDefaultController<StoredEvent> | null = null
-      let offAbort = (): void => {}
-      const wake = (): void => {
-        const resolve = waiting
-        waiting = null
-        resolve?.()
-      }
-      /** Unregisters the tail and releases a pending pull; `false` when already done. */
-      const release = (): boolean => {
-        if (done) {
-          return false
-        }
-        done = true
-        stream.tails.delete(tail)
-        offAbort()
-        wake()
-        return true
-      }
       const finish = (error?: RPCError): void => {
-        if (!release()) {
+        if (ended.signal.aborted) {
           return
         }
+        ended.abort()
         if (error == null) {
           controller?.close()
         } else {
           controller?.error(error)
         }
-      }
-      const tail: Tail = {
-        appended: wake,
-        purged: () => finish(),
-        evicted(entry) {
-          if (entry.seq > position && !skips(entry)) {
-            finish(
-              new RPCError({
-                code: EVENTS_ERROR.RESOURCE_EXHAUSTED,
-                message: `Event stream consumer for ${name} fell behind the retained events`,
-              }),
-            )
-          }
-        },
       }
       return new ReadableStream<StoredEvent>(
         {
@@ -309,19 +270,31 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
               finish()
               return
             }
-            stream.tails.add(tail)
-            offAbort = onAbort(signal, () => finish())
+            const listening = { signal: ended.signal }
+            stream.events.on('purged', () => finish(), listening)
+            stream.events.on(
+              'evicted',
+              (entry) => {
+                if (entry.seq > position && !skips(entry)) {
+                  finish(
+                    new RPCError({
+                      code: EVENTS_ERROR.RESOURCE_EXHAUSTED,
+                      message: `Event stream consumer for ${name} fell behind the retained events`,
+                    }),
+                  )
+                }
+              },
+              listening,
+            )
+            const offSignal = onAbort(signal, () => finish())
+            onAbort(ended.signal, offSignal)
           },
           async pull(streamController) {
-            while (!done) {
+            while (!ended.signal.aborted) {
               prune(stream)
-              const next = done ? undefined : firstAfter(stream, position)
+              const next = ended.signal.aborted ? undefined : firstAfter(stream, position)
               if (next == null) {
-                if (!done) {
-                  const woken = defer<void>()
-                  waiting = woken.resolve
-                  await woken.promise
-                }
+                await stream.events.once('appended', { signal: ended.signal }).catch(() => {})
                 continue
               }
               position = next.seq
@@ -332,7 +305,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
             }
           },
           cancel() {
-            release()
+            ended.abort()
           },
         },
         new CountQueuingStrategy({ highWaterMark: 0 }),
@@ -347,9 +320,7 @@ export function createMemoryEventStore(options: MemoryEventStoreOptions = {}): E
       // Kept: `evictedThrough` truncates old cursors; store-wide `lastSeq` keeps them monotonic.
       stream.entries = []
       stream.evictedThrough = stream.headSeq
-      for (const tail of Array.from(stream.tails)) {
-        tail.purged()
-      }
+      stream.events.fire('purged')
     },
 
     async head(name) {

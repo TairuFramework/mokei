@@ -46,6 +46,7 @@
     "@mokei/context-rpc": "workspace:^",
     "@mokei/context-server": "workspace:^",
     "@sozai/async": "catalog:",
+    "@sozai/event": "catalog:",
     "@sozai/runtime": "catalog:",
     "@sozai/schema": "catalog:"
   },
