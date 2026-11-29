@@ -284,6 +284,9 @@ catalogs:
     '@sozai/http-server':
       specifier: ^0.2.2
       version: 0.2.2
+    '@sozai/http-util':
+      specifier: ^0.1.0
+      version: 0.1.0
     '@sozai/json':
       specifier: ^0.3.0
       version: 0.3.0
@@ -1731,6 +1734,9 @@ importers:
       '@sozai/event':
         specifier: 'catalog:'
         version: 0.1.6(@logtape/logtape@2.4.2)
+      '@sozai/http-util':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/runtime':
         specifier: 'catalog:'
         version: 0.1.0
@@ -1817,6 +1823,9 @@ importers:
       '@mokei/context-protocol':
         specifier: workspace:^
         version: link:../context-protocol
+      '@sozai/http-util':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.6
@@ -1954,6 +1963,9 @@ importers:
       '@sozai/async':
         specifier: 'catalog:'
         version: 0.4.3
+      '@sozai/http-util':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.6

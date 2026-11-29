@@ -1,4 +1,5 @@
 import { fetchOAuthJSON, OAuthTokenError } from '@kokuin/oauth'
+import { isLoopbackHost as isLoopbackHostname } from '@sozai/http-util'
 import type { Runtime } from '@sozai/runtime'
 
 import type { FetchLike } from '../transport.js'
@@ -26,14 +27,9 @@ export function parseResourceMetadataURL(header: string | null): string | null {
   return match?.[1] ?? null
 }
 
+/** `localhost`, a `*.localhost` name (RFC 6761) or a loopback address literal. */
 export function isLoopbackHost(hostname: string): boolean {
-  return (
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    hostname === '::1' ||
-    hostname === '[::1]' ||
-    hostname.endsWith('.localhost')
-  )
+  return isLoopbackHostname(hostname) || hostname.toLowerCase().endsWith('.localhost')
 }
 
 /** Whether `u` is `https`, or `http` on a loopback host when `allowLoopback` (the default). The

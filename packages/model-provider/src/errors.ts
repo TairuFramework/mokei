@@ -1,3 +1,4 @@
+import { parseRetryAfter as parseRetryAfterHeader } from '@sozai/http-util'
 /** What went wrong with a provider request, independent of the provider's own error codes. */
 export type ProviderErrorKind =
   /** Too many requests (`429`, a provider rate-limit error) */
@@ -129,13 +130,7 @@ export function parseRetryAfter(
     const value = Number(ms)
     if (ms.trim() !== '' && Number.isFinite(value) && value >= 0) return value
   }
-  const header = headers.get('retry-after')
-  if (header == null || header.trim() === '') return undefined
-  const seconds = Number(header)
-  if (Number.isFinite(seconds)) return seconds >= 0 ? seconds * 1000 : undefined
-  const date = Date.parse(header)
-  if (Number.isNaN(date)) return undefined
-  return Math.max(0, date - now)
+  return parseRetryAfterHeader(headers.get('retry-after')?.trim() ?? null, now)
 }
 
 const CONTEXT_LENGTH_PATTERN =
