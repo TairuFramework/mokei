@@ -206,13 +206,18 @@ export function sentCursors(sent: Array<ClientMessage>, method: string) {
     .map((message) => (message as { params: { cursor: string | null } }).params.cursor)
 }
 
-/** Lets queued I/O and continuations run without moving the (fake) clock. */
-export async function until(condition: () => boolean, tries = 2_000): Promise<void> {
-  for (let i = 0; i < tries; i++) {
-    if (condition()) return
+/**
+ * Lets queued I/O and continuations run without moving the (fake) clock. Bounded by wall time, not
+ * loop turns, so a slow CI runner gets the same budget (tests fake only setTimeout).
+ */
+export async function until(condition: () => boolean, timeoutMs = 5_000): Promise<void> {
+  const deadline = performance.now() + timeoutMs
+  while (!condition()) {
+    if (performance.now() > deadline) {
+      throw new Error('Condition not met')
+    }
     await new Promise((resolve) => setImmediate(resolve))
   }
-  throw new Error('Condition not met')
 }
 
 export const settle = async (): Promise<void> => {
