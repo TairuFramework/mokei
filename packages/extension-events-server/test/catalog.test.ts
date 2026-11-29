@@ -154,15 +154,19 @@ describe('createEventCatalog', () => {
     expect(all.events.map((event) => event.eventId)).toEqual([fresh.eventId])
   })
 
-  test('remove purges after onRemoved and before onListChanged', () => {
+  test('remove purges after removed and before listChanged', () => {
     const order: Array<string> = []
     const store = createMemoryEventStore()
     const purge = vi.fn(() => {
       order.push('purge')
     })
     const catalog = createEventCatalog({ types: [orderCreated], store: { ...store, purge } })
-    catalog.onRemoved(() => order.push('removed'))
-    catalog.onListChanged(() => order.push('listChanged'))
+    catalog.events.on('removed', () => {
+      order.push('removed')
+    })
+    catalog.events.on('listChanged', () => {
+      order.push('listChanged')
+    })
     catalog.remove('order.created')
     expect(purge).toHaveBeenCalledExactlyOnceWith('order.created')
     expect(order).toEqual(['removed', 'purge', 'listChanged'])
@@ -198,10 +202,10 @@ describe('createEventCatalog', () => {
     expect(data.issues[0]?.path).toEqual(['customer'])
   })
 
-  test('define and remove fire onListChanged', () => {
+  test('define and remove fire listChanged', () => {
     const catalog = createEventCatalog({ types: [] })
     const listener = vi.fn()
-    const unsubscribe = catalog.onListChanged(listener)
+    const unsubscribe = catalog.events.on('listChanged', listener)
     catalog.define(orderCreated)
     expect(listener).toHaveBeenCalledTimes(1)
     expect(catalog.get('order.created')?.name).toBe('order.created')
@@ -215,10 +219,10 @@ describe('createEventCatalog', () => {
     expect(listener).toHaveBeenCalledTimes(2)
   })
 
-  test('remove fires onRemoved', () => {
+  test('remove fires removed', () => {
     const catalog = createEventCatalog({ types: [orderCreated] })
     const listener = vi.fn()
-    const unsubscribe = catalog.onRemoved(listener)
+    const unsubscribe = catalog.events.on('removed', listener)
     catalog.remove('order.created')
     expect(listener).toHaveBeenCalledExactlyOnceWith('order.created')
     unsubscribe()

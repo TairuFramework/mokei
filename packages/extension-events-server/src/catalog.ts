@@ -7,7 +7,7 @@ import {
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
 import type { RequestAuth } from '@mokei/context-server'
-import { EventEmitter } from '@sozai/event'
+import { EventEmitter, type EventsSource } from '@sozai/event'
 import { createRuntime } from '@sozai/runtime'
 import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
@@ -31,6 +31,9 @@ export type EventTypeDefinition = {
 
 export type EmitOptions = { eventId?: string; timestamp?: string }
 
+/** Catalog events: `removed` carries the type name and fires before the purge and `listChanged`. */
+export type EventCatalogEvents = { listChanged: undefined; removed: string }
+
 export type EventCatalog = {
   /** Validate `data` against the type's `payloadSchema` and append an occurrence to the store. */
   emit(name: string, data: Record<string, unknown>, options?: EmitOptions): Promise<EventOccurrence>
@@ -44,9 +47,8 @@ export type EventCatalog = {
   remove(name: string): void
   list(): ReadonlyArray<EventType>
   get(name: string): EventTypeDefinition | undefined
-  readonly store: EventStore
-  onListChanged(listener: () => void): () => void
-  onRemoved(listener: (name: string) => void): () => void
+  store: EventStore
+  events: EventsSource<EventCatalogEvents>
   /** Validate subscription arguments; throws RPCError `INVALID_PARAMS` (or `NotFound`). */
   validateArguments(name: string, args: Record<string, unknown>): Record<string, unknown>
 }
@@ -175,13 +177,13 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
   const store = params.store ?? createMemoryEventStore()
   const runtime = createRuntime()
   const entries = new Map<string, Entry>()
-  const events = new EventEmitter<{ listChanged: undefined; removed: string }>()
+  const emitter = new EventEmitter<EventCatalogEvents>()
 
   for (const definition of params.types) {
     entries.set(definition.name, createEntry(definition))
   }
 
-  const listChanged = (): void => events.fire('listChanged')
+  const listChanged = (): void => emitter.fire('listChanged')
 
   const getEntry = (name: string): Entry => {
     const entry = entries.get(name)
@@ -223,7 +225,7 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
       if (!entries.delete(name)) {
         return
       }
-      events.fire('removed', name)
+      emitter.fire('removed', name)
       // A re-defined type must not replay the removed definition's events to old cursors.
       try {
         const purged = store.purge?.(name)
@@ -244,12 +246,8 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
       return entries.get(name)?.definition
     },
 
-    onListChanged(listener) {
-      return events.on('listChanged', listener)
-    },
-
-    onRemoved(listener) {
-      return events.on('removed', listener)
+    get events() {
+      return emitter
     },
 
     validateArguments(name, args) {

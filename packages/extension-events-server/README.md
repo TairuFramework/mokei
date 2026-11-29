@@ -102,7 +102,8 @@ per-POST server.
     `subscriptions/listen` streams opted in with `eventsListChanged`.
 - `createEventCatalog({ types, store? })` - Build an `EventCatalog` from `EventTypeDefinition`s.
   `emit` validates the payload against `payloadSchema`; `define` and `remove` change the served
-  types. Delivery defaults to `poll` and `push`; webhook delivery is not supported. An
+  types. `events` is an `EventsSource` (`@sozai/event`) firing `listChanged` and `removed` (the
+  type name). Delivery defaults to `poll` and `push`; webhook delivery is not supported. An
   `inputSchema` carrying an `x-mcp-header` annotation is rejected.
 - `createMemoryEventStore({ maxEventsPerType?, maxAgeMs? })` - In-memory `EventStore` keeping up
   to 1000 events per type for 1 hour by default. Tails read lazily from the retained events; a

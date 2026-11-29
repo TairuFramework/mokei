@@ -248,7 +248,7 @@ export function eventsServerExtension(
       }
     }
 
-    const offRemoved = catalog.onRemoved((removed) => {
+    const offRemoved = catalog.events.on('removed', (removed) => {
       if (removed === name) {
         void terminate({ code: EVENTS_ERROR.NOT_FOUND, message: `Event type ${name} was removed` })
       }
@@ -317,7 +317,7 @@ export function eventsServerExtension(
     streaming: ['events/stream'],
     listen: { filterKeys: ['eventsListChanged'] },
     attachHub(hub) {
-      return catalog.onListChanged(() => {
+      return catalog.events.on('listChanged', () => {
         void hub
           .notify('eventsListChanged', toNotification(EVENTS_LIST_CHANGED_METHOD, {}))
           .catch(() => {})

@@ -3,6 +3,7 @@ export {
   createEventCatalog,
   type EmitOptions,
   type EventCatalog,
+  type EventCatalogEvents,
   type EventTypeDefinition,
   type EventTypeDelivery,
 } from './catalog.js'
