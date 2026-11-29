@@ -1,12 +1,12 @@
 import type { ProviderTypes } from '@mokei/model-provider'
+import { EventEmitter } from '@sozai/event'
 
 import type { AgentEvent } from './agent-types.js'
 
 /** Ordered events produced outside the async generator's current turn. */
 export class AgentEventChannel<T extends ProviderTypes = ProviderTypes> {
   #events: Array<AgentEvent<T>> = []
-  #waiters = new Set<() => void>()
-  #drainWaiters = new Set<() => void>()
+  #signals = new EventEmitter<{ drained: undefined; event: undefined }>()
   #taken = 0
   #closed = false
 
@@ -31,7 +31,7 @@ export class AgentEventChannel<T extends ProviderTypes = ProviderTypes> {
     if (this.isDrained()) {
       return Promise.resolve()
     }
-    return new Promise((resolve) => this.#drainWaiters.add(resolve))
+    return this.#signals.once('drained')
   }
 
   isDrained(): boolean {
@@ -40,7 +40,7 @@ export class AgentEventChannel<T extends ProviderTypes = ProviderTypes> {
 
   waitForEvent(): Promise<void> {
     if (this.#events.length > 0 || this.#closed) return Promise.resolve()
-    return new Promise((resolve) => this.#waiters.add(resolve))
+    return this.#signals.once('event')
   }
 
   close(): void {
@@ -50,13 +50,11 @@ export class AgentEventChannel<T extends ProviderTypes = ProviderTypes> {
   }
 
   #wake(): void {
-    for (const resolve of this.#waiters) resolve()
-    this.#waiters.clear()
+    this.#signals.fire('event')
   }
 
   #wakeDrain(): void {
     if (!this.#closed && (this.#events.length > 0 || this.#taken > 0)) return
-    for (const resolve of this.#drainWaiters) resolve()
-    this.#drainWaiters.clear()
+    this.#signals.fire('drained')
   }
 }
