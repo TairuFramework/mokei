@@ -83,6 +83,7 @@ import { getMokeiLogger } from '@mokei/logger'
 import type { SpanContext } from '@opentelemetry/api'
 import { ROOT_CONTEXT, trace } from '@opentelemetry/api'
 import { lazy, raceSignal } from '@sozai/async'
+import { EventEmitter } from '@sozai/event'
 import { withActiveContext } from '@sozai/otel'
 import { createValidator, type Schema, type StandardSchemaV1, type Validator } from '@sozai/schema'
 
@@ -116,6 +117,7 @@ import {
   type ListenHandle,
   type ListenHandlers,
   type ListenSettle,
+  listenerErrors,
   SubscriptionDriver,
   type SubscriptionNotification,
   SubscriptionProtocolError,
@@ -372,7 +374,8 @@ export class ContextClient<
   // Extension listen contributions (`onListenNotification`), merged into every listen filter.
   #listenContributions: Set<ListenContribution> = new Set()
   // Per-URI `resources/updated` listeners registered via `onResourceUpdated`.
-  #resourceListeners: Map<string, Set<(notification: SubscriptionNotification) => void>> = new Map()
+  /** Keyed by resource URI. */
+  #resourceListeners = new EventEmitter<Record<string, SubscriptionNotification>>()
   // The filter the server acknowledged on the most recent listen, from the `acknowledged` frame.
   #honoredFilter: SubscriptionFilter | null = null
   #notificationBuffer: Array<HandleNotification> = []
@@ -1160,21 +1163,7 @@ export class ContextClient<
     uri: string,
     listener: (notification: SubscriptionNotification) => void,
   ): () => void {
-    let listeners = this.#resourceListeners.get(uri)
-    if (listeners == null) {
-      listeners = new Set()
-      this.#resourceListeners.set(uri, listeners)
-    }
-    listeners.add(listener)
-    return () => {
-      const set = this.#resourceListeners.get(uri)
-      if (set != null) {
-        set.delete(listener)
-        if (set.size === 0) {
-          this.#resourceListeners.delete(uri)
-        }
-      }
-    }
+    return this.#resourceListeners.on(uri, listener)
   }
 
   /** Discovered server capabilities (`2026-07-28`); `null` before discovery or with a handshake. */
@@ -1447,16 +1436,10 @@ export class ContextClient<
     if (method === 'notifications/resources/updated') {
       const uri = (notification as { params?: { uri?: string } }).params?.uri
       if (uri != null) {
-        const listeners = this.#resourceListeners.get(uri)
-        if (listeners != null) {
-          for (const listener of listeners) {
-            try {
-              listener(notification)
-            } catch (error) {
-              this.#reportSubscriptionError(toError(error))
-            }
-          }
-        }
+        void this.#resourceListeners.emit(uri, notification).catch((error) => {
+          for (const listenerError of listenerErrors(error))
+            this.#reportSubscriptionError(listenerError)
+        })
         // Emitted in addition to the per-URI listeners above and the `#notifications` buffer push
         // below, so a consumer wiring on the client rather than per-URI still sees every update.
         void this.events.emit('resourceUpdated', { uri }).catch(() => {})

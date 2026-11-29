@@ -7,6 +7,7 @@ import type {
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
 import { sleep } from '@sozai/async'
+import { EventEmitter } from '@sozai/event'
 
 import {
   InputRequiredNotSupportedError,
@@ -53,6 +54,9 @@ export type TaskWaiterParams = {
   now?: () => number
 }
 
+/** Listeners run synchronously; `status` listeners catch their own errors. */
+type TaskEntryEvents = { changed: undefined; status: DetailedTask }
+
 type TaskEntry = {
   taskID: string
   count: number
@@ -63,8 +67,7 @@ type TaskEntry = {
   active: boolean
   latest?: DetailedTask
   version: number
-  listeners: Set<() => void>
-  statusListeners: Set<(status: DetailedTask) => void>
+  events: EventEmitter<TaskEntryEvents>
   inputs: Record<string, InputRequest>
   dispatched: Set<string>
   inFlight: Map<string, AbortController>
@@ -100,7 +103,7 @@ export class TaskWaiter {
         this.#wake(entry)
       }
     }
-    if (params.onStatus != null) entry.statusListeners.add(notifyStatus)
+    const offStatus = params.onStatus == null ? null : entry.events.on('status', notifyStatus)
     let seen = 0
     try {
       const accepted = await this.#abortable(entry.acknowledged, params.signal)
@@ -184,7 +187,7 @@ export class TaskWaiter {
       }
       throw error
     } finally {
-      if (params.onStatus != null) entry.statusListeners.delete(notifyStatus)
+      offStatus?.()
       if (params.elicit != null) {
         const index = entry.elicits.indexOf(params.elicit)
         if (index !== -1) entry.elicits.splice(index, 1)
@@ -210,8 +213,7 @@ export class TaskWaiter {
       resolveAcknowledged,
       active: false,
       version: 0,
-      listeners: new Set(),
-      statusListeners: new Set(),
+      events: new EventEmitter(),
       inputs: {},
       dispatched: new Set(),
       inFlight: new Map(),
@@ -257,7 +259,7 @@ export class TaskWaiter {
               return
             }
             if (this.#observe(entry, notification.params)) {
-              for (const listener of entry.statusListeners) listener(notification.params)
+              entry.events.fire('status', notification.params)
             }
           },
           onSettle: () => {
@@ -350,22 +352,12 @@ export class TaskWaiter {
 
   #wake(entry: TaskEntry): void {
     entry.version += 1
-    for (const listener of entry.listeners) listener()
+    entry.events.fire('changed')
   }
 
   async #waitForChange(entry: TaskEntry, seen: number, signal?: AbortSignal): Promise<void> {
     if (entry.version !== seen || !entry.active || entry.inputError != null) return
-    let wake: () => void = () => {}
-    const changed = new Promise<void>((resolve) => {
-      wake = resolve
-      entry.listeners.add(wake)
-      if (entry.version !== seen || !entry.active) wake()
-    })
-    try {
-      await this.#abortable(changed, signal)
-    } finally {
-      entry.listeners.delete(wake)
-    }
+    await entry.events.once('changed', { signal })
   }
 
   async #abortable<Value>(promise: Promise<Value>, signal?: AbortSignal): Promise<Value> {
