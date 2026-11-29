@@ -2,7 +2,7 @@ import { ContextServer, type ServerConfig } from '@mokei/context-server'
 import type { OAuthTokenVerifier } from '@teikyo/oauth'
 import { expect } from 'vitest'
 
-import { serveHTTP } from '../src/serve.js'
+import { type ServeHTTPResult, serveHTTP } from '../src/serve.js'
 import { mcpHeaders } from './mcp-headers.js'
 
 export const RESOURCE = 'http://127.0.0.1/mcp'
@@ -21,10 +21,12 @@ const SERVER_CONFIG: ServerConfig = {
   },
 }
 
+export type GatedMCP = { server: ServeHTTPResult; baseURL: string }
+
 export async function startGatedMCP(
   verifier: OAuthTokenVerifier,
   authorizationServer: string,
-): Promise<{ server: Awaited<ReturnType<typeof serveHTTP>>; baseURL: string }> {
+): Promise<GatedMCP> {
   const server = await serveHTTP({
     createServer: ({ transport }) => new ContextServer({ ...SERVER_CONFIG, transport }),
     port: 0,

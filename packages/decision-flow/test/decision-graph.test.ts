@@ -5,6 +5,7 @@ import {
   createFlowGraph,
   defineNodeKind,
   type FlowDefinition,
+  type FlowGraph,
   type FlowGraphOptions,
   type FlowRetryPolicy,
   retryPolicySchema,
@@ -70,10 +71,7 @@ function makeDecisionDefinition(retry?: FlowRetryPolicy): FlowDefinition {
   } as FlowDefinition
 }
 
-async function startedDecisionPolicy(
-  graph: ReturnType<typeof createDecisionFlowGraph>,
-  retry?: FlowRetryPolicy,
-) {
+async function startedDecisionPolicy(graph: FlowGraph, retry?: FlowRetryPolicy) {
   const run = graph.start({ definition: makeDecisionDefinition(retry), runID: 'retry-test' })
   const first = await run.next()
   return first.value.frames[0]?.attempts.decide?.policy

@@ -7,7 +7,7 @@ import {
   type RunState,
 } from '@sozai/flow-graph'
 import { createValidator } from '@sozai/schema'
-import { describe, expect, inject, test, vi } from 'vitest'
+import { describe, expect, inject, type Mock, test, vi } from 'vitest'
 
 import { readPackageJSON } from '../support/packages.js'
 import type { SystemOneTarget } from '../support/system-one-setup.ts'
@@ -198,7 +198,7 @@ function expectedRoute(results: Record<string, unknown>): Route {
   return 'technical'
 }
 
-function observedRoute(runState: RunState, createTicket: ReturnType<typeof vi.fn>): Route {
+function observedRoute(runState: RunState, createTicket: Mock): Route {
   if (runState.status === 'error') return 'error'
   if (runState.status === 'suspended') return runState.pending?.node as Route
   if (runState.outcome === 'rejected') return 'rejected'

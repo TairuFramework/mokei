@@ -4,6 +4,7 @@ import {
   defineNodeKind,
   type Filter,
   type FlowDefinition,
+  type FlowIssue,
   type NodeKind,
 } from '@sozai/flow-graph'
 import { describe, expect, test } from 'vitest'
@@ -95,7 +96,7 @@ function check(overrides: Record<string, unknown> = {}, extraNodes = {}) {
   }).issues
 }
 
-function issueWithCode(issues: ReturnType<typeof check>, code: string) {
+function issueWithCode(issues: ReadonlyArray<FlowIssue>, code: string) {
   const issue = issues.find((item) => item.code === code)
   if (!issue)
     throw new Error(`Expected issue ${code}; got ${issues.map((item) => item.code).join(', ')}`)

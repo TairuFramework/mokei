@@ -1,11 +1,13 @@
+import type { StoredSpan } from '@hozon/store-telemetry'
+import type { OpenSpan } from '@mokei/host-protocol'
 import { TracerProvider } from '@opentelemetry/sdk-trace'
 import { expect, test } from 'vitest'
 
 import { toOpenSpan, toStoredSpan } from '../src/index.js'
 
 test('public span converters preserve identity and attributes', async () => {
-  const opens: Array<ReturnType<typeof toOpenSpan>> = []
-  const stored: Array<ReturnType<typeof toStoredSpan>> = []
+  const opens: Array<OpenSpan> = []
+  const stored: Array<StoredSpan> = []
   const provider = new TracerProvider({
     spanProcessors: [
       {

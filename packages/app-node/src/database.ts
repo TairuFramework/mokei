@@ -11,9 +11,14 @@ export const mokeiStoreDefinitions = [
   traceIndexStoreDefinition,
 ]
 
-export function openMokeiDatabase(
-  params: { path?: string; stores?: ReadonlyArray<OpenLocalDatabaseParams['stores'][number]> } = {},
-): Promise<HozonDB> {
+export type MokeiDatabaseParams = {
+  path?: string
+  stores?: ReadonlyArray<OpenLocalDatabaseParams['stores'][number]>
+}
+
+export type MokeiDatabase = HozonDB
+
+export function openMokeiDatabase(params: MokeiDatabaseParams = {}): Promise<MokeiDatabase> {
   return openLocalDatabase({
     app: 'mokei',
     tablePrefix: 'mokei',

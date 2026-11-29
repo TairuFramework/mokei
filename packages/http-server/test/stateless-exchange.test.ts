@@ -8,7 +8,7 @@ vi.mock('../src/sse-stream.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/sse-stream.js')>()
   return {
     ...actual,
-    createSSEStream: (...args: Parameters<typeof actual.createSSEStream>) => {
+    createSSEStream: (...args: [highWaterMark?: number]) => {
       createSSEStreamSpy(...args)
       return actual.createSSEStream(...args)
     },

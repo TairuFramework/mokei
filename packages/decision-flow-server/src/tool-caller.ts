@@ -6,14 +6,15 @@ import type { Schema } from '@sozai/schema'
 
 export type CatalogTool = { id: string; inputSchema: Schema; outputSchema?: Schema }
 export type ToolCallOutcome = { result: CallToolResult } | { task: { taskId: string } }
+export type ToolCallParams = {
+  id: string
+  arguments: Record<string, JSONValue>
+  meta: Record<string, JSONValue>
+  signal: AbortSignal
+}
 export type ToolCaller = {
   listTools(): Array<CatalogTool>
-  callTool(params: {
-    id: string
-    arguments: Record<string, JSONValue>
-    meta: Record<string, JSONValue>
-    signal: AbortSignal
-  }): Promise<ToolCallOutcome>
+  callTool(params: ToolCallParams): Promise<ToolCallOutcome>
   waitTask(params: { id: string; taskId: string; signal: AbortSignal }): Promise<CallToolResult>
   cancelTask(params: { id: string; taskId: string }): Promise<void>
 }

@@ -1,6 +1,6 @@
 import type { Client } from '@enkaku/client'
 import type { Protocol } from '@mokei/host-protocol'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import { createRemoteFlowControl, FlowControlError, type FlowEvent } from '../src/index.js'
 
@@ -10,7 +10,7 @@ type StubStream = {
   push(value: unknown): void
   end(): void
   error(reason: unknown): void
-  close: ReturnType<typeof vi.fn>
+  close: Mock
 }
 
 function createStubClient(handlers: Record<string, (config?: unknown) => unknown> = {}) {

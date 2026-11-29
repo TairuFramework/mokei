@@ -3,7 +3,7 @@
  */
 import { act, createElement, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 // `@mokei/host-node`'s barrel re-exports `daemon.js`, whose top-level `fileURLToPath(new
 // URL('./server.js', import.meta.url))` throws under the jsdom pool (`import.meta.url` there
@@ -23,8 +23,8 @@ type Dispatch = (raw: string) => Promise<void>
 
 type Harness = {
   dispatch: Dispatch
-  addContext: ReturnType<typeof vi.fn>
-  addHTTPContext: ReturnType<typeof vi.fn>
+  addContext: Mock
+  addHTTPContext: Mock
   entries: Array<TranscriptEntry>
   unmount: () => void
 }

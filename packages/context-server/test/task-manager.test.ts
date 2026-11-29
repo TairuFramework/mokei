@@ -13,6 +13,7 @@ import {
   InputRequestWithdrawnError,
   type TaskHandle,
   TaskInputKeyReusedError,
+  type TaskManager,
   TaskManagerDisposedError,
 } from '../src/task-manager.js'
 import { createMemoryTaskStore, type TaskRecord, type TaskStore } from '../src/task-store.js'
@@ -193,7 +194,7 @@ describe('task manager', () => {
     const disableContext = installTestContextManager()
     const store = createMemoryTaskStore()
     const first = createTaskManager({ store })
-    let second: ReturnType<typeof createTaskManager> | undefined
+    let second: TaskManager | undefined
     let traceID: string | undefined
     try {
       const created = await first.create({
@@ -229,9 +230,9 @@ describe('task manager', () => {
     const base = createMemoryTaskStore()
     const failure = new Error('Store unavailable')
     let failures = 0
-    const store = {
+    const store: TaskStore = {
       ...base,
-      update: async (...args: Parameters<typeof base.update>) => {
+      update: async (...args) => {
         if (args[1].status === 'working' && failures++ === 0) throw failure
         return base.update(...args)
       },
@@ -266,9 +267,9 @@ describe('task manager', () => {
   test('retries a transient detached settlement failure', async () => {
     const base = createMemoryTaskStore()
     let failures = 0
-    const store = {
+    const store: TaskStore = {
       ...base,
-      update: async (...args: Parameters<typeof base.update>) => {
+      update: async (...args) => {
         if (args[1].status === 'completed' && failures++ < 2) throw new Error('Store unavailable')
         return base.update(...args)
       },
@@ -295,9 +296,9 @@ describe('task manager', () => {
     const base = createMemoryTaskStore()
     const failure = new Error('Store unavailable')
     let attempts = 0
-    const store = {
+    const store: TaskStore = {
       ...base,
-      update: async (...args: Parameters<typeof base.update>) => {
+      update: async (...args) => {
         if (args[1].status === 'completed') {
           attempts++
           throw failure
@@ -748,9 +749,9 @@ describe('task manager', () => {
     try {
       const base = createMemoryTaskStore()
       const failure = new Error('Store unavailable')
-      const store = {
+      const store: TaskStore = {
         ...base,
-        update: async (...args: Parameters<typeof base.update>) => {
+        update: async (...args) => {
           if (args[1].inputs?.at(-1)?.outcome === 'withdrawn') throw failure
           return base.update(...args)
         },
@@ -1347,9 +1348,9 @@ describe('task manager', () => {
     'treats deletion during %s as a missing task',
     async (method) => {
       const base = createMemoryTaskStore()
-      const store = {
+      const store: TaskStore = {
         ...base,
-        update: async (...args: Parameters<typeof base.update>) => {
+        update: async (...args) => {
           await base.delete(args[0])
           return base.update(...args)
         },
@@ -1375,9 +1376,9 @@ describe('task manager', () => {
 
   test('treats deletion during an input update as a missing task', async () => {
     const base = createMemoryTaskStore()
-    const store = {
+    const store: TaskStore = {
       ...base,
-      update: async (...args: Parameters<typeof base.update>) => {
+      update: async (...args) => {
         if (Object.keys(args[1].inputs?.at(-1)?.responses ?? {}).length > 0) {
           await base.delete(args[0])
         }
@@ -1403,9 +1404,9 @@ describe('task manager', () => {
 
   test('handles deletion during detached worker settlement', async () => {
     const base = createMemoryTaskStore()
-    const store = {
+    const store: TaskStore = {
       ...base,
-      update: async (...args: Parameters<typeof base.update>) => {
+      update: async (...args) => {
         if (args[1].status === 'completed') await base.delete(args[0])
         return base.update(...args)
       },
@@ -1425,9 +1426,9 @@ describe('task manager', () => {
   test('handles a failed background expiry sweep', async () => {
     const base = createMemoryTaskStore()
     let scans = 0
-    const store = {
+    const store: TaskStore = {
       ...base,
-      list: async (...args: Parameters<typeof base.list>) => {
+      list: async (...args) => {
         scans++
         if (scans > 1) throw new Error('Store unavailable')
         return base.list(...args)
@@ -1863,7 +1864,7 @@ describe('input waiting and lifecycle', () => {
           if (failing) throw failure
           return base.get(taskID)
         },
-        update: async (...args: Parameters<typeof base.update>) => {
+        update: async (...args) => {
           const updated = await base.update(...args)
           // Every read after the ask commits fails, so only the retry loop can observe it.
           if (updated.status === 'input_required') failing = true
@@ -1941,7 +1942,7 @@ describe('input waiting and lifecycle', () => {
     let failures = 0
     const store: TaskStore = {
       ...base,
-      update: async (...args: Parameters<typeof base.update>) => {
+      update: async (...args) => {
         if (args[1].inputs?.at(-1)?.outcome === 'withdrawn' && failures < 2) {
           failures++
           throw failure

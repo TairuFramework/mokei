@@ -1,7 +1,8 @@
 import type { ProtocolVersion } from '@mokei/context-protocol'
+import type { ContextTool } from '@mokei/host'
 import { createNodeOAuthMiddleware } from '@mokei/host-node'
-import type { Session } from '@mokei/session'
-import type { NodeSession } from '@mokei/session-node'
+import type { AddHTTPContextParams } from '@mokei/session'
+import type { AddContextParams } from '@mokei/session-node'
 import { useCallback } from 'react'
 
 import { resolvePath } from '../../fs.js'
@@ -20,12 +21,8 @@ export type UseSlashCommandsParams = {
   loadModels: () => Promise<Array<{ id: string }>>
   pushEntry: PushEntry
   contexts: Array<string>
-  addContext: (
-    params: Parameters<NodeSession['addContext']>[0],
-  ) => ReturnType<NodeSession['addContext']>
-  addHTTPContext: (
-    params: Parameters<Session['addHTTPContext']>[0],
-  ) => ReturnType<Session['addHTTPContext']>
+  addContext: (params: AddContextParams) => Promise<Array<ContextTool>>
+  addHTTPContext: (params: AddHTTPContextParams) => Promise<Array<ContextTool>>
   submit: (text: string) => Promise<void>
   exit: () => void
   showReasoning: boolean

@@ -3,7 +3,7 @@ import type { FlowDefinition } from '@sozai/flow-graph'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { createLocalFlowControl } from '../src/local-control.js'
-import { createFixture, emptyFlow } from './fixture.js'
+import { createFixture, emptyFlow, type Fixture } from './fixture.js'
 
 const inputFlow: FlowDefinition = {
   id: 'input',
@@ -25,7 +25,7 @@ const inputFlow: FlowDefinition = {
   },
 }
 
-const fixtures: Array<Awaited<ReturnType<typeof createFixture>>> = []
+const fixtures: Array<Fixture> = []
 afterEach(async () => {
   await Promise.all(fixtures.splice(0).map((f) => f.dispose()))
 })

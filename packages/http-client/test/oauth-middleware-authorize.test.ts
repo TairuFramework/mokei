@@ -1,5 +1,5 @@
 import { fromB64U } from '@sozai/codec'
-import { createRuntime, type GetRandomValues } from '@sozai/runtime'
+import { createRuntime, type GetRandomValues, type Runtime } from '@sozai/runtime'
 import { describe, expect, test } from 'vitest'
 
 import { type AuthorizationHandler, createOAuthMiddleware } from '../src/oauth/middleware.js'
@@ -239,7 +239,7 @@ describe('authorization request on @kokuin/oauth', () => {
   const Verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'
   const Challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
 
-  function signIn(runtime?: ReturnType<typeof createRuntime>) {
+  function signIn(runtime?: Runtime) {
     let authorizationURL: URL | undefined
     let tokenBody: URLSearchParams | undefined
     const handler: AuthorizationHandler = {

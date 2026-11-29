@@ -12,14 +12,14 @@
 
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { createServerBridge } from '@enkaku/http-serve'
+import { createServerBridge, type ServerBridge } from '@enkaku/http-serve'
 import { connectSocket, createTransportStream } from '@enkaku/socket'
 import type { ClientMessage, Protocol, ServerMessage } from '@mokei/host-protocol'
 import { Disposer, sleep } from '@sozai/async'
 import { getSocketPath } from '@tejika/env'
 import { createLocalServer, serveStaticSPA } from '@tejika/server'
 
-import { createMonitorFilter, wireMonitorStreams } from './pipes.js'
+import { createMonitorFilter, type MonitorPipes, wireMonitorStreams } from './pipes.js'
 
 export type MonitorParams = {
   socketPath?: string
@@ -31,6 +31,13 @@ export type Monitor = {
   port: number
   token: string
   url: string
+}
+
+type MonitorConnection = {
+  bridge: ServerBridge<Protocol>
+  pipes: MonitorPipes
+  attached: Promise<void>
+  ready: boolean
 }
 
 class MonitorUnavailableError extends Error {
@@ -65,7 +72,7 @@ export async function startMonitor(params: MonitorParams = {}): Promise<Monitor>
     throw new Error('Expected a bearer token from the loopback monitor server')
   }
   const url = new URL(listeningURL).href
-  function connect(stream: typeof socketStream) {
+  function connect(stream: typeof socketStream): MonitorConnection {
     let attachmentID = ''
     const rid = randomUUID()
     const attached = Promise.withResolvers<void>()
@@ -149,7 +156,7 @@ export async function startMonitor(params: MonitorParams = {}): Promise<Monitor>
     }
   }
 
-  let active: ReturnType<typeof connect> | undefined = connect(socketStream)
+  let active: MonitorConnection | undefined = connect(socketStream)
   app.all('/api', async (ctx) => {
     const connection = active
     if (connection == null || !connection.ready)

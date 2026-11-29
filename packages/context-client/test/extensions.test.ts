@@ -1,10 +1,20 @@
 import { DirectTransports } from '@enkaku/transport'
 import type { ClientMessage, ExtensionDefinition, ServerMessage } from '@mokei/context-protocol'
 import { OAUTH_CLIENT_CREDENTIALS, TASKS, TASKS_EXTENSION } from '@mokei/context-protocol'
-import { ContextServer, createTaskManager, createTool } from '@mokei/context-server'
+import {
+  ContextServer,
+  createTaskManager,
+  createTool,
+  type ServerParams,
+} from '@mokei/context-server'
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { ContextClient, ExtensionNotDeclaredError, MethodNotInRevisionError } from '../src/index.js'
+import {
+  type ClientParams,
+  ContextClient,
+  ExtensionNotDeclaredError,
+  MethodNotInRevisionError,
+} from '../src/index.js'
 
 const TEST_EXT: ExtensionDefinition = {
   id: 'dev.mokei/test-ext',
@@ -24,8 +34,8 @@ type Options = {
   tasks?: boolean
   oauthClientCredentials?: boolean
   serverOauthClientCredentials?: boolean
-  clientExtensions?: ConstructorParameters<typeof ContextClient>[0]['_extensions']
-  serverExtensions?: ConstructorParameters<typeof ContextServer>[0]['_extensions']
+  clientExtensions?: ClientParams['_extensions']
+  serverExtensions?: ServerParams['_extensions']
   serverTasks?: boolean
 }
 

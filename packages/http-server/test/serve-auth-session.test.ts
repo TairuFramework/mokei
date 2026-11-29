@@ -3,7 +3,7 @@ import type { OAuthTokenVerifier } from '@teikyo/oauth'
 import { TokenVerificationError } from '@teikyo/oauth'
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { serveHTTP } from '../src/serve.js'
+import { type ServeHTTPResult, serveHTTP } from '../src/serve.js'
 
 const TOKENS: Record<string, { subject: string; scopes: Array<string> }> = {
   'alice-read': { subject: 'alice', scopes: ['read'] },
@@ -26,7 +26,7 @@ const verifier: OAuthTokenVerifier = {
   },
 }
 
-let server: Awaited<ReturnType<typeof serveHTTP>> | undefined
+let server: ServeHTTPResult | undefined
 
 afterEach(async () => {
   await server?.dispose()

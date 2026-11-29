@@ -21,6 +21,7 @@ import { assertType } from '@sozai/schema'
 import type {
   ChatHistoryItem,
   ChatSessionModelFunctions,
+  GbnfJsonSchema,
   Llama,
   LlamaContext,
   LlamaEmbeddingContext,
@@ -363,8 +364,8 @@ export class LlamaProvider extends Disposer implements ModelProvider<LlamaTypes>
         ? {
             ...samplingOptions,
             signal,
-            grammar: await (await this.#getLlama()).createGrammarForJsonSchema(
-              params.output.schema as Parameters<Llama['createGrammarForJsonSchema']>[0],
+            grammar: await (await this.#getLlama()).createGrammarForJsonSchema<GbnfJsonSchema>(
+              params.output.schema as GbnfJsonSchema,
             ),
             onTextChunk: undefined as ((chunk: string) => void) | undefined,
           }

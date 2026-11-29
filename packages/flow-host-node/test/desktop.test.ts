@@ -1,5 +1,5 @@
 import type { ElicitResult } from '@mokei/context-protocol'
-import type { FlowHost, InboxItem, InboxOutcome } from '@mokei/flow-host'
+import type { FlowHost, FlowRunSnapshot, InboxItem, InboxOutcome } from '@mokei/flow-host'
 import { createFlowHost, InboxAnswerInvalidError } from '@mokei/flow-host'
 import { Session } from '@mokei/session'
 import type { FlowDefinition } from '@sozai/flow-graph'
@@ -10,7 +10,7 @@ import { createFlowDesktopController } from '../src/desktop.js'
 import { createMonitorPresence } from '../src/monitor-presence.js'
 import { createMonitorSurface } from '../src/monitor-surface.js'
 import { createNativeSurface } from '../src/native-surface.js'
-import type { InboxSurface } from '../src/surfaces.js'
+import type { InboxSurface, SurfaceDelivery } from '../src/surfaces.js'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -321,7 +321,7 @@ test('unsupported forms and backend failures leave the item pending', async () =
 })
 test('duplicate ownership is rejected before a delayed run lookup completes', async () => {
   const { host, item, connect } = await runtime()
-  const gate = deferred<Awaited<ReturnType<FlowHost['get']>>>()
+  const gate = deferred<FlowRunSnapshot | undefined>()
   const lookup = vi.spyOn(host, 'get').mockReturnValueOnce(gate.promise)
   const { controller } = setup({ host, adapter: { prompt: async () => ({ action: 'cancel' }) } })
   connect(controller)
@@ -728,7 +728,7 @@ test('caller abort withdraws a monitor prompt and immediately releases ownership
 
 test('settlement during delivery wins over fallback and closes a late delivery', async () => {
   const { host, item, connect } = await runtime()
-  const gate = deferred<Awaited<ReturnType<NonNullable<InboxSurface['prompt']>>>>()
+  const gate = deferred<SurfaceDelivery | null>()
   const started = deferred<void>()
   const close = vi.fn()
   const surface: InboxSurface = {

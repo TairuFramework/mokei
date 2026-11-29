@@ -15,6 +15,8 @@ import {
   listPaged,
   MethodNotInRevisionError,
   type PagedResult,
+  type PerRequestElicit,
+  type RequestOptions,
   requireClientExtension,
 } from '../src/index.js'
 
@@ -95,7 +97,7 @@ const pages = (request: ClientRequest): unknown => {
 }
 
 function sendSkillsList(client: ContextClient) {
-  return (params: Record<string, unknown>, options: Parameters<typeof client.request>[2]) =>
+  return (params: Record<string, unknown>, options?: RequestOptions & PerRequestElicit) =>
     client.request('skills/list', params, options) as Promise<PagedResult>
 }
 

@@ -9,9 +9,16 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { createFlowHost } from '../src/host.js'
 import { createMemoryRunStore } from '../src/run-store.js'
 import type { FlowHost, FlowRunSnapshot, InboxItem, RunRecord } from '../src/types.js'
-import { createFixture, deferred, echoFlow, emptyFlow } from './fixture.js'
+import {
+  createFixture,
+  deferred,
+  echoFlow,
+  emptyFlow,
+  type Fixture,
+  type FixtureParams,
+} from './fixture.js'
 
-const fixtures: Array<Awaited<ReturnType<typeof createFixture>>> = []
+const fixtures: Array<Fixture> = []
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -33,7 +40,7 @@ async function admissionClosed(host: FlowHost) {
 function stores() {
   return { runStore: createMemoryRunStore(), taskStore: createMemoryTaskStore() }
 }
-async function fixture(params: Parameters<typeof createFixture>[0]) {
+async function fixture(params: FixtureParams) {
   const f = await createFixture(params)
   fixtures.push(f)
   return f

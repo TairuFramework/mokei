@@ -1,4 +1,5 @@
 import type { CallToolResult, ElicitRequest, ElicitResult, Tool } from '@mokei/context-protocol'
+import type { HostElicitOverride } from '@mokei/host'
 import type {
   AggregatedMessage,
   MessagePart,
@@ -516,7 +517,7 @@ describe('AgentSession elicitation abort', () => {
     const callback = vi.fn(() => ({ action: 'decline' as const }))
     const host = env.session.contextHost
     const install = host.handleElicitation.bind(host)
-    let dispatch: Parameters<typeof host.handleElicitation>[0] | undefined
+    let dispatch: HostElicitOverride | undefined
     const capture = vi.spyOn(host, 'handleElicitation').mockImplementation((handler) => {
       dispatch = handler
       return install(handler)

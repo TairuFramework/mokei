@@ -258,10 +258,10 @@ describe('ContextRPC transport lifecycle', () => {
       StreamEventsTransport
     client.streamEvents = streamEvents
 
-    let unsubscribeSpy: ReturnType<typeof vi.fn<() => void>> | undefined
+    let unsubscribeSpy: Mock<() => void> | undefined
     const realOn = streamEvents.on.bind(streamEvents)
     vi.spyOn(streamEvents, 'on').mockImplementation((...args) => {
-      const off = realOn(...(args as Parameters<typeof realOn>))
+      const off = realOn(...args)
       unsubscribeSpy = vi.fn<() => void>(off)
       return unsubscribeSpy
     })

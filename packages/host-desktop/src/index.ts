@@ -31,6 +31,7 @@ export {
   type DesktopElicitHandler,
   type DesktopElicitOptions,
 } from './elicit-handler.js'
+export type { RequestedSchema } from './form.js'
 export {
   createInputInbox,
   type DesktopElicitRequest,

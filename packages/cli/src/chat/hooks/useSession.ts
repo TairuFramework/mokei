@@ -1,5 +1,5 @@
-import type { Session } from '@mokei/session'
-import type { NodeSession } from '@mokei/session-node'
+import type { AddHTTPContextParams } from '@mokei/session'
+import type { AddContextParams, NodeSession } from '@mokei/session-node'
 import { useCallback, useEffect, useState } from 'react'
 
 export type SessionLike = Pick<
@@ -31,11 +31,11 @@ export function useSession(session: SessionLike) {
   }, [session])
 
   const addContext = useCallback(
-    (params: Parameters<NodeSession['addContext']>[0]) => session.addContext(params),
+    (params: AddContextParams) => session.addContext(params),
     [session],
   )
   const addHTTPContext = useCallback(
-    (params: Parameters<Session['addHTTPContext']>[0]) => session.addHTTPContext(params),
+    (params: AddHTTPContextParams) => session.addHTTPContext(params),
     [session],
   )
   const removeContext = useCallback(

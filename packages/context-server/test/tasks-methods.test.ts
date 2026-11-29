@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { createTool } from '../src/definitions.js'
 import { ContextServer } from '../src/server.js'
-import { createTaskManager, type TaskManager } from '../src/task-manager.js'
+import { createTaskManager, type TaskManager, type TaskWork } from '../src/task-manager.js'
 import { createMemoryTaskStore, type TaskOwner } from '../src/task-store.js'
 import type { GenericToolDefinition } from '../src/types.js'
 
@@ -66,10 +66,7 @@ function setup(tasks?: TaskManager, auth?: TaskOwner, taskTool: GenericToolDefin
   }
 }
 
-async function createTask(
-  manager: TaskManager,
-  work: Parameters<TaskManager['create']>[0]['work'],
-) {
+async function createTask(manager: TaskManager, work: TaskWork) {
   return manager.create({
     toolName: 'echo',
     tool,

@@ -36,6 +36,7 @@ import type {
   ReadResourceRequest,
   ReadResourceResult,
   RequestID,
+  Response,
   Result,
   Root,
   ServerCapabilities,
@@ -83,7 +84,7 @@ import type { SpanContext } from '@opentelemetry/api'
 import { ROOT_CONTEXT, trace } from '@opentelemetry/api'
 import { lazy, raceSignal } from '@sozai/async'
 import { withActiveContext } from '@sozai/otel'
-import { createValidator, type Schema, type Validator } from '@sozai/schema'
+import { createValidator, type Schema, type StandardSchemaV1, type Validator } from '@sozai/schema'
 
 import {
   type ClientTracing,
@@ -692,7 +693,7 @@ export class ContextClient<
   }
 
   /** Validates an inbound frame against the resolved revision's own server-message union. */
-  #validateServerMessage(message: unknown): ReturnType<Validator<ServerMessage>> {
+  #validateServerMessage(message: unknown): StandardSchemaV1.Result<ServerMessage> {
     const protocol = this.#protocol
     return protocol == null
       ? validateAnyServerMessage(message)
@@ -1336,7 +1337,7 @@ export class ContextClient<
     })
   }
 
-  _handleMessage(message: ServerMessage): ReturnType<ContextRPC<ClientTypes>['_handleMessage']> {
+  _handleMessage(message: ServerMessage): Response | null | Promise<Response | null> {
     // RPC consumes cancellation before dispatching notifications to the subclass.
     if (
       message.id == null &&

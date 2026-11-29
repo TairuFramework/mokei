@@ -6,7 +6,7 @@ import { getLogger } from '@sozai/log'
 import { createFileSink } from '@tejika/log'
 import { expect, test, vi } from 'vitest'
 
-import { setupMokeiTelemetry } from '../src/index.js'
+import { type MokeiTelemetry, setupMokeiTelemetry } from '../src/index.js'
 import { useTestStores } from './support/stores.js'
 
 const stores = useTestStores()
@@ -39,7 +39,7 @@ test('exports OTLP spans to a local HTTP receiver', async () => {
   })
   const { db, logStore, telemetryStore } = await stores()
   const port = (server.address() as AddressInfo).port
-  let handle: ReturnType<typeof setupMokeiTelemetry> | undefined
+  let handle: MokeiTelemetry | undefined
   try {
     handle = setupMokeiTelemetry({
       provider: db,

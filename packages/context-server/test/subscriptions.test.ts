@@ -8,7 +8,7 @@ import type {
 import { META_SUBSCRIPTION_ID } from '@mokei/context-protocol'
 import { defer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import type { ServerEvents, ServerParams } from '../src/index.js'
 import { ContextServer } from '../src/index.js'
@@ -309,8 +309,8 @@ function createEntry(
     Pick<SubscriptionEntry, 'connectionID' | 'subscriptionID'>,
 ): {
   entry: SubscriptionEntry
-  deliver: ReturnType<typeof vi.fn>
-  complete: ReturnType<typeof vi.fn>
+  deliver: Mock
+  complete: Mock
 } {
   const deliver = vi.fn(async () => {})
   const complete = vi.fn(async () => {})

@@ -6,9 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@enkaku/client'
 import * as nodeStreams from '@enkaku/node-streams'
-import type { ProcedureHandlers, Server } from '@enkaku/server'
+import type {
+  ChannelHandlerContext,
+  ProcedureHandlers,
+  Server,
+  StreamHandlerContext,
+} from '@enkaku/server'
 import { DirectTransports } from '@enkaku/transport'
 import type {
+  BaseProtocol,
   ClientMessage,
   HostEvent,
   HostEvents,
@@ -26,6 +32,9 @@ import { composeHandlers, serveHostDaemon } from '../src/daemon-server.js'
 import { createHandlers, killChildren } from '../src/server.js'
 import * as spawnModule from '../src/spawn.js'
 import { useTestTracing } from './support/otel.js'
+
+type EventsContext = StreamHandlerContext<BaseProtocol, 'events'>
+type SpawnContext = ChannelHandlerContext<BaseProtocol, 'spawn'>
 
 const { exporter } = useTestTracing()
 
@@ -332,7 +341,7 @@ describe('event subscription cleanup', () => {
       events,
       startedTime: 0,
     }).events
-    const context = { signal: AbortSignal.abort(), writable } as Parameters<typeof handler>[0]
+    const context = { signal: AbortSignal.abort(), writable } as EventsContext
     await handler(context)
     expect(writable.locked).toBe(false)
     expect(events.listenerCount('context:start')).toBe(0)
@@ -362,10 +371,8 @@ describe('event subscription cleanup', () => {
     const otherPending = handler({
       signal: otherController.signal,
       writable: otherWritable,
-    } as Parameters<typeof handler>[0])
-    const pending = handler({ signal: controller.signal, writable } as Parameters<
-      typeof handler
-    >[0])
+    } as EventsContext)
+    const pending = handler({ signal: controller.signal, writable } as EventsContext)
     const stopped = { meta: { contextID: 'test', eventID: 'stop', time: Date.now() } }
     events.fire('context:stop', stopped)
     await pending
@@ -405,9 +412,10 @@ describe('proxy spawn cancellation', () => {
       startedTime: 0,
     }).spawn
     await expect(
-      handler({ signal: AbortSignal.abort(), param: { command: process.execPath } } as Parameters<
-        typeof handler
-      >[0]),
+      handler({
+        signal: AbortSignal.abort(),
+        param: { command: process.execPath },
+      } as SpawnContext),
     ).resolves.toBeUndefined()
     expect(spawn).not.toHaveBeenCalled()
   })
@@ -446,7 +454,7 @@ describe('proxy spawn cancellation', () => {
         param: { command: process.execPath },
         readable,
         writable: new WritableStream(),
-      } as Parameters<typeof handler>[0]),
+      } as SpawnContext),
     ).catch(() => {})
     try {
       await entered.promise
@@ -500,7 +508,7 @@ describe('proxy spawn cancellation', () => {
         param: { command: process.execPath, args: ['-e', 'setInterval(() => {}, 1e9)'] },
         readable,
         writable: new WritableStream(),
-      } as Parameters<typeof handler>[0]),
+      } as SpawnContext),
     ).catch(() => {})
     let acquired: ChildProcess | undefined
     try {

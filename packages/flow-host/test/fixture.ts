@@ -1,10 +1,10 @@
 import type { Predictor } from '@mokei/decision-flow'
 import { Session } from '@mokei/session'
 import type { FlowDefinition } from '@sozai/flow-graph'
-import { vi } from 'vitest'
+import { type Mock, vi } from 'vitest'
 
 import { createFlowHost } from '../src/host.js'
-import type { FlowHostParams } from '../src/types.js'
+import type { FlowHost, FlowHostParams } from '../src/types.js'
 
 export const emptyFlow: FlowDefinition = {
   id: 'empty',
@@ -23,7 +23,28 @@ export const echoFlow: FlowDefinition = {
     done: { kind: 'end', outcome: 'done' },
   },
 }
-export function deferred<T>() {
+export type Deferred<T> = {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason: unknown) => void
+}
+export type FixtureParams = {
+  flows?: Array<FlowDefinition>
+  predictor?: FlowHostParams['predictor']
+  allow?: Array<string>
+  runStore?: FlowHostParams['runStore']
+  taskStore?: FlowHostParams['taskStore']
+  listeners?: FlowHostParams['listeners']
+}
+export type Fixture = {
+  session: Session
+  host: FlowHost
+  echo: Mock<() => { content: Array<{ type: 'text'; text: string }> }>
+  elicit: Mock<() => Promise<never>>
+  held: Deferred<void>
+  dispose(): Promise<void>
+}
+export function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void
   let reject!: (reason: unknown) => void
   const promise = new Promise<T>((yes, no) => {
@@ -32,16 +53,7 @@ export function deferred<T>() {
   })
   return { promise, resolve, reject }
 }
-export async function createFixture(
-  params: {
-    flows?: Array<FlowDefinition>
-    predictor?: FlowHostParams['predictor']
-    allow?: Array<string>
-    runStore?: FlowHostParams['runStore']
-    taskStore?: FlowHostParams['taskStore']
-    listeners?: FlowHostParams['listeners']
-  } = {},
-) {
+export async function createFixture(params: FixtureParams = {}): Promise<Fixture> {
   const elicit = vi.fn(async () => {
     throw new Error('Unexpected session elicitation')
   })

@@ -1,3 +1,4 @@
+import type { ServerMessage } from '@mokei/model-provider'
 import { describe, expect, test } from 'vitest'
 
 import { OpenAIClient } from '../src/client.js'
@@ -105,7 +106,7 @@ describe('OpenAIProvider reasoning', () => {
       { source: 'server', role: 'assistant', reasoning: 'think ', raw },
       { source: 'server', role: 'assistant', reasoning: 'more', raw },
       { source: 'server', role: 'assistant', text: 'answer', raw },
-    ] as Array<Parameters<OpenAIProvider['aggregateMessage']>[0][number]>)
+    ] as Array<ServerMessage<ChatCompletionChunk, ToolCall>>)
     expect(aggregated).toMatchObject({ text: 'answer', reasoning: 'think more' })
   })
 
@@ -124,7 +125,7 @@ describe('OpenAIProvider reasoning', () => {
         toolCalls: [{ name: 'get', arguments: '{}', id: 'call-1', raw: toolCall }],
         raw: chunk({}),
       },
-    ] as Array<Parameters<OpenAIProvider['aggregateMessage']>[0][number]>)
+    ] as Array<ServerMessage<ChatCompletionChunk, ToolCall>>)
     expect(aggregated.reasoning).toBe('')
     expect(aggregated.toolCalls).toHaveLength(1)
   })
@@ -150,7 +151,7 @@ describe('OpenAIProvider reasoning', () => {
         toolCalls: [{ name: undefined, arguments: rest.function.arguments, raw: rest }],
         raw: chunk({}),
       },
-    ] as unknown as Array<Parameters<OpenAIProvider['aggregateMessage']>[0][number]>
+    ] as unknown as Array<ServerMessage<ChatCompletionChunk, ToolCall>>
     const aggregated = provider.aggregateMessage(parts)
     const call = aggregated.toolCalls[0]
     expect(call?.arguments).toBe('{"url":"https://example.test"}')

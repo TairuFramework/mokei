@@ -1,4 +1,10 @@
-import { createMemoryTaskStore, createTaskManager, type JSONValue } from '@mokei/context-server'
+import {
+  createMemoryTaskStore,
+  createTaskManager,
+  type JSONValue,
+  type TaskManager,
+  type TaskStore,
+} from '@mokei/context-server'
 import {
   createFlowGraph,
   createMapResolver,
@@ -9,7 +15,7 @@ import {
 import { expect, test } from 'vitest'
 
 import type { ResumeDataV1 } from '../src/driver.js'
-import { createDecisionFlowServer } from '../src/server.js'
+import { createDecisionFlowServer, type DecisionFlowServer } from '../src/server.js'
 import type { ToolCaller } from '../src/tool-caller.js'
 import { toolKind } from '../src/tool-node.js'
 
@@ -26,6 +32,15 @@ const predictor = {
   },
 }
 
+type SecondWiring = { second: TaskManager; server: DecisionFlowServer }
+
+type Fixture = {
+  store: TaskStore
+  first: TaskManager
+  data: ResumeDataV1
+  createSecond(): Promise<SecondWiring>
+}
+
 function fixture(
   options: {
     definition?: FlowDefinition
@@ -40,7 +55,7 @@ function fixture(
     approved?: Array<string>
     flows?: Array<FlowDefinition>
   } = {},
-) {
+): Fixture {
   const store = createMemoryTaskStore()
   const first = createTaskManager({ store })
   const storedFlow = options.storedDefinition ?? flow
@@ -82,7 +97,7 @@ function fixture(
     const server = await createDecisionFlowServer({
       caller,
       predictor,
-      tasks: {} as ReturnType<typeof createTaskManager>,
+      tasks: {} as TaskManager,
       flows:
         options.flows ?? (options.registered === false ? [] : [options.definition ?? storedFlow]),
       approval: () => ({ tools: [] }),
@@ -164,7 +179,7 @@ const inputRequest = {
   },
 }
 
-async function persist(f: ReturnType<typeof fixture>) {
+async function persist(f: Fixture) {
   const created = await f.first.create({
     toolName: 'flow_recover_me',
     tool: {
@@ -580,7 +595,7 @@ test('disposal while awaiting a sibling task keeps the sibling', async () => {
   })
   const id = await persist(f)
   const firstWiring = await f.createSecond()
-  let nextWiring: Awaited<ReturnType<typeof f.createSecond>> | undefined
+  let nextWiring: SecondWiring | undefined
   try {
     await firstWiring.second.recover(firstWiring.server.recoveryTools)
     await expect.poll(() => waited.length).toBe(1)

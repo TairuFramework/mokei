@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { MokeiDatabase } from '@mokei/app-node'
 import { LocalTraceRecorder, MokeiConfigError, openMokeiDatabase } from '@mokei/app-node'
 import type * as FlowHostNodeExports from '@mokei/flow-host-node'
 import { createFlowService } from '@mokei/flow-host-node'
@@ -162,7 +163,7 @@ test('closes the database and aggregates several disposal failures', async () =>
 })
 
 test('releases the database when telemetry setup fails', async () => {
-  let database: Awaited<ReturnType<typeof openMokeiDatabase>> | undefined
+  let database: MokeiDatabase | undefined
   const failure = new Error('telemetry failed')
   const boot = startMokeiDaemonWithDependencies(params, {
     loadConfig: async () => ({ logs: { level: 'info', file: false }, tracing: {} }),

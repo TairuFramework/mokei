@@ -2,7 +2,7 @@ import type { ClientTransport } from '@mokei/context-client'
 import { ContextClient } from '@mokei/context-client'
 import { ContextServer, type ServerConfig } from '@mokei/context-server'
 import { HTTPTransport } from '@mokei/http-client'
-import { serveHTTP } from '@mokei/http-server'
+import { type ServeHTTPResult, serveHTTP } from '@mokei/http-server'
 import { afterEach, describe, expect, test } from 'vitest'
 
 const SERVER_CONFIG: ServerConfig = {
@@ -24,7 +24,7 @@ const SERVER_CONFIG: ServerConfig = {
 }
 
 describe('HTTP transport end-to-end', () => {
-  let serverResult: Awaited<ReturnType<typeof serveHTTP>> | null = null
+  let serverResult: ServeHTTPResult | null = null
   let client: ContextClient | null = null
 
   afterEach(async () => {

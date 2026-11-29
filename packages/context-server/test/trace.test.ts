@@ -1,7 +1,12 @@
 import { DirectTransports } from '@enkaku/transport'
 import type { ClientMessage, ClientRequest, ServerMessage } from '@mokei/context-protocol'
 import { context } from '@opentelemetry/api'
-import { formatTraceparent, getActiveBaggage, getActiveTraceContext } from '@sozai/otel'
+import {
+  type BaggageEntry,
+  formatTraceparent,
+  getActiveBaggage,
+  getActiveTraceContext,
+} from '@sozai/otel'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { ContextServer, createTool } from '../src/index.js'
@@ -77,7 +82,7 @@ describe('withRequestMeta', () => {
   })
 
   test('activates baggage inside fn when both traceparent and baggage are present', () => {
-    let capturedBaggage: ReturnType<typeof getActiveBaggage>
+    let capturedBaggage: Array<BaggageEntry> | undefined
     withRequestMeta({ traceparent: TRACEPARENT, baggage: 'userId=abc' }, () => {
       capturedBaggage = getActiveBaggage()
     })

@@ -5,6 +5,7 @@ import {
   type InputRecord,
   type JSONValue,
   type TaskHandle,
+  type TaskManager,
   type TaskRecord,
 } from '@mokei/context-server'
 import {
@@ -419,7 +420,7 @@ async function recoverInput(params: {
   return { store, tasks: second, taskID: created.taskId, key }
 }
 
-async function settled(tasks: ReturnType<typeof createTaskManager>, taskID: string) {
+async function settled(tasks: TaskManager, taskID: string) {
   await expect
     .poll(async () => (await tasks.get(taskID)).status)
     .toSatisfy((status) => status === 'completed' || status === 'failed')

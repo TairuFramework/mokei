@@ -19,14 +19,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vi
 
 import { createFlowHost } from '../src/host.js'
 import { createMemoryRunStore } from '../src/run-store.js'
-import { createFixture, echoFlow, emptyFlow } from './fixture.js'
+import { createFixture, echoFlow, emptyFlow, type Fixture, type FixtureParams } from './fixture.js'
 import { useTestMetrics } from './support/metrics.js'
 
 const metricsHarness = useTestMetrics()
 const storage = new AsyncLocalStorage<Context>()
 const exporter = new InMemorySpanExporter()
 const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] })
-const fixtures: Array<Awaited<ReturnType<typeof createFixture>>> = []
+const fixtures: Array<Fixture> = []
 beforeAll(() => {
   context.setGlobalContextManager({
     active: () => storage.getStore() ?? ROOT_CONTEXT,
@@ -59,16 +59,12 @@ afterAll(async () => {
   context.disable()
   storage.disable()
 })
-async function fixture(params: Parameters<typeof createFixture>[0] = {}) {
+async function fixture(params: FixtureParams = {}) {
   const f = await createFixture(params)
   fixtures.push(f)
   return f
 }
-async function state(
-  f: Awaited<ReturnType<typeof createFixture>>,
-  runID: string,
-  expected: string,
-) {
+async function state(f: Fixture, runID: string, expected: string) {
   await vi.waitFor(async () => expect((await f.host.get(runID))?.state).toBe(expected))
   await provider.forceFlush()
 }

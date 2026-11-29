@@ -1,7 +1,7 @@
 import { ContextServer, type ServerConfig } from '@mokei/context-server'
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { serveHTTP } from '../src/serve.js'
+import { type ServeHTTPResult, serveHTTP } from '../src/serve.js'
 
 const SERVER_CONFIG: ServerConfig = {
   name: 'test-server',
@@ -22,7 +22,7 @@ const SERVER_CONFIG: ServerConfig = {
 }
 
 describe('serveHTTP', () => {
-  let server: Awaited<ReturnType<typeof serveHTTP>> | null = null
+  let server: ServeHTTPResult | null = null
 
   afterEach(async () => {
     await server?.dispose()

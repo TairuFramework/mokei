@@ -7,6 +7,7 @@ import {
   corruptSignature,
   expectBearerChallenge,
   expectToolsList,
+  type GatedMCP,
   RESOURCE,
   requestToolsList,
   startGatedMCP,
@@ -63,7 +64,7 @@ async function mintToken(
 
 describe('serveHTTP with JWKS verifier', () => {
   let authorizationServer: HTTPServer | undefined
-  let mcpServer: Awaited<ReturnType<typeof startGatedMCP>> | undefined
+  let mcpServer: GatedMCP | undefined
   let baseURL: string
   let issuer: string
   let keys: Record<Algorithm, SigningKey>

@@ -38,7 +38,12 @@ type Call = {
   reject: (reason: unknown) => void
 }
 
-function fakeBackends() {
+type FakeBackends = {
+  calls: Array<Call>
+  createBackend: (name: BackendName) => DesktopBackend
+}
+
+function fakeBackends(): FakeBackends {
   const calls: Array<Call> = []
   const createBackend = (name: BackendName): DesktopBackend => ({
     name,
@@ -102,7 +107,7 @@ function track(promise: Promise<ElicitResult>): Settled {
 }
 
 describe('desktop elicit handler (blocking)', () => {
-  let fake: ReturnType<typeof fakeBackends>
+  let fake: FakeBackends
   let reports: Array<string>
   let handler: DesktopElicitHandler | undefined
 

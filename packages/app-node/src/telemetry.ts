@@ -1,5 +1,5 @@
 import type { StoreProvider } from '@hozon/db'
-import type { LogLevel, Sink } from '@logtape/logtape'
+import type { LogLevel, LogRecord, Sink } from '@logtape/logtape'
 import { context, metrics, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http'
@@ -35,7 +35,7 @@ function getMetricsEndpoint(otlp: { endpoint: string; metricsEndpoint?: string }
     : null
 }
 
-export function setupMokeiTelemetry(params: {
+export type MokeiTelemetryParams = {
   provider: StoreProvider
   onEvent?: (event: TraceRecorderEvent) => void
   hasListeners?: (type: TraceRecorderEvent['type']) => boolean
@@ -44,7 +44,11 @@ export function setupMokeiTelemetry(params: {
   otlp?: { endpoint: string; metricsEndpoint?: string; headers?: Record<string, string> }
   logs?: { level?: LogLevel; file?: boolean }
   reportCategories?: ReadonlyArray<ReadonlyArray<string>>
-}): { recorder: LocalTraceRecorder; dispose(): Promise<void> } {
+}
+
+export type MokeiTelemetry = { recorder: LocalTraceRecorder; dispose(): Promise<void> }
+
+export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetry {
   if (installed) throw new Error('Flow telemetry was already installed in this process')
   if (isSetup()) throw new Error('Logging is already configured')
   const metricsEndpoint = params.otlp ? getMetricsEndpoint(params.otlp) : null
@@ -150,7 +154,7 @@ export function setupMokeiTelemetry(params: {
         if (typeof dispose === 'function') dispose.call(file)
       }
       // configureSync may dispose a sink before throwing. Share its rollback guard.
-      sinks.file = Object.assign((record: Parameters<Sink>[0]) => file(record), {
+      sinks.file = Object.assign((record: LogRecord) => file(record), {
         [Symbol.dispose]: disposeFile,
       })
       rollback.push(disposeFile)

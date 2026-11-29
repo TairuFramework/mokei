@@ -8,7 +8,7 @@ import type { OAuthTokenVerifier } from '@teikyo/oauth'
 import { TokenVerificationError } from '@teikyo/oauth'
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { serveHTTP } from '../src/serve.js'
+import { type ServeHTTPResult, serveHTTP } from '../src/serve.js'
 import { statelessHeaders } from './mcp-headers.js'
 
 const SERVER_CONFIG: ServerConfig = {
@@ -161,7 +161,7 @@ describe('serveHTTP auth', () => {
     }
   })
 
-  let server: Awaited<ReturnType<typeof serveHTTP>> | null = null
+  let server: ServeHTTPResult | null = null
   afterEach(async () => {
     await server?.dispose()
     server = null

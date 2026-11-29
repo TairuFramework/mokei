@@ -1,7 +1,7 @@
 import type { RequestID, ServerMessage } from '@mokei/context-protocol'
 import { PROTOCOLS } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import { type SetupIO, SetupReader } from '../src/setup-reader.js'
 
@@ -15,7 +15,7 @@ import { type SetupIO, SetupReader } from '../src/setup-reader.js'
 function createFakeIO(frames: Array<ServerMessage>): {
   buffer: Array<ServerMessage>
   io: SetupIO
-  readNextFrame: ReturnType<typeof vi.fn>
+  readNextFrame: Mock
   written: Array<unknown>
 } {
   let nextID = 0

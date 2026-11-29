@@ -4,7 +4,7 @@ import { InboxItemNotFoundError } from '@mokei/flow-host'
 import type { DesktopElicitRequest, DesktopNotifyOptions } from '@mokei/host-desktop'
 import { settleAll } from '@sozai/async'
 
-import type { createNativeSurface } from './native-surface.js'
+import type { NativeSurface } from './native-surface.js'
 import type { InboxSurface, PromptOutcome, SurfaceDelivery } from './surfaces.js'
 
 export type FlowDesktopAdapter = {
@@ -40,7 +40,7 @@ export class DesktopPromptUnavailableError extends Error {
 
 export function createFlowDesktopController(params: {
   surfaces: Array<InboxSurface>
-  native: ReturnType<typeof createNativeSurface>
+  native: NativeSurface
   host(): FlowHost
   onError(error: unknown): void
 }): FlowDesktopController {
@@ -49,7 +49,7 @@ export function createFlowDesktopController(params: {
   const settledIDs = new Set<string>()
   const deliveries = new Map<string, Set<SurfaceDelivery>>()
   const attempts = new Map<string, Set<AbortController>>()
-  const owners = new Map<string, ReturnType<typeof Promise.withResolvers<PromptOutcome>>>()
+  const owners = new Map<string, PromiseWithResolvers<PromptOutcome>>()
   const operations = new Set<Promise<unknown>>()
   let live = false
   let disposing: Promise<void> | undefined
