@@ -46,23 +46,26 @@ Remaining follow-on work:
 
 ## 4. Events
 
-To be built as extension packages (`extension-events*`) on the internal extension hooks.
-
 `io.modelcontextprotocol/events` (Beta, SEP-3415 Final). Requires `2026-07-28`.
 
-- `events/list` with `inputSchema`, `payloadSchema` and `delivery` per event type;
-  `notifications/events/list_changed`.
-- Poll (`events/poll`) and push (`events/stream`) first.
-- Webhook (`events/subscribe`) later: Standard Webhooks HMAC signing, `https` callbacks, endpoint
-  verification and SSRF protection in `http-server`.
-- Cursors with `truncated` and `maxAgeMs`, `eventId` dedup; payloads are untrusted input.
-- Natural consumers: flow daemon, mcp-notify, unattended agents.
-- Core hook gaps to close first (the internal hooks do not cover them today):
-  - Held or streaming responses, for `events/stream`.
-  - Notifications sent outside a request, plus a `dispose` hook, for `notifications/events/list_changed`
-    and stream teardown.
-  - Per-method cacheability: every extension method currently gets cache hints, but `events/poll`
-    must not be cacheable.
+Done for poll and push: `docs/agents/plans/completed/2026-11-29-mcp-events.complete.md`.
+
+`@mokei/extension-events-server` and `-client` on the internal extension hooks (core stream hook,
+per-method cacheability, listen filter keys, hub fan-out): `events/list`, `events/poll`,
+`events/stream`, `notifications/events/list_changed`, an `EventStore` interface with an in-memory
+store, a resilient `watch`, and the `mokei events list|watch` CLI.
+
+Remaining follow-on work:
+
+- Webhook delivery (`events/subscribe`, `events/unsubscribe`): Standard Webhooks HMAC signing,
+  `https` callbacks, endpoint verification and SSRF protection in `http-server`.
+- Persistent `EventStore` backends (the interface allows them; only the memory store ships).
+- `Mcp-Param-*` mirroring of `x-mcp-header` event arguments. Needs a generic `http-client` hook
+  (today mirroring intercepts `tools/list` only). Until then `createEventCatalog` rejects
+  `x-mcp-header` in `inputSchema`, and third-party servers that annotate event arguments fail over
+  HTTP with `HeaderMismatch`.
+- Events in `mokei inspect` (TUI) and `mokei chat` (agent wake-up), and session, agent and host
+  integration. Natural consumers: flow daemon, mcp-notify, unattended agents.
 
 ## 5. MCP Apps (server side)
 

@@ -1,14 +1,20 @@
 import { DirectTransports, type TransportType } from '@enkaku/transport'
 import type { AnyMessage } from '@mokei/context-protocol'
-import { SERVER_SHUTTING_DOWN } from '@mokei/context-protocol'
+import {
+  INVALID_PARAMS,
+  INVALID_REQUEST,
+  METHOD_NOT_FOUND,
+  SERVER_SHUTTING_DOWN,
+} from '@mokei/context-protocol'
 import { defer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 import type { Validator } from '@sozai/schema'
 import { describe, expect, type Mock, test, vi } from 'vitest'
 
-import { RequestTimeoutError, TransportClosedError } from '../src/error.js'
+import { RequestTimeoutError, RPCError, TransportClosedError } from '../src/error.js'
 import {
   ContextRPC,
+  type RPCParams,
   type RPCTypes,
   type StreamClosedEvent,
   type StreamEventsTransport,
@@ -1050,6 +1056,112 @@ describe('ContextRPC stream-notification correlator', () => {
     expect((correlatorErrorArg as Error).message).toBe('correlator failed')
     expect(notified).toEqual([])
 
+    await rpc.dispose()
+    await transports.dispose()
+  })
+})
+
+describe('ContextRPC invalid request classification', () => {
+  const rejectAll = (() => ({
+    issues: [{ message: 'invalid' }],
+  })) as unknown as Validator<AnyMessage>
+
+  async function answer(
+    frame: Record<string, unknown>,
+    params: Partial<RPCParams<TestTypes>> = {},
+  ): Promise<{ response: unknown; onError: Mock }> {
+    const transports = new DirectTransports<AnyMessage, AnyMessage>()
+    const onError = vi.fn()
+    const rpc = new ContextRPC<TestTypes>({
+      ...params,
+      onError,
+      transport: transports.client,
+      validateMessageIn: rejectAll,
+    })
+    rpc._handle()
+    await transports.server.write(frame as AnyMessage)
+    const read = await transports.server.read()
+    await rpc.dispose()
+    await transports.dispose()
+    return { response: read.value, onError }
+  }
+
+  const wellFormed = { jsonrpc: '2.0', id: 1, method: 'some/method', params: {} }
+
+  test('without a classifier, a well-formed request keeps INVALID_REQUEST', async () => {
+    const { response } = await answer(wellFormed)
+    expect(response).toMatchObject({ id: 1, error: { code: INVALID_REQUEST } })
+  })
+
+  test('a request the classifier refuses answers with its error', async () => {
+    const { response } = await answer(wellFormed, {
+      assertMethodServed: (request) => {
+        throw new RPCError({
+          code: METHOD_NOT_FOUND,
+          message: `Unsupported method: ${request.method}`,
+        })
+      },
+    })
+    expect(response).toMatchObject({
+      id: 1,
+      error: { code: METHOD_NOT_FOUND, message: 'Unsupported method: some/method' },
+    })
+  })
+
+  test('a request whose method is served answers INVALID_PARAMS', async () => {
+    const assertMethodServed = vi.fn()
+    const { response } = await answer(wellFormed, { assertMethodServed })
+    expect(assertMethodServed).toHaveBeenCalledWith(wellFormed)
+    expect(response).toMatchObject({ id: 1, error: { code: INVALID_PARAMS } })
+  })
+
+  test('a classifier throwing a non-RPC error falls back to INVALID_REQUEST', async () => {
+    const { response, onError } = await answer(wellFormed, {
+      assertMethodServed: () => {
+        throw new TypeError('boom')
+      },
+    })
+    expect(response).toMatchObject({ id: 1, error: { code: INVALID_REQUEST } })
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }))
+  })
+
+  test.each([
+    ['a missing jsonrpc', { id: 1, method: 'some/method', params: {} }],
+    ['a wrong jsonrpc', { jsonrpc: '1.0', id: 1, method: 'some/method', params: {} }],
+    ['a non-string method', { jsonrpc: '2.0', id: 1, method: 42, params: {} }],
+    ['array params', { jsonrpc: '2.0', id: 1, method: 'some/method', params: [] }],
+    ['scalar params', { jsonrpc: '2.0', id: 1, method: 'some/method', params: 'x' }],
+    ['null params', { jsonrpc: '2.0', id: 1, method: 'some/method', params: null }],
+  ])(
+    'a malformed envelope (%s) is INVALID_REQUEST without consulting the classifier',
+    async (_, frame) => {
+      const assertMethodServed = vi.fn()
+      const { response } = await answer(frame, { assertMethodServed })
+      expect(assertMethodServed).not.toHaveBeenCalled()
+      expect(response).toMatchObject({ id: 1, error: { code: INVALID_REQUEST } })
+    },
+  )
+
+  test('a request with a non-id `id` answers nothing and is reported', async () => {
+    const transports = new DirectTransports<AnyMessage, AnyMessage>()
+    const onError = vi.fn()
+    const assertMethodServed = vi.fn()
+    const rpc = new ContextRPC<TestTypes>({
+      assertMethodServed,
+      onError,
+      transport: transports.client,
+      validateMessageIn: rejectAll,
+    })
+    rpc._handle()
+    await transports.server.write({
+      jsonrpc: '2.0',
+      id: { bad: true },
+      method: 'some/method',
+      params: {},
+    } as unknown as AnyMessage)
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invalid message' }))
+    expect(assertMethodServed).not.toHaveBeenCalled()
     await rpc.dispose()
     await transports.dispose()
   })

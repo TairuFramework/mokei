@@ -13,4 +13,6 @@ export const MCP_NAME_HEADER_SOURCE: ReadonlyMap<string, string> = new Map([
   ['tasks/get', 'taskId'],
   ['tasks/update', 'taskId'],
   ['tasks/cancel', 'taskId'],
+  ['events/poll', 'name'],
+  ['events/stream', 'name'],
 ])

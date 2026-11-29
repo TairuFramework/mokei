@@ -41,16 +41,9 @@ import { runSubscriptionExchange } from './subscriptions.js'
 
 export type HTTPHandlerParams = {
   /**
-   * Builds a `ContextServer` for one connection. The object form threads the optional durable
-   * {@link HTTPHandlerParams.subscriptionHub} through so a server can borrow it, and -- for a
-   * `subscriptions/listen` POST -- the per-POST `connectionID` minted from {@link runtime}. Both
-   * are absent on the session/initialize path; a server that ignores them behaves as before.
-   *
-   * `auth` is the verified identity of the request that builds the server. On the
-   * `2025-11-25` session path it is the `initialize` request's, and `resolveAuth` is also
-   * supplied: it answers each later request with the auth that request carried. Forward both
-   * to the `ContextServer` so handlers see current scopes and expiry after a token refresh; a
-   * server given only `auth` sees the initialize-time snapshot.
+   * Builds a `ContextServer` for one connection; the object form passes the hub to borrow and a
+   * listen POST's `connectionID`. On the `2025-11-25` session path forward both `auth` and
+   * `resolveAuth` so handlers see current scopes after a token refresh.
    */
   createServer: (params: {
     transport: ServerTransport
@@ -61,34 +54,18 @@ export type HTTPHandlerParams = {
     resolveAuth?: ResolveAuth
   }) => ContextServer
   /**
-   * A durable `SubscriptionHub` the caller owns (e.g. a long-lived `ContextServer` with
-   * `subscriptions: true`, or `createSubscriptionHub`). When present, a `2026-07-28`
-   * `subscriptions/listen` POST is served against a transport-isolated per-POST server that
-   * *borrows* this hub; without one, a listen POST gets `METHOD_NOT_FOUND`. The handler never
-   * owns or disposes the hub it is handed -- the caller does.
-   *
-   * An embedded handler's `dispose()` is the abrupt backstop. Call `handler.shutdown()`
-   * first to gracefully complete every subscription in the supplied hub, including those
-   * served by other handlers or transports sharing it. Shutdown does not dispose the hub.
-   * The result of `await serveHTTP(...)` runs this shutdown automatically before closing
-   * the handler. The caller still owns and disposes the shared hub separately.
+   * A caller-owned durable `SubscriptionHub`: a `2026-07-28` listen POST borrows it (without one:
+   * `METHOD_NOT_FOUND`); never disposed by the handler. `dispose()` is the abrupt backstop: call
+   * `handler.shutdown()` first to gracefully end every subscription in the hub (`serveHTTP` does).
    */
   subscriptionHub?: SubscriptionHub
   tasks?: TaskManager
   /**
-   * OAuth details for the `403 insufficient_scope` challenge sent when a request's token lacks
-   * the scopes of the tool it calls (`ContextServer.requiredScopes`). The check runs whenever
-   * `handleRequest` receives `auth`; this only shapes the challenge. `resourceMetadataURL` is
-   * sent as `resource_metadata`, and `requiredScopes` (the server-wide scopes the bearer gate
-   * enforces) are listed in `scope` with the tool's, so the challenge names every scope the
-   * request needs. `mcpPlugin` fills both in.
+   * Challenge details for `403 insufficient_scope`: `resourceMetadataURL` is sent as
+   * `resource_metadata`, `requiredScopes` listed in `scope`. `mcpPlugin` fills both.
    */
   oauth?: { resourceMetadataURL?: string; requiredScopes?: Array<string> }
-  /**
-   * RN-safe runtime primitives (`@sozai/runtime`). Resolved once via `createRuntime` and threaded
-   * to `runSubscriptionExchange`, which mints each listen POST's `connectionID` from its
-   * `getRandomID()`. Defaults are filled in when omitted.
-   */
+  /** RN-safe runtime primitives (`@sozai/runtime`); defaults filled in when omitted. */
   runtime?: Partial<Runtime>
   /**
    * Controls Origin header validation:
@@ -103,27 +80,18 @@ export type HTTPHandlerParams = {
   replayBufferSize?: number
   /** Maximum accepted POST body size in bytes (default: 4 MiB). Oversized bodies get a 413. */
   maxBodyBytes?: number
-  /**
-   * How long a stateless `2026-07-28` exchange waits for its server to respond
-   * (default: 30000).
-   */
+  /** How long a stateless `2026-07-28` exchange waits for its server (default: 30000). */
   statelessTimeoutMs?: number
   /**
-   * How many stateless exchanges may be in flight at once (default:
-   * {@link DEFAULT_MAX_STATELESS_EXCHANGES}). Past the cap a POST is refused with `503` before
-   * anything is built for it.
-   *
-   * The session path's `maxSessions` has no reach here -- a stateless exchange has no session --
-   * and `statelessTimeoutMs` is not a substitute: that timer is cleared by the first thing the
-   * server writes, so a tool that emits one progress notification and then blocks holds its
-   * throwaway `ContextServer`, transport and connection for as long as the caller keeps reading.
+   * Max in-flight stateless exchanges (default: {@link DEFAULT_MAX_STATELESS_EXCHANGES}); past it a
+   * POST gets `503`. `statelessTimeoutMs` is no substitute: it clears on the first write, so a
+   * tool blocking after one progress notification holds its server indefinitely.
    */
   maxStatelessExchanges?: number
   /**
-   * How many `subscriptions/listen` exchanges may be in flight at once (default:
-   * {@link DEFAULT_MAX_SUBSCRIPTION_EXCHANGES}). Past the cap a listen POST is refused `503`.
-   * Separate from `maxStatelessExchanges` (a listen sits open indefinitely, so it is excluded from
-   * that cap) but each still holds a whole per-POST server, so it needs a bound of its own.
+   * Max in-flight listen exchanges (default: {@link DEFAULT_MAX_SUBSCRIPTION_EXCHANGES}); past it a
+   * listen POST gets `503`. Streaming extension methods count here too, after first being admitted
+   * under `maxStatelessExchanges` (only the built server tells) and then freeing that slot.
    */
   maxSubscriptionExchanges?: number
   /** Optional logger (defaults to the `mokei:http-server` logger) */
@@ -134,18 +102,14 @@ export type HTTPHandlerParams = {
 export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024
 
 /**
- * Default cap on concurrent stateless exchanges.
- *
- * An order of magnitude below `maxSessions`' 1000 on purpose: a session is one *client*, whereas
- * a stateless exchange is one in-flight *request*, and each holds a whole `ContextServer` for as
- * long as its handler runs. Raise it deliberately for a server fronting many concurrent callers.
+ * Default cap on concurrent stateless exchanges. Well below `maxSessions`' 1000: a session is one
+ * client, an exchange one in-flight request holding a whole `ContextServer`.
  */
 export const DEFAULT_MAX_STATELESS_EXCHANGES = 100
 
 /**
- * Default cap on concurrent `subscriptions/listen` exchanges. Each holds a whole per-POST server
- * for the life of the subscription, so -- like `maxStatelessExchanges` -- it is bounded well below
- * `maxSessions`. Raise it for a deployment expecting many simultaneous subscribers.
+ * Default cap on concurrent `subscriptions/listen` exchanges; each holds a per-POST server for its
+ * life, so well below `maxSessions`.
  */
 export const DEFAULT_MAX_SUBSCRIPTION_EXCHANGES = 100
 
@@ -154,9 +118,8 @@ export type HTTPHandler = {
   /** Refuses new sessions and listens, then gracefully ends hub and session subscriptions. */
   shutdown: () => Promise<void>
   /**
-   * Tears the handler down. Async because it disposes session servers and awaits every in-flight
-   * `subscriptions/listen` server's bounded disposal (its held-response flush), so an awaiting
-   * caller knows those terminals have been given their chance to write before proceeding.
+   * Tears the handler down; awaits every in-flight listen server's bounded disposal (held-response
+   * flush).
    */
   dispose: () => Promise<void>
 }
@@ -187,11 +150,9 @@ function isServerRequestOrNotification(message: Record<string, unknown>): boolea
 }
 
 /**
- * Read a request body as text, enforcing a maximum byte size. Returns `null` when
- * the body exceeds `maxBytes` so the caller can respond 413 -- without first
- * buffering and parsing an unbounded payload (a cheap DoS otherwise). Checks the
- * declared Content-Length for a fast reject, then counts actual streamed bytes
- * (the header can be absent or wrong under chunked transfer).
+ * Reads a body as text, returning `null` past `maxBytes` (caller sends 413) without buffering an
+ * unbounded payload. Checks Content-Length first, then counts streamed bytes (the header can be
+ * absent or wrong when chunked).
  */
 async function readBodyText(request: Request, maxBytes: number): Promise<string | null> {
   const declared = request.headers.get('Content-Length')
@@ -251,10 +212,9 @@ function quoteAuthParam(value: string): string {
 }
 
 /**
- * The `403` for a request whose token lacks scopes the called tool requires, or `null` when the
- * token holds them all (or the request carries no auth: scopes bind only authenticated callers).
- * Decided from the parsed body on both revisions -- never from the `Mcp-Method`/`Mcp-Name`
- * headers, which this server does not check against the body and a client could set to anything.
+ * The `403` for a token lacking the called tool's scopes, or `null` (also with no auth: scopes bind
+ * only authenticated callers). Decided from the parsed body, never `Mcp-Method`/`Mcp-Name`, which
+ * are unchecked against the body.
  */
 export function insufficientScopeResponse(params: {
   server: Pick<ContextServer, 'requiredScopes'>
@@ -300,6 +260,24 @@ export function insufficientScopeResponse(params: {
       },
     },
   )
+}
+
+function shuttingDownResponse(id: unknown): Response {
+  return new Response(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: typeof id === 'string' || typeof id === 'number' ? id : null,
+      error: { code: INTERNAL_ERROR, message: 'Server is shutting down' },
+    }),
+    { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '1' } },
+  )
+}
+
+function tooManySubscriptionExchanges(): Response {
+  return new Response('Too many subscription exchanges', {
+    status: 503,
+    headers: { 'Retry-After': '1' },
+  })
 }
 
 const DEFAULT_LOCALHOST_ORIGINS = [
@@ -353,18 +331,19 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
   // Map session IDs to their transport bridges
   const bridges = new Map<string, TransportBridge>()
 
-  // Teardown handles for the stateless exchanges currently in flight, so shutting the
-  // handler down ends them instead of leaving their throwaway servers un-disposed and
-  // their callers waiting on the timeout. A keyless set on purpose: these handles are
-  // shutdown bookkeeping, never addressable by anything a client sends.
+  // Teardown handles of in-flight stateless exchanges, so shutdown ends them. Keyless on purpose:
+  // never addressable by anything a client sends.
   const statelessTeardowns = new Set<() => void>()
 
-  // The same, for in-flight `subscriptions/listen` exchanges -- plus the per-POST servers they
-  // built, so `dispose()` can await each one's bounded held-response flush (not just fire its
-  // abrupt teardown). A listen holds its server open indefinitely, so it is tracked separately
-  // from `statelessTeardowns` and is not counted against `maxStatelessExchanges`.
+  // Same for in-flight listens, plus their per-POST servers so `dispose()` awaits each bounded
+  // held-response flush. Separate from `statelessTeardowns`: not counted against
+  // `maxStatelessExchanges`.
   const listenTeardowns = new Set<() => void>()
   const listenServers = new Set<ContextServer>()
+
+  // Also in `listenServers`; `shutdown()` disposes them gracefully (the hub's `endAllGracefully()`
+  // reaches only listens).
+  const streamServers = new Set<ContextServer>()
 
   // Map session IDs to promises that resolve when a specific request ID gets a response
   // Used for the initialize flow where we need to capture the response synchronously
@@ -420,11 +399,8 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     return allowedOrigins.includes(origin)
   }
 
-  /**
-   * The session `sessionID` names, if `auth` is the identity that opened it. A session opened by
-   * someone else is reported as missing, the same answer as an unknown id, so a caller holding
-   * a valid token cannot learn which session ids exist or drive another subject's session.
-   */
+  // A session opened by another subject reports as missing, so a valid token cannot probe session
+  // ids or drive another's session.
   function findSession(sessionID: string, auth: AuthInfo | undefined): Session | undefined {
     const session = sessions.get(sessionID)
     if (session == null || !isSessionOwner(session, auth)) return undefined
@@ -514,22 +490,12 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     }
 
     if (shuttingDown && (body.method === 'initialize' || body.method === 'subscriptions/listen')) {
-      return new Response(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          id: typeof body.id === 'string' || typeof body.id === 'number' ? body.id : null,
-          error: { code: INTERNAL_ERROR, message: 'Server is shutting down' },
-        }),
-        { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '1' } },
-      )
+      return shuttingDownResponse(body.id)
     }
 
-    // Revisions that require per-request `_meta` carry their version in the request itself
-    // and have no session, so they are served statelessly and any `Mcp-Session-Id` on them
-    // is ignored, per the specification. The gate is `requiresRequestMeta` rather than the
-    // mere presence of the `_meta` key: a session-based request is free to stamp that key
-    // too, and pulling it off its session onto a throwaway server would silently discard
-    // all of its session state.
+    // Revisions requiring per-request `_meta` have no session: served statelessly, any
+    // `Mcp-Session-Id` ignored. Gate on `requiresRequestMeta`, not the `_meta` key: a session
+    // request may stamp it too, and moving it off its session would discard its state.
     const requestVersion = readRequestProtocolVersion(body)
     if (
       requestVersion != null &&
@@ -621,37 +587,20 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     const requestID: string | number | null =
       typeof rawID === 'string' || typeof rawID === 'number' ? rawID : null
 
-    // A `subscriptions/listen` POST is the one stateless request served against a held-open
-    // stream rather than `runStatelessExchange`'s answer-then-close one -- but only when a durable
-    // hub is configured for it to borrow. Without a hub it falls through to `runStatelessExchange`
-    // below, where the per-POST server (built with no hub) rejects the method with
-    // `METHOD_NOT_FOUND`, exactly as the spec requires -- no special-casing of the error here.
+    // A listen POST is served held-open, but only with a hub to borrow; otherwise it falls through
+    // to `runStatelessExchange`, where the hub-less per-POST server answers `METHOD_NOT_FOUND`.
     if (body.method === 'subscriptions/listen' && subscriptionHub != null) {
       // Refuse before building anything (mirrors the `maxStatelessExchanges` gate below);
       // `listenTeardowns` counts in-flight listens. An id-less frame holds no slot, so let it pass.
       if (requestID != null && listenTeardowns.size >= maxSubscriptionExchanges) {
-        return new Response('Too many subscription exchanges', {
-          status: 503,
-          headers: { 'Retry-After': '1' },
-        })
+        return tooManySubscriptionExchanges()
       }
       return await handleListen(request, body, requestID, auth)
     }
 
-    // Refused before dispatch, mirroring the session path's `maxSessions` gate --
-    // `statelessTeardowns` holds exactly the exchanges currently in flight, and `Retry-After: 1`
-    // because the condition is transient by construction: the cap frees as handlers return.
-    //
-    // Gated on `requestID != null`, and therefore placed after the id is parsed rather than at
-    // the top of this function: an id-less frame occupies no slot. `runStatelessExchange`
-    // acknowledges it `202` and finishes it before `onStart` ever registers a teardown, so
-    // refusing one at the cap would reject work the cap is not protecting anything from.
-    //
-    // Note what `requestID` actually tests: the presence of `body.id`, not the frame's kind. A
-    // *response* carries an id, so it would take a slot and hold it until the exchange times
-    // out. That is unreachable rather than handled -- `handlePOST` routes here only on a
-    // `params._meta` protocol version, and a response has no `params` at all, so one never
-    // arrives. Anything that made responses routable would have to revisit this.
+    // `Retry-After: 1`: the cap frees as handlers return. After the id is parsed: an id-less frame
+    // takes no slot. `requestID` tests `body.id` not kind, so a *response* would take one, but is
+    // unreachable (routing needs `params._meta`). Revisit if responses become routable.
     if (requestID != null && statelessTeardowns.size >= maxStatelessExchanges) {
       return new Response('Too many stateless exchanges', {
         status: 503,
@@ -671,6 +620,31 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       authorize: (server) =>
         validateParamHeaders({ request, body, server }) ??
         denyInsufficientScope(server, body, auth),
+      // Streaming extension methods are served like a listen (no deadline, own cap, refused during
+      // shutdown, tracked); only the built server knows its extensions, so decide here.
+      hold: (server) => {
+        if (!server._streamingMethods.has(body.method as string)) return null
+        if (shuttingDown) return shuttingDownResponse(requestID)
+        if (listenTeardowns.size >= maxSubscriptionExchanges) {
+          return tooManySubscriptionExchanges()
+        }
+        // Abrupt stream end must end this exchange even with no hub to borrow.
+        server._markSingleExchange()
+        listenServers.add(server)
+        streamServers.add(server)
+        void server.disposed.finally(() => {
+          listenServers.delete(server)
+          streamServers.delete(server)
+        })
+        return {
+          onStart: (teardown) => {
+            listenTeardowns.add(teardown)
+          },
+          onEnd: (teardown) => {
+            listenTeardowns.delete(teardown)
+          },
+        }
+      },
       replayBufferSize,
       timeoutMs: statelessTimeoutMs,
       // The client hanging up is a stateless exchange's only cancellation channel.
@@ -686,11 +660,9 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
   }
 
   /**
-   * Serves a `subscriptions/listen` POST against a transport-isolated per-POST `ContextServer`
-   * borrowing the durable {@link subscriptionHub}. Only reached with a hub configured (the caller
-   * gates on it). The per-POST server is tracked so `dispose()` can await its bounded held-response
-   * flush, and the exchange's abrupt teardown is tracked so a shutdown can end an idle listen; the
-   * request signal drives the client-disconnect / response-body-cancellation teardown.
+   * Serves a `subscriptions/listen` POST via a per-POST `ContextServer` borrowing the hub (only
+   * reached with a hub configured). The server is tracked for `dispose()`'s bounded flush; the
+   * teardown is tracked so shutdown can end an idle listen.
    */
   async function handleListen(
     request: Request,
@@ -702,6 +674,8 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     const hub: SubscriptionHub = {
       acceptTaskIDs: (taskIDs, auth) => suppliedHub.acceptTaskIDs(taskIDs, auth),
       endAllGracefully: () => suppliedHub.endAllGracefully(),
+      notify: (key, notification) => suppliedHub.notify(key, notification),
+      attachExtensions: (extensions) => suppliedHub.attachExtensions(extensions),
       dispose: () => suppliedHub.dispose(),
       register(entry) {
         const handle = suppliedHub.register(entry)
@@ -824,11 +798,9 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     if (!validateProtocolVersion(request)) {
       return new Response('Unsupported MCP-Protocol-Version', { status: 400 })
     }
-    // A revision with no handshake has no session to attach a stream to, and its
-    // request-scoped notifications travel on that request's own POST response, so there is
-    // nothing a GET stream could carry. Keyed on the header because a GET has no body; an
-    // unrecognised or absent header leaves `protocol` nullish and falls through to the
-    // session lookup below, which is what keeps a header-less `2025-11-25` GET working.
+    // A revision without handshake has no session to attach a stream to. Keyed on the header (a GET
+    // has no body); an absent header falls through to the session lookup, keeping header-less
+    // `2025-11-25` GETs working.
     const protocol = PROTOCOLS[request.headers.get('MCP-Protocol-Version') as ProtocolVersion]
     if (protocol != null && !isHandshakeRequired(protocol)) {
       return new Response('Method not allowed', { status: 405 })
@@ -858,10 +830,9 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       session.getStream = null
     }
 
-    // Size the stream to hold the priming frame plus the whole replay snapshot, so those writes
-    // never park for a reader that only attaches once the Response is returned -- replaying a
-    // buffer larger than a fixed high-water mark would otherwise deadlock. Live traffic after
-    // resumption is then bounded by this same mark, which is never below the default.
+    // Size to hold the priming frame plus the whole replay, so writes never park for a reader that
+    // attaches only after the Response returns (else deadlock). Live traffic is bounded by the same
+    // mark.
     const highWaterMark = Math.max(SSE_STREAM_HIGH_WATER_MARK, replayEvents.length + 1)
     const { readable, writable, release } = createSSEStream(highWaterMark)
     const sseWriter = new SSEWriter({
@@ -873,19 +844,15 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       logger,
     })
 
-    // Publish the stream up front, but gate live writes behind the replay. Publishing before any
-    // `await` (a) closes a superseding GET deterministically -- a second resumption sees this
-    // stream rather than racing a null slot and orphaning it -- and (b) routes any live server
-    // message that arrives during replay to this stream instead of dropping it. The gate holds
-    // those live writes until the snapshot is written, so they land after it, never interleaved.
+    // Publish before any `await`: (a) a superseding GET closes this stream deterministically rather
+    // than racing a null slot, (b) live messages during replay reach this stream. Gate live writes
+    // behind the replay.
     let releaseLiveWrites!: () => void
     sseWriter.deferLiveWritesUntil(new Promise<void>((resolve) => (releaseLiveWrites = resolve)))
     session.getStream = sseWriter
 
-    // Priming frame first, then the replay snapshot -- buffered up front (the stream is sized to
-    // fit) so neither parks. Original event ids are preserved so the client's resumption cursor
-    // stays consistent. `finally` releases gated live writes even if a write throws, so they are
-    // never wedged.
+    // Priming frame, then replay snapshot, with original event ids kept for the client's cursor.
+    // `finally` releases gated live writes even if a write throws.
     try {
       await sseWriter.writePrimingEvent()
       for (const event of replayEvents) {
@@ -953,6 +920,8 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     shutdownPromise ??= (async () => {
       // Complete borrowed subscriptions before disposing the sessions that own their own hubs.
       await subscriptionHub?.endAllGracefully()
+      // allSettled: one failing dispose must not skip the sessions below.
+      await Promise.allSettled(Array.from(streamServers, (server) => server.dispose()))
       await sessions.dispose()
     })()
     return shutdownPromise
@@ -981,10 +950,8 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     }
     statelessTeardowns.clear()
 
-    // End every in-flight listen: fire its abrupt teardown, then await each per-POST server's
-    // bounded disposal. The server's own `_beforeTransportClose` + held-response flush (≤5s)
-    // gives any resolved terminal its chance to write; `dispose()` resolves only once every one
-    // of those has settled.
+    // Fire each listen's abrupt teardown, then await each per-POST server's bounded disposal (its
+    // `_beforeTransportClose` + held-response flush, <=5s).
     for (const teardown of [...listenTeardowns]) {
       teardown()
     }

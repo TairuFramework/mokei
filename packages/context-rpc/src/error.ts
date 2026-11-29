@@ -80,28 +80,30 @@ export class RPCError extends Error {
   }
 
   toResponse(id: RequestID): ErrorResponse {
-    return {
-      jsonrpc: '2.0',
-      id,
-      error: { code: this.#code, message: this.message, data: this.#data },
-    }
+    const error =
+      this.#data === undefined
+        ? { code: this.#code, message: this.message }
+        : { code: this.#code, message: this.message, data: this.#data }
+    return { jsonrpc: '2.0', id, error }
   }
 }
 
 export type RPCErrorParams = { code: number; message: string; data?: unknown; cause?: unknown }
 
-export function errorResponse(id: RequestID, cause: unknown): ErrorResponse {
+/**
+ * `cause` as an `RPCError`: itself, else an `INTERNAL_ERROR` with its message or `fallbackMessage`.
+ */
+export function toRPCError(cause: unknown, fallbackMessage = 'Unknown error'): RPCError {
   if (cause instanceof RPCError) {
-    return cause.toResponse(id)
+    return cause
   }
-
   const message =
-    cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : 'Unknown error'
-  return {
-    jsonrpc: '2.0',
-    id,
-    error: { code: INTERNAL_ERROR, message },
-  }
+    cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : fallbackMessage
+  return new RPCError({ code: INTERNAL_ERROR, message })
+}
+
+export function errorResponse(id: RequestID, cause: unknown): ErrorResponse {
+  return toRPCError(cause).toResponse(id)
 }
 
 export class TransportClosedError extends Error {

@@ -8,7 +8,12 @@ import type {
   RequestID,
   Response,
 } from '@mokei/context-protocol'
-import { INTERNAL_ERROR, INVALID_REQUEST, SERVER_SHUTTING_DOWN } from '@mokei/context-protocol'
+import {
+  INTERNAL_ERROR,
+  INVALID_PARAMS,
+  INVALID_REQUEST,
+  SERVER_SHUTTING_DOWN,
+} from '@mokei/context-protocol'
 import { type Deferred, Disposer, defer, toPromise } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 import type { Validator } from '@sozai/schema'
@@ -28,32 +33,36 @@ function isRequestID(id: unknown): id is RequestID {
 }
 
 /**
- * Bounds how long an explicit `dispose()` waits, in `#flushHeldResponses`, for held
- * `subscriptions/listen` responses to write their graceful terminal result before the
- * transport closes. A real bound: a handler that never resolves `terminal` must not hang
- * disposal forever.
+ * Whether `message` is a well-formed JSON-RPC 2.0 request envelope; says nothing about method or
+ * params.
+ */
+function isRequestEnvelope(message: Record<string, unknown>): message is Request {
+  const params = message.params
+  return (
+    message.jsonrpc === '2.0' &&
+    typeof message.method === 'string' &&
+    isRequestID(message.id) &&
+    (params === undefined ||
+      (params !== null && typeof params === 'object' && !Array.isArray(params)))
+  )
+}
+
+/**
+ * Bounds `dispose()`'s wait for held responses' graceful terminals; a never-resolving `terminal`
+ * must not hang disposal.
  */
 const HELD_RESPONSE_FLUSH_DEADLINE_MS = 5000
 
 /**
- * Marker a request handler returns to defer its JSON-RPC response indefinitely (SEP-1391
- * `subscriptions/listen`): the request is validated, dispatched and slot-scheduled like any
- * other, but instead of a result body the handler hands back a `terminal` promise. The
- * request then releases its concurrency slot while keeping its cancellation/duplicate-id
- * identity, and its response is written only when `terminal` resolves (on graceful teardown).
- *
- * `beforeTerminal`, if given, runs after `terminal` resolves and before the response is
- * written -- the hook where a subclass flushes any final stream state.
+ * Returned by a handler to defer its JSON-RPC response (SEP-1391 `subscriptions/listen`): the
+ * request frees its concurrency slot but keeps its cancel/duplicate-id identity, and the response
+ * is written when `terminal` resolves. `beforeTerminal` runs first, to flush final stream state.
  */
 export type HeldResponse<Result> = {
   kind: 'held'
   terminal: Promise<Result>
   beforeTerminal?: () => Promise<void>
-  /**
-   * @internal Settles once this response is written (or torn down by cancel/dispose). Created by
-   * {@link ContextRPC._holdResponse}, so a subclass can `await held.written.promise` before
-   * `#holdRequest` runs. `ContextRPC` settles it.
-   */
+  /** @internal Settles once the response is written or torn down. */
   written: Deferred<void>
 }
 
@@ -80,41 +89,26 @@ export type RequestOptions = {
   /** Rejects the request with a RequestTimeoutError after this many ms. */
   timeout?: number
   /**
-   * Returns a suspended MRTR result to the caller instead of driving the retry rounds
-   * (SEP-2322). Consumed by `@mokei/context-client`; `ContextRPC` itself ignores it. When the
-   * caller drives its own rounds, tracing marks every suspended leg `mokei.mcp.round = 0` and
-   * the final leg carries no round.
+   * Returns a suspended MRTR result (SEP-2322) instead of driving retries. Consumed by
+   * `@mokei/context-client`.
    */
   allowInputRequired?: boolean
-  /**
-   * Bounds a whole MRTR flow, as opposed to `timeout`, which bounds one leg of it. Consumed by
-   * `@mokei/context-client`; `ContextRPC` itself ignores it.
-   */
+  /** Bounds a whole MRTR flow, not one leg like `timeout`. Consumed by `@mokei/context-client`. */
   maxTotalTimeout?: number
-  /**
-   * Attributes added to the request's local trace span (for example the GenAI tool call ID).
-   * Never sent on the wire. Consumed by `@mokei/context-client`; `ContextRPC` itself ignores it.
-   */
+  /** Local trace-span attributes, never sent on the wire. Consumed by `@mokei/context-client`. */
   traceAttributes?: Record<string, string>
 }
 
 /**
- * A public request method's parameters: the request's wire params, plus the transport
- * options that drive the exchange carrying them.
- *
- * The two are one object at the API surface and must be separated before the params
- * reach the wire -- see {@link splitRequestOptions}. No MCP request declares a `signal`,
- * `timeout`, `allowInputRequired`, `maxTotalTimeout` or `traceAttributes` param, so the merge is unambiguous.
+ * A public request method's params plus the transport options driving its exchange; see
+ * {@link splitRequestOptions}. No MCP request declares those option names as params.
  */
 export type WithRequestOptions<Params> = Params & RequestOptions
 
 /**
- * Splits a public parameters object into the params sent on the wire and the transport
- * options kept local to this process.
- *
- * `ContextRPC.request` passes its `params` straight to the peer, so an `AbortSignal` or
- * timeout left in that object would be serialised as a request param. Every public
- * method that accepts {@link WithRequestOptions} must split here first.
+ * Splits public params into wire params and local transport options. Every method accepting
+ * {@link WithRequestOptions} must split first, or an `AbortSignal`/timeout is serialised as a
+ * param.
  */
 export function splitRequestOptions<Params>(
   params: WithRequestOptions<Params>,
@@ -143,10 +137,8 @@ export type RPCTypes = {
 export type StreamClosedEvent = { requestID: RequestID; error?: Error }
 
 /**
- * Optional transport capability (the HTTP client, later): fires `closed` when a per-request
- * stream body ends without a terminal response, naming the exchange that was left hanging so
- * `ContextRPC` can settle just that one instead of waiting forever. A transport without this
- * property behaves exactly as before -- `ContextRPC` only subscribes when it is present.
+ * Optional transport capability: fires `closed` when a per-request stream body ends without a
+ * terminal response, so just that exchange settles.
  */
 export type StreamEventsTransport = {
   streamEvents: EventEmitter<{ closed: StreamClosedEvent }>
@@ -154,8 +146,14 @@ export type StreamEventsTransport = {
 
 export type RPCParams<T extends RPCTypes> = {
   /**
-   * Timeout applied to a request that passes none of its own. Unset means unbounded, which
-   * is the historical behaviour: a blanket default would cut off a long-running `tools/call`.
+   * Classifies a well-enveloped request that failed `validateMessageIn`: throw an `RPCError` (e.g.
+   * `METHOD_NOT_FOUND`) to answer it; return for `INVALID_PARAMS`. Other throws go to `onError` and
+   * answer `INVALID_REQUEST`, as without the hook. The request is unvalidated.
+   */
+  assertMethodServed?: (request: Request) => void
+  /**
+   * Default request timeout. Unset means unbounded: a blanket default would cut off a long
+   * `tools/call`.
    */
   defaultRequestTimeout?: number
   /** Request handlers allowed to run at once (default 100). */
@@ -163,16 +161,13 @@ export type RPCParams<T extends RPCTypes> = {
   /** Requests allowed to wait for a slot before further requests are refused (default 1000). */
   maxQueuedRequests?: number
   /**
-   * Called for an inbound frame that could neither be validated nor routed to anything --
-   * an invalid notification, or a malformed frame naming an id nobody is waiting on -- and
-   * for request handlers that failed. Without it such frames vanish silently.
+   * Called for unvalidatable/unroutable inbound frames and failed request handlers; without it they
+   * vanish silently.
    */
   onError?: (error: Error) => void
   /**
-   * Diverts an inbound notification into an existing stream exchange instead of
-   * `_handleNotification` -- used by `subscriptions/listen` (SEP-1391), where server
-   * notifications carry a subscriptionId that maps back to the listen request's stream
-   * exchange. Returning `null` leaves the notification to the normal handling path.
+   * Diverts an inbound notification into an existing stream exchange (`subscriptions/listen`
+   * subscriptionId); `null` falls through to normal handling.
    */
   routeStreamNotification?: (
     notification: ProgressNotification | T['HandleNotification'],
@@ -197,19 +192,16 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
   #exchanges: ExchangeRegistry = new ExchangeRegistry()
   #continuations: ContinuationStore = new ContinuationStore()
   #scheduler: RequestScheduler
-  // Requests whose handler returned a held response, awaiting their `terminal` resolution.
-  // Keyed by id; the scheduler holds the matching detached controller. `settled` resolves once
-  // the entry is removed (terminal written, terminal rejected, or the request was cancelled) --
-  // `#flushHeldResponses` awaits it on disposal.
+  // Requests whose handler returned a held response, awaiting `terminal`. `settled` resolves once
+  // removed (written, rejected or cancelled); `#flushHeldResponses` awaits it on disposal.
   #heldRequests: Map<RequestID, { signal: AbortSignal; settled: Promise<void> }> = new Map()
-  // In-flight `#writeResponse` calls, tracked so disposal can await them before the transport
-  // tears down -- otherwise a response write racing `#dispose()` (e.g. the synchronous
-  // SERVER_SHUTTING_DOWN rejection written from the read loop) can be cut off mid-flight and
-  // the peer sees EOF instead of the frame. Every added promise is removed on settle via
-  // `.finally()`, and it never rejects -- `#writeResponse` already swallows write errors.
+  // In-flight `#writeResponse` calls, so disposal can await them (else a write racing `#dispose()`,
+  // e.g. the SERVER_SHUTTING_DOWN rejection, is cut off). Never rejects: write errors are
+  // swallowed.
   #pendingWrites: Set<Promise<void>> = new Set()
   #transport: TransportType<T['MessageIn'], T['MessageOut']> & Partial<StreamEventsTransport>
   #validateMessageIn: Validator<T['MessageIn']>
+  #assertMethodServed?: (request: Request) => void
   #onError?: (error: Error) => void
   #routeStreamNotification?: (
     notification: ProgressNotification | T['HandleNotification'],
@@ -228,6 +220,7 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
     this.#defaultRequestTimeout = params.defaultRequestTimeout
     this.#transport = params.transport
     this.#validateMessageIn = params.validateMessageIn
+    this.#assertMethodServed = params.assertMethodServed
     this.#onError = params.onError
     this.#routeStreamNotification = params.routeStreamNotification
     if (params.transport.streamEvents != null) {
@@ -244,8 +237,8 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
   }
 
   /**
-   * Reports an error to the consumer's handler without letting it back into the RPC layer:
-   * a callback that throws must not suppress the response this request still owes its peer.
+   * Reports to the consumer's handler; a throwing callback must not suppress the response still
+   * owed.
    */
   #reportError(error: Error): void {
     try {
@@ -325,6 +318,14 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
     }
   }
 
+  /**
+   * @internal Out-of-band response write, tracked so `dispose()` waits for it; never rejects (a
+   * failed write is dropped). For a subclass answering a request whose handler already returned.
+   */
+  _writeResponse(response: Response): Promise<void> {
+    return this.#writeResponse(response)
+  }
+
   async #writeResponse(response: Response): Promise<void> {
     const write = (async () => {
       try {
@@ -341,10 +342,8 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
   }
 
   /**
-   * Awaits every response write currently in flight. Snapshots to an array first: iterating a
-   * `Set` that a concurrent `.finally()` mutates mid-loop is not safe to do directly, and new
-   * writes started after the snapshot are not this call's concern -- a later caller waits for
-   * those.
+   * Awaits every response write in flight. Snapshots first: a concurrent `.finally()` mutates the
+   * `Set`; later writes are a later caller's concern.
    */
   async #flushPendingWrites(): Promise<void> {
     if (this.#pendingWrites.size === 0) {
@@ -380,30 +379,22 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
     // EOF runs `#close()` directly and never reaches this hook.
     await this.#flushBeforeClose(reason)
     this.#close(reason)
-    // Backstop: a response write can start just after `#flushBeforeClose` checked
-    // `#pendingWrites` (most commonly the synchronous SERVER_SHUTTING_DOWN rejection the
-    // read loop writes for a request rejected while disposing) and so miss that flush's own
-    // await. Catching it here, as the last step before the transport tears down, is what
-    // keeps that write from being cut off mid-flight. Bounded by the same deadline as
-    // `#flushBeforeClose` so disposal as a whole stays bounded.
+    // Backstop: a write can start just after `#flushBeforeClose` checked `#pendingWrites` (e.g. the
+    // SERVER_SHUTTING_DOWN rejection from the read loop). Same deadline keeps disposal bounded.
     await this.#awaitPendingWritesWithDeadline()
     await this.#transport.dispose()
   }
 
   /**
-   * @internal Called once on an explicit `dispose()`, before the transport closes and before
-   * held responses are flushed -- the hook where a server subclass resolves any held
-   * `subscriptions/listen` terminals so their graceful result gets a chance to be written before
-   * the transport goes away. Default no-op. Not called on a peer EOF, which stays abrupt.
+   * @internal Runs once on explicit `dispose()`, before the transport closes and held responses are
+   * flushed; a server resolves held `subscriptions/listen` terminals here. Not called on peer EOF.
    */
   _beforeTransportClose(_reason: Error): void | Promise<void> {}
 
   /**
    * Pre-close teardown under one deadline ({@link HELD_RESPONSE_FLUSH_DEADLINE_MS}):
-   * `_beforeTransportClose` (which may await terminal writes, e.g. `hub.endAllGracefully()`), then a
-   * backstop wait for any still-held terminal to settle and write. The hook is inside the deadline
-   * so a graceful teardown can't make disposal unbounded; anything unfinished at the deadline is
-   * left for `#close`'s `abortAll`. Best-effort -- errors are reported, never block disposal.
+   * `_beforeTransportClose`, then held terminals. Best-effort; leftovers go to `#close`'s
+   * `abortAll`.
    */
   async #flushBeforeClose(reason: Error): Promise<void> {
     const flush = (async () => {
@@ -420,10 +411,8 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
           this.#reportError(cause instanceof Error ? cause : new Error(String(cause)))
         }
       }
-      // Also let any response write already in flight land -- most commonly the synchronous
-      // SERVER_SHUTTING_DOWN rejection the read loop writes for a request that arrived after
-      // `#disposing` flipped true, which races this very flush. `#dispose`'s own backstop
-      // await (after `#close()`) catches anything that starts too late to be seen here.
+      // Also let in-flight response writes land (e.g. SERVER_SHUTTING_DOWN for a request arriving
+      // after `#disposing`); `#dispose`'s backstop catches later ones.
       await this.#flushPendingWrites()
     })()
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -440,11 +429,8 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
   }
 
   /**
-   * Bounded backstop wait for any response write still in flight, used by `#dispose` as the
-   * last step before the transport tears down. A fresh {@link HELD_RESPONSE_FLUSH_DEADLINE_MS}
-   * bound, separate from `#flushBeforeClose`'s -- keeping this step bounded on its own is what
-   * keeps disposal as a whole bounded, since it runs after that flush's own deadline race has
-   * already resolved.
+   * Bounded backstop wait for in-flight response writes, the last step before transport teardown.
+   * Own deadline: it runs after `#flushBeforeClose`'s race has already resolved.
    */
   async #awaitPendingWritesWithDeadline(): Promise<void> {
     if (this.#pendingWrites.size === 0) {
@@ -473,7 +459,7 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
       const id = message.id
       if (message.method != null && isRequestID(id)) {
         // Send an error response if incoming message is a request
-        return new RPCError({ code: INVALID_REQUEST, message: 'Invalid request' }).toResponse(id)
+        return this.#rejectInvalidRequest(message as Record<string, unknown>, id)
       }
       if (isRequestID(id) && this.#exchanges.has(id)) {
         // A frame carrying an id and no method is a response. Dropping it left its caller's
@@ -542,10 +528,9 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
             return null
           }
           if (isHeldResponse(result)) {
-            // The response is deferred: register it, then free the concurrency slot while
-            // keeping the request's identity. Nothing is written now -- `#holdRequest` writes
-            // when `terminal` resolves. The scheduler's own `reclaim` (on this `null`) is a
-            // no-op for an id already moved out of `#running` by `detach`.
+            // Deferred: register, then free the slot keeping the request's identity.
+            // `#holdRequest` writes on `terminal`; the scheduler's `reclaim` is a no-op after
+            // `detach`.
             this.#holdRequest(id, result, signal)
             this.#scheduler.detach(id)
             return null
@@ -567,6 +552,27 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
     })
   }
 
+  /**
+   * Error for a request that failed `validateMessageIn`: bad envelope, else `assertMethodServed`,
+   * else `INVALID_PARAMS`.
+   */
+  #rejectInvalidRequest(message: Record<string, unknown>, id: RequestID): Response {
+    const invalidRequest = new RPCError({ code: INVALID_REQUEST, message: 'Invalid request' })
+    if (this.#assertMethodServed == null || !isRequestEnvelope(message)) {
+      return invalidRequest.toResponse(id)
+    }
+    try {
+      this.#assertMethodServed(message)
+    } catch (cause) {
+      if (cause instanceof RPCError) {
+        return cause.toResponse(id)
+      }
+      this.#reportError(cause instanceof Error ? cause : new Error(String(cause)))
+      return invalidRequest.toResponse(id)
+    }
+    return new RPCError({ code: INVALID_PARAMS, message: 'Invalid params' }).toResponse(id)
+  }
+
   // TODO: handle cancel notification, delegate to handler for other notifications
   _handleNotification(
     _notification: ProgressNotification | T['HandleNotification'],
@@ -580,10 +586,8 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
   }
 
   /**
-   * @internal Returns from `_handleRequest` to defer this request's JSON-RPC response until
-   * `terminal` resolves, releasing the concurrency slot meanwhile. The resolved `terminal` is
-   * used as the response `result` verbatim -- `ContextRPC` does not wrap it, so a subclass must
-   * hand back an already-wrapped server result. See {@link HeldResponse}.
+   * @internal Returned from `_handleRequest` to defer the response until `terminal` resolves,
+   * freeing the slot. `terminal` is the `result` verbatim (not wrapped). See {@link HeldResponse}.
    */
   _holdResponse<Result>(params: {
     terminal: Promise<Result>
@@ -599,12 +603,8 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
   }
 
   /**
-   * Tracks a held request and settles the cancel-vs-terminal race. Exactly one of two outcomes
-   * runs, whichever settles first (a local `done` flag guards it): `terminal` resolves -- the
-   * response is written (after `beforeTerminal`) -- or the request's signal aborts (cancel/
-   * dispose) -- nothing is written. Either way `#removeHeld` is the single cleanup path removing
-   * both records, and `settled` (stored alongside `signal` in `#heldRequests`) resolves once it
-   * has run -- `#flushHeldResponses` awaits it on disposal.
+   * Tracks a held request: terminal writes the response (after `beforeTerminal`), abort writes
+   * nothing, first wins. `#removeHeld` is the single cleanup path; `settled` resolves after it.
    */
   #holdRequest(id: RequestID, held: HeldResponse<unknown>, signal: AbortSignal): void {
     // Settling the deferred `_holdResponse` created is what a subclass's `complete()` awaits.

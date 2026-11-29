@@ -17,6 +17,7 @@ export {
   type RPCErrorParams,
   TransportClosedError,
   type TransportClosedErrorParams,
+  toRPCError,
 } from './error.js'
 export {
   ContextRPC,

@@ -1,16 +1,29 @@
-import type { ExtensionDefinition, ReadResourceResult } from '@mokei/context-protocol'
+import type {
+  ExtensionDefinition,
+  ReadResourceResult,
+  ServerNotification,
+} from '@mokei/context-protocol'
 
+import type { ExtensionStream, ExtensionStreamOptions } from './held-stream.js'
 import type { CacheHints } from './server.js'
 import type { HandlerRequest, ServerClient } from './types.js'
 
 /**
  * The request an extension method handler receives.
  *
+ * `stream()` holds the response open; the handler returns its `response` in place of a result
+ * body. Only a `streaming` method may call it, once, before the handler settles (else `TypeError`).
+ *
+ * Return `response` promptly, write frames afterwards: the response is held only once the handler
+ * returns, so a handler awaiting frame delivery (or anything that may never settle) stalls a
+ * graceful dispose until the RPC's disposal deadline.
+ *
  * @internal
  */
 export type ExtensionHandlerRequest = HandlerRequest<{
   client: ServerClient
   params: Record<string, unknown>
+  stream(options?: ExtensionStreamOptions): ExtensionStream
 }>
 
 /**
@@ -36,6 +49,16 @@ export type ResourceProvider = {
 }
 
 /**
+ * What {@link ServerExtension.attachHub} receives: fan-out to `subscriptions/listen` streams whose
+ * filter has `key: true`.
+ *
+ * @internal
+ */
+export type ExtensionHub = {
+  notify(key: string, notification: ServerNotification): Promise<void>
+}
+
+/**
  * An extension served by a `ContextServer`, matched to the extension registry by
  * `definition.id`.
  *
@@ -48,6 +71,12 @@ export type ResourceProvider = {
  * - `cache` and `scopes` replace the server's for the extension's requests: its methods and the
  *   `resources/read` of a URI it owns. An unset `cache` field falls back to the server's; unset
  *   `scopes` means none.
+ * - `uncached`: client methods whose results get no cache hints.
+ * - `streaming`: client methods answered over a held stream.
+ * - `listen.filterKeys`: extra `subscriptions/listen` filter keys, besides
+ *   `definition.listenFilterKeys`. A registry-declared key is echoed and registered only by a
+ *   server configured with an extension adding it.
+ * - `attachHub`: called once per hub; the returned detach runs on `hub.dispose()`.
  *
  * @internal
  */
@@ -59,4 +88,8 @@ export type ServerExtension = {
   capabilities?: { resources?: true }
   cache?: CacheHints
   scopes?: ReadonlyArray<string>
+  uncached?: ReadonlyArray<string>
+  streaming?: ReadonlyArray<string>
+  listen?: { filterKeys: ReadonlyArray<string> }
+  attachHub?(hub: ExtensionHub): () => void
 }

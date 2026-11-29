@@ -17,6 +17,7 @@ import type {
   ServerRequest,
 } from '@mokei/context-protocol'
 import {
+  INVALID_PARAMS,
   INVALID_REQUEST,
   isInputRequiredResult,
   METHOD_NOT_FOUND,
@@ -98,11 +99,7 @@ async function executeClientRequest<T>(
 
 type Page = { result: Record<string, unknown> }
 
-/**
- * Drives a client list call against a server that answers `pages` in order.
- * Returns the pending result plus the params of every request the server saw,
- * so a test can assert the cursor was threaded through.
- */
+/** Drives a list call against a server answering `pages` in order; returns the params seen. */
 async function runListWalk<T>(
   runRequest: (client: ContextClient) => Promise<T>,
   pages: Array<Page>,
@@ -164,28 +161,15 @@ async function expectClientResponse(
   await transports.dispose()
 }
 
-/**
- * Sentinel a `respond` function returns to withhold a response entirely: the harness still
- * records the request in `sent`, but writes nothing back, so a bounded read waiting on it hits
- * its own timeout instead of resolving. Used to exercise the `'auto'` probe-timeout fallback
- * without blocking inside `respond` itself.
- */
+/** Returned by `respond` to record a request but never answer it (probe-timeout fallback). */
 const WITHHOLD = Symbol('WITHHOLD')
 
 type Respond = (message: ClientRequest) => Record<string, unknown> | typeof WITHHOLD | undefined
 
-/**
- * What the harness answers a setup-time `server/discover` with when `respond` declines to.
- *
- * A revision with no handshake still opens with one bounded round trip (`ContextClient`'s
- * `#setupDiscover`), so a harness that left it unanswered would stall every such client in setup
- * rather than exercising whatever the test is about -- the exact counterpart of the `initialize`
- * answer below it. Declares no capabilities: a test that needs one gated open says so through
- * `respond`, and a permissive default would let a broken gate pass unnoticed.
- */
 /** An MRTR input request embedded in an `input_required` result, used across the tests below. */
 const ROOTS_INPUT_REQUEST = { method: 'roots/list', params: {} }
 
+/** Answer to a setup `server/discover` when `respond` declines; declares no capabilities. */
 const DEFAULT_DISCOVER_RESULT = {
   resultType: 'complete',
   supportedVersions: ['2026-07-28'],
@@ -195,11 +179,9 @@ const DEFAULT_DISCOVER_RESULT = {
 }
 
 /**
- * Drives a client against a scripted server: `respond` returns the result for each request
- * the server receives, `undefined` to answer with `{}` (or, for `server/discover`,
- * {@link DEFAULT_DISCOVER_RESULT}), or `WITHHOLD` to record the request and never answer it.
- * `sent` records every outbound message in order, and `transports` is exposed so a test can also
- * push server-initiated frames the scripted loop never sends.
+ * Drives a client against a scripted server: `respond` returns each request's result, `undefined`
+ * for `{}` (or the default discover result), or `WITHHOLD` to never answer. `sent` records
+ * outbound messages; `transports` lets a test push server-initiated frames.
  */
 function createTestClient(params: Omit<ClientParams, 'transport'> & { respond?: Respond }): {
   client: ContextClient
@@ -552,11 +534,7 @@ describe('initialize hardening', () => {
     await transports.dispose()
   })
 
-  // `#setupBuffer` used to have only one reader -- `#readUntil()`'s own loop, called at most
-  // twice per connection (probe, handshake) and never again once setup finishes. A notification that arrives during that window and doesn't match either setup
-  // read's predicate (as here: it has no `id` at all) used to sit in `#setupBuffer` forever,
-  // never reaching `_handleMessage`/the notification stream. This asserts the opposite: once the
-  // client is ready, a reader attached to `client.notifications` still receives it.
+  // A notification matching no setup read predicate once sat in `#setupBuffer` forever.
   test('delivers a notification that arrives during setup to the notification stream once ready', async () => {
     const transports = new DirectTransports<ServerMessage, ClientMessage>()
     const client = new ContextClient({
@@ -1111,10 +1089,8 @@ describe('protocolVersion negotiation', () => {
 })
 
 /**
- * A `2026-07-28` client whose read loop is running, with the transports it runs on. That
- * revision has no handshake, so the only way to settle `#ready` -- and therefore start the read
- * loop a server-initiated frame needs -- is to make a request first. Setup opens with its own
- * bounded `server/discover`, which has to be answered before the caller's request appears.
+ * A `2026-07-28` client with its read loop running. No handshake, so a request must be made first,
+ * with setup's own `server/discover` answered before it.
  */
 async function createReady20260728Transports(): Promise<
   DirectTransports<ServerMessage, ClientMessage>
@@ -1321,10 +1297,7 @@ describe('protocol version selection', () => {
     )
   })
 
-  // `2025-11-25` has no MRTR: `server.ts`'s handler-side gate throws if a handler suspends there,
-  // but nothing stopped a nonconforming (or malicious) `2025-11-25` peer from sending the frame
-  // anyway. Before the client-side gate, this drove MRTR rounds against an unvalidated
-  // `createMessage` handler call -- the createMessage spy asserts that path is not reached.
+  // `2025-11-25` has no MRTR: a nonconforming peer must not drive rounds against `createMessage`.
   test('refuses an input_required result on 2025-11-25, which has no MRTR', async () => {
     const createMessage = vi.fn()
     const { client } = createTestClient({
@@ -1348,10 +1321,8 @@ describe('protocol version selection', () => {
     expect(createMessage).not.toHaveBeenCalled()
   })
 
-  // `MRTR_METHODS` (SEP-2322) admits only `tools/call`, `prompts/get` and `resources/read` -- a
-  // `2026-07-28` peer suspending any other method, `tools/list` here, is a protocol violation the
-  // client must refuse rather than drive rounds for. Mirrors `ContextServer`'s own handler-side
-  // `MRTR_METHODS` gate (`server.ts`).
+  // `MRTR_METHODS` (SEP-2322) admits only `tools/call`, `prompts/get`, `resources/read`; any other
+  // suspension (`tools/list` here) must be refused.
   test('refuses an input_required result on a 2026-07-28 method that cannot suspend', async () => {
     const { client } = createTestClient({
       protocolVersion: '2026-07-28',
@@ -1394,11 +1365,8 @@ describe('protocol version selection', () => {
     expectTypeOf(dynamic).toEqualTypeOf<CallToolResult | InputRequiredResult>()
   })
 
-  // `maxTotalTimeout` is documented as covering the leg that produced the first suspension, not
-  // only the retries after it. Drives the wire by hand rather than through `createTestClient`'s
-  // `respond` (synchronous, so it cannot simulate a slow first leg): the harness delays its
-  // `tools/call` answer past the budget, and never answers a second one, so the flow can only
-  // pass by raising the total-timeout error itself rather than by retrying.
+  // `maxTotalTimeout` covers the leg producing the first suspension. Drives the wire by hand:
+  // `respond` is synchronous and cannot simulate a slow first leg; no second answer is sent.
   test('charges the leg that produced the first suspension against maxTotalTimeout', async () => {
     const transports = new DirectTransports<ServerMessage, ClientMessage>()
     const client = new ContextClient({
@@ -1509,7 +1477,7 @@ describe('protocol version selection', () => {
 
   // The wire parser, not the handler switch, is where a peer sending something its own revision
   // cannot produce must be refused: `2026-07-28` has an empty `serverMethods`, so
-  // `sampling/createMessage` is not a request that revision admits at all.
+  // `2026-07-28` serves no `sampling/createMessage`: METHOD_NOT_FOUND.
   test('2026-07-28 rejects a server request its revision cannot produce', async () => {
     const transports = await createReady20260728Transports()
 
@@ -1521,10 +1489,41 @@ describe('protocol version selection', () => {
     } as ServerMessage)
     await expect(transports.server.read()).resolves.toMatchObject({
       done: false,
-      value: { jsonrpc: '2.0', id: 99, error: { code: INVALID_REQUEST } },
+      value: {
+        jsonrpc: '2.0',
+        id: 99,
+        error: { code: METHOD_NOT_FOUND, message: 'Unsupported method: sampling/createMessage' },
+      },
     })
 
     await transports.dispose()
+  })
+
+  test('2025-11-25 answers an unknown server request METHOD_NOT_FOUND', async () => {
+    await expectClientResponse(
+      { protocolVersion: '2025-11-25' },
+      { method: 'unknown/method', params: {} } as unknown as Omit<ServerRequest, 'jsonrpc' | 'id'>,
+      { error: { code: METHOD_NOT_FOUND, message: 'Unsupported method: unknown/method' } },
+    )
+  })
+
+  test('2025-11-25 answers a served server request with invalid params INVALID_PARAMS', async () => {
+    await expectClientResponse(
+      { protocolVersion: '2025-11-25', listRoots: [] },
+      { method: 'sampling/createMessage', params: { maxTokens: 'many' } } as unknown as Omit<
+        ServerRequest,
+        'jsonrpc' | 'id'
+      >,
+      { error: { code: INVALID_PARAMS, message: 'Invalid params' } },
+    )
+  })
+
+  test('2025-11-25 answers a malformed server request envelope INVALID_REQUEST', async () => {
+    await expectClientResponse(
+      { protocolVersion: '2025-11-25' },
+      { method: 'roots/list', params: [] } as unknown as Omit<ServerRequest, 'jsonrpc' | 'id'>,
+      { error: { code: INVALID_REQUEST, message: 'Invalid request' } },
+    )
   })
 
   test('2025-11-25 still accepts a server request its revision does produce', async () => {
@@ -1631,15 +1630,8 @@ describe('outbound requests and notifications on the resolved revision', () => {
     return last
   }
 
-  // The cancellation has to reach the peer on *every* transport, not just the ones that can read
-  // a revision off a session: `ContextRPC._handleMessage` routes `notifications/cancelled`
-  // straight to `RequestScheduler.cancel`, which aborts the named request's handler signal if
-  // it is running (or drops it unstarted if it is still queued) -- the only code path by which a
-  // server could stop working on a call nobody is waiting for any more. The read loop dispatches
-  // requests concurrently rather than awaiting each handler before reading the next frame, so a
-  // cancellation is read and acted on while the handler it names is genuinely still in flight --
-  // the abort lands, it does not merely have the opportunity to. The stamp asserted below is
-  // what a peer routes the frame on, which is what has to be right for that abort to land.
+  // `notifications/cancelled` goes straight to `RequestScheduler.cancel` and must reach the peer
+  // on every transport; the stamp is what a peer routes the frame on.
   test('2026-07-28 sends a cancellation stamped with its protocol version', async () => {
     const cancelled = await cancelInFlight('2026-07-28')
     const meta = (cancelled.params as { _meta?: Record<string, unknown> })._meta
@@ -1728,10 +1720,8 @@ describe('discover()', () => {
     await expect(client.listTools()).resolves.toEqual({ resultType: 'complete', tools: [] })
   })
 
-  // `2026-07-28` still advertises `logging: {}` in its capabilities even though
-  // `logging/setLevel` is gone from `clientMethods` -- gating this on the discovered
-  // capabilities would pass and send a method the server would answer with
-  // METHOD_NOT_FOUND. It must refuse client-side instead, without ever calling discover().
+  // `2026-07-28` still advertises `logging: {}`, so a capability gate would send a method that
+  // is gone; must refuse client-side without calling discover().
   test('setLoggingLevel refuses client-side on 2026-07-28 without consulting discovered capabilities', async () => {
     const { client, sent } = createTestClient({
       protocolVersion: '2026-07-28',
@@ -1754,11 +1744,8 @@ describe('discover()', () => {
     expect(sent.map((message) => message.method)).toEqual(['server/discover'])
   })
 
-  // An unconfigured server returns `ttlMs: 0`, which used to make the capability *gate* re-issue
-  // `server/discover` before every gated call, forever. The gate must snapshot the discovered
-  // capabilities for the connection's lifetime instead, independent of `discover()`'s own
-  // `ttlMs` cache. The one request counted below is setup's own liveness round trip, whose
-  // result seeds that snapshot -- neither gated call adds one of its own.
+  // `ttlMs: 0` once made the gate re-issue `server/discover` per gated call. The one request
+  // counted is setup's own, which seeds the snapshot.
   test('the capability gate sends server/discover exactly once across two gated calls, even when ttlMs is 0', async () => {
     const { client, sent } = createTestClient({
       protocolVersion: '2026-07-28',
@@ -1932,11 +1919,7 @@ describe('setup on a revision without a handshake', () => {
   const methodsSent = (sent: Array<ClientRequest>): Array<string> =>
     sent.map((message) => message.method as string)
 
-  // `#setupTimeout` is the only bound anything in setup has, and on `2025-11-25` the handshake
-  // is what spends it. A revision with no handshake used to spend nothing at all: `#setup()`
-  // reached `#startReadLoop()` and returned, and since `ContextRPC.request` arms a timer only
-  // when the caller passes one, a server that is spawned but never writes a byte hung its caller
-  // forever. That is not a hypothetical shape -- a crashed-on-startup child process produces it.
+  // A silent child (e.g. crashed on startup) once hung a handshake-less revision's caller forever.
   test('a mute server fails setup within setupTimeout instead of hanging', async () => {
     const { client, sent } = createTestClient({
       protocolVersion: '2026-07-28',
@@ -1950,10 +1933,7 @@ describe('setup on a revision without a handshake', () => {
     expect(methodsSent(sent)).toEqual(['server/discover'])
   })
 
-  // The stamp comes from the *resolved* revision, not from the registry-derived guess the
-  // `'auto'` probe uses: setup runs after resolution, so there is nothing to guess, and reusing
-  // the probe's constant would label a future handshake-less revision's setup frame with an
-  // older revision's version -- a version literal standing in for a capability.
+  // Stamped with the resolved revision, not the probe's guess.
   test('the setup discover is stamped with the resolved revision', async () => {
     const { client, sent } = createTestClient({
       protocolVersion: '2026-07-28',
@@ -2010,11 +1990,8 @@ describe("'auto' probe", () => {
     expect(client.protocolVersion).toBe('2026-07-28')
   })
 
-  // The probe's answer *is* a `DiscoverResult`, so throwing it away made the first gated call
-  // ask for the same thing again -- a redundant POST on every `'auto'` HTTP connection, and both
-  // CLI entry points default to `'auto'`. `ttlMs: 0` is the case that matters: it expires
-  // `discover()`'s own cache immediately, so only the connection-lifetime capability snapshot
-  // can keep the gate from re-requesting.
+  // `ttlMs: 0` expires `discover()`'s cache at once; only the connection snapshot avoids a
+  // redundant POST on every 'auto' HTTP connection.
   test("'auto' sends server/discover once across the probe and two gated calls", async () => {
     const { client, sent } = createTestClient({
       protocolVersion: 'auto',
@@ -2052,20 +2029,10 @@ describe("'auto' probe", () => {
     ])
   })
 
-  // The obvious probe design mirrors #initialize()'s bounded-read shape with an independent
-  // `_read()`, and that loses this race. The transport's reader is shared and reads are served
-  // FIFO (@enkaku/transport's Transport#read() calls reader.read() on one
-  // ReadableStreamDefaultReader obtained once via _getReader()): a probe that times out leaves
-  // its own `_read()` pending -- a losing `Promise.race` branch doesn't cancel it -- and a fresh,
-  // independent `_read()` issued by #initialize() afterward would queue FIFO behind it. The
-  // initialize response would then resolve the *abandoned* probe read instead of #initialize()'s
-  // own read, which would wait forever for a message that already arrived and silently went
-  // to the wrong waiter, eventually dying with its own RequestTimeoutError.
-  //
-  // This test proves the fix rather than papering over the symptom: it asserts the handshake
-  // actually *succeeds* (a real listPrompts() round trip resolves, and `sent` shows the full,
-  // correctly-ordered frame sequence), not merely that `protocolVersion` reads '2025-11-25'
-  // after the client failed some other way.
+  // A probe that times out leaves its `_read()` pending (a losing `Promise.race` branch is not
+  // cancelled), and the shared reader serves FIFO, so a fresh `_read()` from `#initialize()` would
+  // queue behind it and the response would resolve the abandoned read. Asserts the handshake
+  // actually succeeds with the correctly ordered frames.
   test("'auto' falls back when the probe times out, and the handshake that follows succeeds", async () => {
     const { client, sent } = createTestClient({
       protocolVersion: 'auto',
@@ -2100,14 +2067,8 @@ describe("'auto' probe", () => {
     expect(client.protocolVersion).toBe('2025-11-25')
   })
 
-  // `initialize()` reaches neither `request()` nor a `#ready` await of its own -- it writes and
-  // reads the transport directly -- so the fix that covered the three methods below never covered
-  // it, and no test caught that. Under `'auto'` it threw "not resolved yet" synchronously, before
-  // the probe that would resolve the revision had started, which made it unusable on every
-  // `'auto'` client. Unworkable around, too: it is the only accessor for an `InitializeResult`,
-  // so forcing the probe with some other call first resolves the handshake without handing the
-  // result back. Calls it as the very first thing on a fresh client, so the gap is exercised
-  // rather than ridden over by a probe an earlier call already triggered.
+  // `initialize()` bypasses `request()` and `#ready`: under 'auto' it once threw "not resolved
+  // yet" and is the only `InitializeResult` accessor. Called first so no probe hides the gap.
   test("'auto' resolves via initialize when it is the first call made", async () => {
     const { client } = createTestClient({
       protocolVersion: 'auto',
@@ -2126,12 +2087,8 @@ describe("'auto' probe", () => {
     expect(client.protocolVersion).toBe('2025-11-25')
   })
 
-  // `getPrompt`, `readResource` and `callTool` call `request()` directly with no `#ready` await
-  // of their own (unlike `setLoggingLevel`/`complete`/`listTools`/`#listPaged`). Calling any of
-  // them *first* under `protocolVersion: 'auto'` used to throw "not resolved yet" synchronously
-  // instead of running the probe. Each of the next three tests calls one of them as the very
-  // first thing done with a fresh client, so it actually exercises the gap rather than riding on
-  // a probe some earlier call already triggered.
+  // Direct `request()` callers have no `#ready` await of their own: first call under 'auto' once
+  // threw "not resolved yet". Each of the next three tests makes it the very first call.
   test("'auto' resolves via getPrompt when it is the first call made", async () => {
     const { client } = createTestClient({
       protocolVersion: 'auto',

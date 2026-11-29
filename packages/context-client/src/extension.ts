@@ -3,20 +3,15 @@ import type { RequestOptions } from '@mokei/context-rpc'
 
 import {
   type ContextClient,
+  type ListenContribution,
+  listenContributionAccess,
   listPagedAccess,
   type PagedResult,
   requireExtensionAccess,
 } from './client.js'
 import type { ContextTypes, ListParams } from './types.js'
 
-/**
- * Gates an extension method the way the client's own extension methods are gated: the client
- * must have enabled `definition` on a revision that carries it (else `MethodNotInRevisionError`,
- * nothing sent), and the server must have declared it (else `ExtensionNotDeclaredError`).
- * Returns the server's declared settings.
- *
- * @internal
- */
+/** @internal Gates an extension method; throws if not enabled on the revision or not declared. */
 export function requireClientExtension<T extends ContextTypes>(
   client: ContextClient<T>,
   definition: ExtensionDefinition,
@@ -26,13 +21,7 @@ export function requireClientExtension<T extends ContextTypes>(
   return requireExtensionAccess(client, definition, method, options)
 }
 
-/**
- * Walks a paginated list method with the client's own pager: every page is fetched and the
- * `key` arrays concatenated, unless `cursor` is set, in which case a single page is returned
- * verbatim. Honours `maxPages` and the client's `listMaxPages`.
- *
- * @internal
- */
+/** @internal Walks a paginated list with the client's pager; `cursor` set returns one page. */
 export function listPaged<T extends ContextTypes>(
   client: ContextClient<T>,
   method: string,
@@ -41,4 +30,12 @@ export function listPaged<T extends ContextTypes>(
   listParams: ListParams<Record<string, unknown>>,
 ): Promise<PagedResult> {
   return listPagedAccess(client, method, key, send, listParams)
+}
+
+/** @internal Contributes a listen filter key and listener; the returned function stops delivery. */
+export function onListenNotification<T extends ContextTypes>(
+  client: ContextClient<T>,
+  params: ListenContribution,
+): () => void {
+  return listenContributionAccess(client, params)
 }

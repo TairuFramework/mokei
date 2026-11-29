@@ -68,6 +68,15 @@ A client speaks one revision, fixed for the lifetime of its transport. `ContextC
 both sides support. Host contexts and the CLI default to `'auto'`. A server takes
 `protocolVersions`, the list it serves. Listing both serves both.
 
+An inbound request that fails the wire schema is answered in JSON-RPC 2.0's stages. A malformed
+envelope (no `jsonrpc: '2.0'`, a non-string `method`, non-object `params`) is `INVALID_REQUEST`
+(-32600). Otherwise `ContextRPC` asks its `assertMethodServed` hook: `ContextServer` runs the same
+gate as dispatch (revision resolution, the revision's `clientMethods`, extension gating) and
+`ContextClient` checks the resolved revision's `serverMethods`. A method not served is
+`METHOD_NOT_FOUND` (-32601, `Unsupported method: <method>`) -- including a `2025-11-25` request
+for `events/*` or `skills/*` -- and a served method whose message fails its schema is
+`INVALID_PARAMS` (-32602). Gate errors such as a missing protocol `_meta` keep their own codes.
+
 ### Session Elicitation
 
 `ContextHost` and `NodeContextHost` enable elicitation at construction with `elicit: true` or a
@@ -716,6 +725,7 @@ notifications come from `@mokei/host-desktop` inside the daemon, so the MCP serv
 ```bash
 mokei monitor                      # Monitor MCP server contexts
 mokei inspect <command> [args...]  # Inspect available tools and prompts
+mokei events list|watch ...        # List or watch MCP events (Events extension), JSON lines
 mokei proxy <command> [args...]    # Proxy an MCP server through the daemon
 mokei chat --provider ollama       # Interactive chat (ollama, openai, anthropic, llama)
 mokei chat                         # Interactive chat, pick a provider interactively

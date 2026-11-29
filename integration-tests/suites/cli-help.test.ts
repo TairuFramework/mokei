@@ -8,6 +8,7 @@ describe('CLI help and version', () => {
     for (const command of [
       'chat',
       'inspect',
+      'events',
       'monitor',
       'proxy',
       'daemon',

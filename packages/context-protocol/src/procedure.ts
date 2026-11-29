@@ -1,5 +1,11 @@
 import type { CompleteRequest, CompleteResult } from './completion.js'
 import type { ElicitRequest, ElicitResult } from './elicitation.js'
+import type {
+  ListEventsRequest,
+  ListEventsResult,
+  PollEventsRequest,
+  PollEventsResult,
+} from './events.js'
 import type { InitializedNotification, InitializeRequest, InitializeResult } from './initialize.js'
 import type { SetLevelRequest } from './logging.js'
 import type {
@@ -70,6 +76,14 @@ export type ClientRequests = {
   'completion/complete': {
     Params: CompleteRequest['params']
     Result: CompleteResult
+  }
+  'events/list': {
+    Params: ListEventsRequest['params']
+    Result: ListEventsResult
+  }
+  'events/poll': {
+    Params: PollEventsRequest['params']
+    Result: PollEventsResult
   }
   initialize: {
     Params: InitializeRequest['params']
