@@ -4,7 +4,7 @@ import { SERVER_SHUTTING_DOWN } from '@mokei/context-protocol'
 import { defer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 import type { Validator } from '@sozai/schema'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import { RequestTimeoutError, TransportClosedError } from '../src/error.js'
 import {
@@ -252,10 +252,10 @@ describe('ContextRPC transport lifecycle', () => {
       StreamEventsTransport
     client.streamEvents = streamEvents
 
-    let unsubscribeSpy: ReturnType<typeof vi.fn<() => void>> | undefined
+    let unsubscribeSpy: Mock<() => void> | undefined
     const realOn = streamEvents.on.bind(streamEvents)
     vi.spyOn(streamEvents, 'on').mockImplementation((...args) => {
-      const off = realOn(...(args as Parameters<typeof realOn>))
+      const off = realOn(...args)
       unsubscribeSpy = vi.fn<() => void>(off)
       return unsubscribeSpy
     })

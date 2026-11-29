@@ -7,10 +7,17 @@ import {
   ContextServer,
   createMemoryTaskStore,
   createTaskManager,
+  type TaskManager,
   TaskManagerDisposedError,
+  type TaskRecord,
 } from '@mokei/context-server'
-import { createFlowGraph, createMapResolver, type FlowDefinition } from '@sozai/flow-graph'
-import { expect, test, vi } from 'vitest'
+import {
+  createFlowGraph,
+  createMapResolver,
+  type FlowDefinition,
+  type RunState,
+} from '@sozai/flow-graph'
+import { expect, type MockInstance, test, vi } from 'vitest'
 
 import { type ResumeDataV1, startRun } from '../src/driver.js'
 import { createFlowRegistry } from '../src/registry.js'
@@ -563,18 +570,18 @@ test('recovery repeats an acted call with the same operation key after its handl
     },
   })
   const base = createMemoryTaskStore()
-  let first: ReturnType<typeof createTaskManager>
+  let first: TaskManager
   let crash = true
   const store = {
     ...base,
-    update: async (...args: Parameters<typeof base.update>) => {
-      const data = args[1].resumeData as unknown as ResumeDataV1 | undefined
+    update: async (taskID: string, patch: Partial<TaskRecord>, expected: { revision: number }) => {
+      const data = patch.resumeData as unknown as ResumeDataV1 | undefined
       if (crash && data?.siblings.length) {
         crash = false
         await first.dispose()
         throw new Error('crash before sibling checkpoint')
       }
-      return base.update(...args)
+      return base.update(taskID, patch, expected)
     },
   }
   const taskTool = {
@@ -742,7 +749,7 @@ test('a sibling wait that exceeds its attempt deadline cancels the sibling and r
 
 test('an early sibling attempt timer waits for the deadline before retrying', async () => {
   vi.useFakeTimers()
-  let now: ReturnType<typeof vi.spyOn> | undefined
+  let now: MockInstance | undefined
   try {
     const flow = definition('tool')
     flow.nodes.work = {
@@ -811,7 +818,7 @@ test('a total deadline during a sibling wait ends the node with total_timeout', 
 
 test('an early sibling total timer waits for the deadline before total_timeout', async () => {
   vi.useFakeTimers()
-  let now: ReturnType<typeof vi.spyOn> | undefined
+  let now: MockInstance | undefined
   try {
     const flow = definition('tool')
     flow.nodes.work = {
@@ -902,7 +909,7 @@ test('a sibling deadline passed during downtime expires before waiting on recove
       },
     },
   })
-  let suspended: Awaited<ReturnType<typeof h.run.next>>
+  let suspended: IteratorResult<RunState, RunState>
   do {
     suspended = await h.run.next()
   } while (!suspended.done && suspended.value.status !== 'suspended')

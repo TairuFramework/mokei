@@ -2,7 +2,7 @@ import type { InboxItem } from '@mokei/flow-host'
 import type { MonitorPresenceReceive } from '@mokei/host-protocol'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { createMonitorPresence } from '../src/monitor-presence.js'
+import { createMonitorPresence, type MonitorConnection } from '../src/monitor-presence.js'
 import { createMonitorSurface } from '../src/monitor-surface.js'
 
 const item: InboxItem = {
@@ -23,6 +23,7 @@ const input: InboxItem = {
 }
 const options = () => ({ signal: new AbortController().signal })
 afterEach(() => vi.useRealTimers())
+type Connected = { tab: MonitorConnection; messages: Array<MonitorPresenceReceive> }
 function setup() {
   vi.useFakeTimers()
   vi.setSystemTime(100)
@@ -30,7 +31,7 @@ function setup() {
   const presence = createMonitorPresence({ randomID: () => `presence-${++id}` })
   const attachment = presence.attach('http://127.0.0.1:4000/')
   const surface = createMonitorSurface(presence, { randomID: () => 'attempt', now: () => 200 })
-  function connect(visible: boolean, canNotify: boolean, timestamp = 100) {
+  function connect(visible: boolean, canNotify: boolean, timestamp = 100): Connected {
     const messages: Array<MonitorPresenceReceive> = []
     const tab = presence.connect(attachment.attachmentID, {
       send: (message) => messages.push(message),
@@ -42,7 +43,7 @@ function setup() {
   }
   return { presence, surface, connect }
 }
-function pong(target: ReturnType<ReturnType<typeof setup>['connect']>) {
+function pong(target: Connected) {
   const message = target.messages.at(-1)
   if (message?.type !== 'ping') throw new Error('Expected ping')
   target.tab.receive({ type: 'pong', nonce: message.nonce })

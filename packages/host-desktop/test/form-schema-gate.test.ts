@@ -1,3 +1,4 @@
+import type { ValidatorCacheOptions } from '@sozai/schema'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { type FieldPlan, type FormParams, planForm } from '../src/form.js'
@@ -10,7 +11,7 @@ vi.mock('@sozai/schema', async (importOriginal) => {
   const original = await importOriginal<typeof import('@sozai/schema')>()
   return {
     ...original,
-    createValidatorCache: (cacheOptions?: Parameters<typeof original.createValidatorCache>[0]) => {
+    createValidatorCache: (cacheOptions?: ValidatorCacheOptions) => {
       const cache = original.createValidatorCache(cacheOptions)
       const get = cache.get
       cache.get = ((schema: never) => {

@@ -5,6 +5,7 @@ import { afterAll, afterEach, expect, test, vi } from 'vitest'
 
 import type {
   DesktopElicitOptions,
+  DesktopNotifier,
   NotifyCallOptions,
   NotifyRequest,
   Runner,
@@ -16,7 +17,7 @@ const binary = join(binDir, 'notify-send')
 writeFileSync(binary, '#!/bin/sh\nexit 0\n')
 chmodSync(binary, 0o755)
 afterAll(() => rmSync(binDir, { recursive: true, force: true }))
-const notifiers: Array<ReturnType<typeof createDesktopNotifier>> = []
+const notifiers: Array<DesktopNotifier> = []
 afterEach(async () => {
   await Promise.all(notifiers.splice(0).map((notifier) => notifier.dispose()))
   vi.useRealTimers()

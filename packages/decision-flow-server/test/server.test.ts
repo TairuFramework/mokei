@@ -3,8 +3,8 @@ import { ContextClient } from '@mokei/context-client'
 import type { ClientMessage, ClientRequest, ServerMessage } from '@mokei/context-protocol'
 import { META_CLIENT_CAPABILITIES, META_PROTOCOL_VERSION } from '@mokei/context-protocol'
 import { ContextServer, createTaskManager } from '@mokei/context-server'
-import type { createDecisionFlowGraph } from '@mokei/decision-flow'
-import type { FlowDefinition } from '@sozai/flow-graph'
+import type { createDecisionFlowGraph, DecisionFlowGraphOptions } from '@mokei/decision-flow'
+import type { FlowDefinition, StartParams } from '@sozai/flow-graph'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { flowSummaries } from '../src/flow-tools.js'
@@ -20,11 +20,11 @@ vi.mock('@mokei/decision-flow', async (importOriginal) => {
   }>()
   return {
     ...original,
-    createDecisionFlowGraph: (...args: Parameters<typeof createDecisionFlowGraph>) => {
-      const graph = original.createDecisionFlowGraph(...args)
+    createDecisionFlowGraph: (options: DecisionFlowGraphOptions) => {
+      const graph = original.createDecisionFlowGraph(options)
       return {
         ...graph,
-        start: (params: Parameters<typeof graph.start>[0]) => {
+        start: (params: StartParams) => {
           startedSignals.push(params.signal)
           return graph.start(params)
         },

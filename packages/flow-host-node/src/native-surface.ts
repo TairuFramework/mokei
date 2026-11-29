@@ -2,9 +2,13 @@ import type { ElicitResult } from '@mokei/context-protocol'
 import { elicitRequestFormParams } from '@mokei/context-protocol'
 import type { FlowHost, InboxItem } from '@mokei/flow-host'
 import { InboxAnswerInvalidError, InboxItemNotFoundError } from '@mokei/flow-host'
-import type { DesktopElicitRequest, DesktopNotifyOptions } from '@mokei/host-desktop'
+import type {
+  DesktopElicitRequest,
+  DesktopNotifyOptions,
+  RequestedSchema,
+} from '@mokei/host-desktop'
 import { raceSignal, settleAll } from '@sozai/async'
-import { createValidator } from '@sozai/schema'
+import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
 import {
   DesktopPromptUnavailableError,
@@ -20,11 +24,18 @@ const QUIET_CLICK_ERRORS = new Set([
   'InboxItemNotFoundError',
 ])
 
-function createRequestedSchemaValidator() {
-  return createValidator(elicitRequestFormParams.properties.requestedSchema)
+function createRequestedSchemaValidator(): Validator<RequestedSchema> {
+  return createValidator<Schema, RequestedSchema>(
+    elicitRequestFormParams.properties.requestedSchema,
+  )
 }
 
-let requestedSchemaValidator: ReturnType<typeof createRequestedSchemaValidator> | undefined
+let requestedSchemaValidator: Validator<RequestedSchema> | undefined
+
+export type NativeSurface = InboxSurface & {
+  notifySummary(count: number): void
+  dispose(): Promise<void>
+}
 
 export function createNativeSurface(params: {
   adapter?: FlowDesktopAdapter
@@ -33,7 +44,7 @@ export function createNativeSurface(params: {
   monitorURL(): URL | undefined
   openURL?(url: string): Promise<void>
   onError(error: unknown): void
-}): InboxSurface & { notifySummary(count: number): void; dispose(): Promise<void> } {
+}): NativeSurface {
   const { adapter } = params
   const disposal = new AbortController()
   const deliveries = new Set<SurfaceDelivery>()

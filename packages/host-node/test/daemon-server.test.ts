@@ -1,11 +1,11 @@
-import { spawn } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@enkaku/client'
-import { type ProcedureHandlers, serve } from '@enkaku/server'
+import { type ChannelHandlerContext, type ProcedureHandlers, serve } from '@enkaku/server'
 import { DirectTransports, Transport } from '@enkaku/transport'
 import type {
   BaseProtocol,
@@ -23,6 +23,8 @@ import { createClient } from '../src/daemon.js'
 import { type HandlersContext, serveHostDaemon } from '../src/daemon-server.js'
 import { createHandlers, killChildren } from '../src/server.js'
 import { useTestTracing } from './support/otel.js'
+
+type SpawnContext = ChannelHandlerContext<BaseProtocol, 'spawn'>
 
 const { exporter } = useTestTracing()
 
@@ -43,7 +45,7 @@ describe('killChildren', () => {
 
 describe('spawn handler child-exit cleanup', () => {
   test('child exit without client abort ends the proxy tracing as lost', async () => {
-    const children = new Map<string, ReturnType<typeof spawn>>()
+    const children = new Map<string, ChildProcess>()
     const handlers = createHandlers({
       activeContexts: {},
       children,
@@ -634,7 +636,7 @@ test('daemon shutdown ends a proxied context root as stopped', async () => {
 
 test('proxy transport errors end the context and open requests as lost', async () => {
   const events = new EventEmitter<HostEvents>()
-  const children = new Map<string, ReturnType<typeof spawn>>()
+  const children = new Map<string, ChildProcess>()
   const handlers = createHandlers({ activeContexts: {}, children, events, startedTime: 1 })
   let input!: ReadableStreamDefaultController
   let acknowledge!: () => void
@@ -656,7 +658,7 @@ test('proxy transport errors end the context and open requests as lost', async (
           acknowledge()
         },
       }),
-    } as Parameters<typeof handlers.spawn>[0]),
+    } as SpawnContext),
   )
   void pending.catch(() => {})
   try {

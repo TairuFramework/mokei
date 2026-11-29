@@ -8,6 +8,7 @@ import {
   ReconnectExhaustedError,
 } from '../src/errors.js'
 import { ContextHost } from '../src/host.js'
+import type { ContextHostParams } from '../src/index.js'
 import { ReconnectController } from '../src/reconnect.js'
 import { useTestTracing } from './support/otel.js'
 import {
@@ -20,6 +21,7 @@ import {
   pairOf,
   record,
   resetTracked,
+  type TestTool,
   tool,
   tracked,
 } from './support/reconnect.js'
@@ -56,7 +58,7 @@ function failingConfig() {
 }
 
 const hosts: Array<ContextHost> = []
-function makeHost(params?: ConstructorParameters<typeof ContextHost>[0]): ContextHost {
+function makeHost(params?: ContextHostParams): ContextHost {
   const host = new ContextHost(params)
   hosts.push(host)
   return host
@@ -96,10 +98,7 @@ describe('context reconnect (direct)', () => {
 
   test('reconnects and keeps enabled and allow by name', async () => {
     const host = makeHost()
-    const tools = { a: tool('a'), a2: tool('a2'), b: tool('b') } as Record<
-      string,
-      ReturnType<typeof tool>
-    >
+    const tools = { a: tool('a'), a2: tool('a2'), b: tool('b') } as Record<string, TestTool>
     const first = host.addDirectContext({ key: 'k', config: makeConfig(tools), reconnect: true })
     await host.setup({ key: 'k' })
     host.disableContextTools({ key: 'k', toolNames: ['b'] })
@@ -391,7 +390,7 @@ describe('context reconnect (direct)', () => {
 
   test('a reconnected listener that removes the key suppresses tools:changed', async () => {
     const host = makeHost()
-    const tools = { a: tool('a'), b: tool('b') } as Record<string, ReturnType<typeof tool>>
+    const tools = { a: tool('a'), b: tool('b') } as Record<string, TestTool>
     host.addDirectContext({ key: 'k', config: makeConfig(tools), reconnect: true })
     await host.setup({ key: 'k' })
     tools.c = tool('c')

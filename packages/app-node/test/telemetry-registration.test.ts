@@ -2,7 +2,7 @@ import { context, trace } from '@opentelemetry/api'
 import { isSetup } from '@sozai/log'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { setupMokeiTelemetry } from '../src/telemetry.js'
+import { type MokeiTelemetry, setupMokeiTelemetry } from '../src/telemetry.js'
 import { useTestStores } from './support/stores.js'
 
 const stores = useTestStores()
@@ -24,7 +24,7 @@ test('requires a restart after registered telemetry fails to create its file sin
     const span = cached.startSpan('cached-after-failure')
     const traceID = span.spanContext().traceId
     span.end()
-    let retry: ReturnType<typeof setupMokeiTelemetry> | undefined
+    let retry: MokeiTelemetry | undefined
     try {
       expect(() => {
         retry = setupMokeiTelemetry({ provider: db, logs: { file: false } })

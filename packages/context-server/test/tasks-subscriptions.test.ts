@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { ContextServer, type ServerEvents } from '../src/server.js'
 import { createSubscriptionHub } from '../src/subscriptions.js'
-import { createTaskManager } from '../src/task-manager.js'
+import { createTaskManager, type TaskManager } from '../src/task-manager.js'
 import type { TaskOwner } from '../src/task-store.js'
 
 const alice: TaskOwner = { issuer: 'issuer', subject: 'alice', scopes: ['read'] }
@@ -29,7 +29,7 @@ afterEach(async () => {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
 })
 
-async function taskFor(owner: TaskOwner, tasks: ReturnType<typeof createTaskManager>) {
+async function taskFor(owner: TaskOwner, tasks: TaskManager) {
   const gate = defer<void>()
   const settled = defer<void>()
   const created = await tasks.create({

@@ -6,6 +6,7 @@ import {
   corruptSignature,
   expectBearerChallenge,
   expectToolsList,
+  type GatedMCP,
   RESOURCE,
   requestToolsList,
   startGatedMCP,
@@ -14,7 +15,7 @@ import {
 const AUTHORIZATION_SERVER = 'https://did.example.test'
 
 describe('serveHTTP with DID verifier', () => {
-  let mcpServer: Awaited<ReturnType<typeof startGatedMCP>> | undefined
+  let mcpServer: GatedMCP | undefined
   let baseURL: string
   const identity = randomIdentity()
 

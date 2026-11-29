@@ -2,10 +2,15 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Monitor } from '@mokei/host-monitor'
 import type { MonitorPresenceReceive, MonitorPresenceSend } from '@mokei/host-protocol'
 
-export async function connectTab(
-  monitor: Monitor,
-  options: { visible: boolean; canNotify: boolean; pong?: boolean; ack?: boolean; shown?: boolean },
-) {
+export type TabOptions = {
+  visible: boolean
+  canNotify: boolean
+  pong?: boolean
+  ack?: boolean
+  shown?: boolean
+}
+
+export async function connectTab(monitor: Monitor, options: TabOptions) {
   const controller = new AbortController()
   let rid = crypto.randomUUID()
   let connections = 0

@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { RunRecord } from '@mokei/flow-host'
 import type { FlowDefinition } from '@sozai/flow-graph'
+import type { CLIResult, SpawnedCLI } from '@tejika/test'
 import { createTestProfile } from '@tejika/test'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
@@ -70,7 +71,14 @@ function alive(pid: number): boolean {
 }
 
 /** CLI bound to one socket and environment. */
-function createCLI(env: CLIEnv, socketPath: string) {
+type Cli = {
+  run: (command: Array<string>, input?: string) => Promise<CLIResult>
+  spawn: (command: Array<string>) => SpawnedCLI
+  /** Runs a `--json` command, expects exit 0 and parses stdout. */
+  json: <T = Record<string, unknown>>(command: Array<string>) => Promise<T>
+}
+
+function createCLI(env: CLIEnv, socketPath: string): Cli {
   const args = (command: Array<string>) => [...command, '-s', socketPath]
   return {
     run: (command: Array<string>, input?: string) => runCLI(args(command), { env, input }),
@@ -87,7 +95,6 @@ function createCLI(env: CLIEnv, socketPath: string) {
     },
   }
 }
-type Cli = ReturnType<typeof createCLI>
 
 function pendingItem(cli: Cli, runID: string) {
   return until('pending item', async () => {

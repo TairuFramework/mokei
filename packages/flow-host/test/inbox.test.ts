@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import { InboxAnswerInvalidError, InboxItemNotFoundError } from '../src/errors.js'
 import type { FlowHost, InboxItem } from '../src/types.js'
-import { createFixture, deferred } from './fixture.js'
+import { createFixture, deferred, type Fixture } from './fixture.js'
 
 const schema = {
   type: 'object' as const,
@@ -33,7 +33,7 @@ const inputFlow: FlowDefinition = {
     timed: { kind: 'end', outcome: 'timed' },
   },
 }
-const fixtures: Array<Awaited<ReturnType<typeof createFixture>>> = []
+const fixtures: Array<Fixture> = []
 afterEach(async () => {
   vi.restoreAllMocks()
   await Promise.all(fixtures.splice(0).map((f) => f.dispose()))

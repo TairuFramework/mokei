@@ -37,6 +37,7 @@ import {
   PROTOCOL_VERSION_META_KEY,
   SERVER_INFO_META_KEY,
 } from '@modelcontextprotocol/core/internal'
+import type { DiscoverResult } from '@mokei/context-protocol'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { checkMokeiClient } from '../support/interop/expectations.ts'
@@ -209,7 +210,7 @@ describe('2026-07-28 over stdio, checked against the SDK schemas', () => {
       checkMokeiClient(client, { protocolVersion: PROTOCOL_VERSION }),
     )
 
-    let discovered: Awaited<ReturnType<typeof client.discover>> | undefined
+    let discovered: DiscoverResult | undefined
 
     await runIndependently('server/discover', async () => {
       discovered = await client.discover()

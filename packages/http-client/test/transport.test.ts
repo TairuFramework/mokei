@@ -1,6 +1,6 @@
 import type { ClientMessage, ServerMessage } from '@mokei/context-protocol'
 import { META_PROTOCOL_VERSION } from '@mokei/context-protocol'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import { isSessionExpiredCode, SESSION_EXPIRED_CODE } from '../src/errors.js'
 import {
@@ -152,7 +152,7 @@ function getCallByMethod(calls: Array<Array<unknown>>, method: string): FetchCal
 // --- Tests ---
 
 describe('HTTPTransport', () => {
-  let fetchMock: ReturnType<typeof vi.fn>
+  let fetchMock: Mock
 
   beforeEach(() => {
     fetchMock = vi.fn()

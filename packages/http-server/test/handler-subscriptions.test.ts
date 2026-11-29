@@ -6,6 +6,7 @@ import {
   type ServerConfig,
   type ServerEvents,
   type SubscriptionHub,
+  type TaskHandle,
 } from '@mokei/context-server'
 import { EventEmitter } from '@sozai/event'
 import { describe, expect, test } from 'vitest'
@@ -179,7 +180,7 @@ describe('subscriptions/listen routing', () => {
     const otherSettled = Promise.withResolvers<void>()
     const taskTool = SERVER_CONFIG.tools?.echo
     if (taskTool === undefined) throw new Error('Missing test tool')
-    const work = async (handle: Parameters<Parameters<typeof tasks.create>[0]['work']>[0]) => {
+    const work = async (handle: TaskHandle) => {
       await gate.promise
       await handle.setStatus('ready')
       return { content: [{ type: 'text' as const, text: 'done' }] }

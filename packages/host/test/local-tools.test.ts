@@ -8,7 +8,7 @@ import {
   ToolOutputValidationError,
 } from '@mokei/context-server'
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api'
-import { AlwaysOffSampler, TracerProvider } from '@opentelemetry/sdk-trace'
+import { AlwaysOffSampler, type ReadableSpan, TracerProvider } from '@opentelemetry/sdk-trace'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -824,7 +824,7 @@ describe('local tool execute_tool spans', () => {
     })
     return host
   }
-  const spans = () =>
+  const spans = (): Array<ReadableSpan> =>
     exporter.getFinishedSpans().filter((span) => span.name.startsWith('execute_tool'))
 
   test('success produces one INTERNAL span with attributes and UNSET status', async () => {
@@ -835,7 +835,7 @@ describe('local tool execute_tool spans', () => {
       traceAttributes: { 'gen_ai.tool.call.id': 'call_1' },
     })
     expect(spans()).toHaveLength(1)
-    const span = spans()[0] as NonNullable<ReturnType<typeof spans>[number]>
+    const span = spans()[0] as ReadableSpan
     expect(span.name).toBe('execute_tool notify')
     expect(span.kind).toBe(SpanKind.INTERNAL)
     expect(span.status.code).toBe(SpanStatusCode.UNSET)
@@ -853,7 +853,7 @@ describe('local tool execute_tool spans', () => {
   test('captures arguments and result when content capture is on', async () => {
     const host = hostWith(async () => ({ content: [{ type: 'text', text: 'sent' }] }), 'on')
     await host.callLocalTool({ name: 'notify', arguments: { to: 'a' } })
-    const span = spans()[0] as NonNullable<ReturnType<typeof spans>[number]>
+    const span = spans()[0] as ReadableSpan
     expect(span.attributes['gen_ai.tool.call.arguments']).toBe('{"to":"a"}')
     expect(span.attributes['gen_ai.tool.call.result']).toContain('sent')
   })
@@ -864,7 +864,7 @@ describe('local tool execute_tool spans', () => {
     }, 'on')
     const result = await host.callLocalTool({ name: 'notify' })
     expect(result.isError).toBe(true)
-    const span = spans()[0] as NonNullable<ReturnType<typeof spans>[number]>
+    const span = spans()[0] as ReadableSpan
     expect(span.status.code).toBe(SpanStatusCode.ERROR)
     expect(span.attributes['error.type']).toBe('TypeError')
     expect(span.attributes['gen_ai.tool.call.result']).toBeUndefined()
@@ -873,7 +873,7 @@ describe('local tool execute_tool spans', () => {
   test('an isError result sets error.type tool_error', async () => {
     const host = hostWith(async () => ({ content: [{ type: 'text', text: 'no' }], isError: true }))
     await host.callLocalTool({ name: 'notify' })
-    const span = spans()[0] as NonNullable<ReturnType<typeof spans>[number]>
+    const span = spans()[0] as ReadableSpan
     expect(span.status.code).toBe(SpanStatusCode.ERROR)
     expect(span.attributes['error.type']).toBe('tool_error')
   })
@@ -883,7 +883,7 @@ describe('local tool execute_tool spans', () => {
       throw new Error('secret detail')
     }, 'never')
     await host.callLocalTool({ name: 'notify' })
-    const span = spans()[0] as NonNullable<ReturnType<typeof spans>[number]>
+    const span = spans()[0] as ReadableSpan
     expect(span.attributes['error.type']).toBe('_OTHER')
     expect(span.status.message).toBeFalsy()
     expect(JSON.stringify(span.attributes)).not.toContain('secret detail')
@@ -894,7 +894,7 @@ describe('local tool execute_tool spans', () => {
       throw new Error('boom')
     })
     await host.callLocalTool({ name: 'notify' })
-    const span = spans()[0] as NonNullable<ReturnType<typeof spans>[number]>
+    const span = spans()[0] as ReadableSpan
     expect(span.attributes['error.type']).toBe('_OTHER')
   })
 
@@ -903,7 +903,7 @@ describe('local tool execute_tool spans', () => {
       throw new DOMException('stop', 'AbortError')
     })
     await host.callLocalTool({ name: 'notify' })
-    const span = spans()[0] as NonNullable<ReturnType<typeof spans>[number]>
+    const span = spans()[0] as ReadableSpan
     expect(span.attributes['error.type']).toBe('cancelled')
   })
 

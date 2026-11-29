@@ -42,15 +42,14 @@ export type MonitorTabState = {
   activeItemID?: string
   lastVisibleAt: number
 }
+export type MonitorAttachment = { attachmentID: string; detach(): void }
+export type MonitorConnection = {
+  receive(message: MonitorPresenceSend): void
+  disconnect(): void
+}
 export type MonitorPresence = {
-  attach(url: string): { attachmentID: string; detach(): void }
-  connect(
-    attachmentID: string,
-    tab: MonitorTab,
-  ): {
-    receive(message: MonitorPresenceSend): void
-    disconnect(): void
-  }
+  attach(url: string): MonitorAttachment
+  connect(attachmentID: string, tab: MonitorTab): MonitorConnection
   currentURL(): URL | undefined
   status(): 'attended' | 'reachable' | 'unavailable'
   isAttended(signal: AbortSignal): Promise<boolean>

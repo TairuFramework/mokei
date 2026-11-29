@@ -1,17 +1,17 @@
-import type { Client } from '@modelcontextprotocol/client'
+import type { Client, JSONRPCMessage } from '@modelcontextprotocol/client'
 import {
   createApplicationInputHandler,
   createTaskSessionFromClient,
   type JsonRpcResponse,
   type RawClientDispatch,
+  type TaskEnabledSession,
 } from '@modelcontextprotocol/ext-tasks/client'
 import type { JsonValue } from '@modelcontextprotocol/ext-tasks/core'
 
 type WireFrame = Record<string, unknown>
-type Transport = NonNullable<Client['transport']>
 
 export type SDKTasksFixture = {
-  session: ReturnType<typeof createTaskSessionFromClient>
+  session: TaskEnabledSession
   sent: Array<WireFrame>
   received: Array<WireFrame>
   dispose: () => Promise<void>
@@ -66,7 +66,7 @@ export function createSDKTasksFixture(client: Client): SDKTasksFixture {
       ...(typeof params.taskId === 'string' ? { 'Mcp-Name': params.taskId } : {}),
     }
     try {
-      await transport.send(frame as Parameters<Transport['send']>[0], {
+      await transport.send(frame as JSONRPCMessage, {
         requestSignal: options?.signal,
         headers,
       })

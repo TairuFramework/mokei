@@ -37,7 +37,16 @@ function recordDuration(durationS: number, attributes: Attributes): void {
   durationHistogram.record(durationS, attributes)
 }
 
-export function createRunTracing() {
+export type RunTracing = {
+  start(record: RunRecord): Pick<RunRecord, 'traceID' | 'traceparent'>
+  resume(record: RunRecord): void
+  state(runID: string, state: RunState): void
+  withRun<T>(runID: string, work: () => T): T
+  end(runID: string, terminal?: boolean): void
+  dispose(): void
+}
+
+export function createRunTracing(): RunTracing {
   const tracer = getMokeiTracer('flow-host')
   const open = new Map<
     string,
@@ -128,4 +137,3 @@ export function createRunTracing() {
     },
   }
 }
-export type RunTracing = ReturnType<typeof createRunTracing>

@@ -2,11 +2,13 @@ import type { StoredLog, StoredSpan } from '@mokei/host-protocol'
 
 export type { StoredLog, StoredSpan } from '@mokei/host-protocol'
 
+export type StoredTrace = { spans: Array<StoredSpan>; logs: Array<StoredLog> }
+
 export type TraceStore = {
   listActiveTraceIDs(): Promise<Array<string>>
   addSpans(spans: Array<StoredSpan>): Promise<void>
   addLogs(logs: Array<StoredLog>): Promise<void>
-  getTrace(traceID: string): Promise<{ spans: Array<StoredSpan>; logs: Array<StoredLog> }>
+  getTrace(traceID: string): Promise<StoredTrace>
   deleteTraces(traceIDs: Array<string>): Promise<{ spans: number; logs: number }>
   deleteBefore(time: number, keepTraceIDs: Array<string>): Promise<{ spans: number; logs: number }>
 }

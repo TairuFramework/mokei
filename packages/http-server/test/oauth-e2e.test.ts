@@ -10,7 +10,7 @@ import type { OAuthTokenVerifier } from '@teikyo/oauth'
 import { TokenVerificationError } from '@teikyo/oauth'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { serveHTTP } from '../src/serve.js'
+import { type ServeHTTPResult, serveHTTP } from '../src/serve.js'
 
 /**
  * In-process end-to-end interop: a real `@mokei/http-server` protected by `oauthResourcePlugin`,
@@ -66,7 +66,7 @@ function json(body: unknown): Response {
 }
 
 describe('OAuth client<->server interop', () => {
-  let server: Awaited<ReturnType<typeof serveHTTP>> | null = null
+  let server: ServeHTTPResult | null = null
   let transport: HTTPTransport | null = null
 
   afterEach(async () => {

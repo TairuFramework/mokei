@@ -14,12 +14,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vi
 
 import { createMemoryRunStore } from '../src/run-store.js'
 import type { FlowHost, FlowHostParams } from '../src/types.js'
-import { createFixture, echoFlow } from './fixture.js'
+import { createFixture, echoFlow, type Fixture, type FixtureParams } from './fixture.js'
 
 const storage = new AsyncLocalStorage<Context>()
 const exporter = new InMemorySpanExporter()
 const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] })
-const fixtures: Array<Awaited<ReturnType<typeof createFixture>>> = []
+const fixtures: Array<Fixture> = []
 const logs: Array<{ record: LogRecord; traceID: string | undefined }> = []
 const logger = getLogger(['mokei', 'run-context-test'])
 beforeAll(() => {
@@ -71,7 +71,7 @@ function required<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('Expected fixture value')
   return value
 }
-async function fixture(params: Parameters<typeof createFixture>[0] = {}) {
+async function fixture(params: FixtureParams = {}) {
   const f = await createFixture(params)
   fixtures.push(f)
   return f

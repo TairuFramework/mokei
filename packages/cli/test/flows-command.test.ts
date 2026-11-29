@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { serveProcess } from '@mokei/context-server-node'
-import type { FlowSummary } from '@mokei/flow-client'
+import type { FlowSummary, MemoryControlOptions } from '@mokei/flow-client'
 import { createMemoryControl } from '@mokei/flow-client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
@@ -28,7 +28,7 @@ const summary = (id: string, name: string, version: number): FlowSummary => ({
   outcomes: [],
 })
 
-function connect(options: Parameters<typeof createMemoryControl>[0] = {}) {
+function connect(options: MemoryControlOptions = {}) {
   const dispose = vi.fn(async () => {})
   vi.mocked(connectFlowControl).mockResolvedValue({
     control: createMemoryControl(options).control,

@@ -2,7 +2,7 @@ import { META_CLIENT_CAPABILITIES, META_PROTOCOL_VERSION } from '@mokei/context-
 import { ContextServer, createTaskManager, type ServerConfig } from '@mokei/context-server'
 import { describe, expect, test } from 'vitest'
 
-import { createHTTPHandler, type HTTPHandlerParams } from '../src/handler.js'
+import { createHTTPHandler, type HTTPHandler, type HTTPHandlerParams } from '../src/handler.js'
 import { statelessHeaders } from './mcp-headers.js'
 
 const SERVER_CONFIG: ServerConfig = {
@@ -104,7 +104,7 @@ function parseSSEEvents(text: string): Array<{ id?: string; data: string }> {
   return events
 }
 
-async function initializeSession(handler: ReturnType<typeof createHandler>): Promise<string> {
+async function initializeSession(handler: HTTPHandler): Promise<string> {
   const response = await handler.handleRequest(initializeRequest())
   const sessionID = response.headers.get('Mcp-Session-Id')
   if (sessionID == null) {

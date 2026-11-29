@@ -9,7 +9,7 @@ import type {
   StreamChatParams,
   StreamChatRequest,
 } from '@mokei/model-provider'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import {
   AGENT_DEFAULTS,
@@ -1167,7 +1167,7 @@ describe('AgentSession', () => {
 
         // Verify streamChat was called with system message
         expect(provider.streamChat).toHaveBeenCalled()
-        const callArgs = (provider.streamChat as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]
+        const callArgs = (provider.streamChat as Mock).mock.calls[0]?.[0]
 
         // First call should have system prompt + user message
         expect(callArgs.messages.length).toBeGreaterThanOrEqual(2)
@@ -1196,7 +1196,7 @@ describe('AgentSession', () => {
 
         await agent.run({ prompt: 'Hello' })
 
-        const callArgs = (provider.streamChat as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]
+        const callArgs = (provider.streamChat as Mock).mock.calls[0]?.[0]
 
         // Should only have user message, no system message
         expect(callArgs.messages[0]).toEqual({

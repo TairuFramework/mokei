@@ -9,7 +9,7 @@ import {
 } from '@mokei/system-one-client'
 
 import { callMeta, FLOW_DEPTH_META } from './call-meta.js'
-import { cancelSibling, type ToolCaller } from './tool-caller.js'
+import { cancelSibling, type ToolCaller, type ToolCallParams } from './tool-caller.js'
 import { validatorFor } from './validators.js'
 
 export type PredictorFactory = ((run: { depth: number }) => Predictor) & { tool: string }
@@ -38,7 +38,7 @@ export function createMCPPredictor(
             state: params.state,
             questions: params.questions,
             ...(params.model === undefined ? {} : { model: params.model }),
-          } as Parameters<ToolCaller['callTool']>[0]['arguments']
+          } as ToolCallParams['arguments']
           const meta = params.call
             ? callMeta({
                 depth: run.depth + 1,

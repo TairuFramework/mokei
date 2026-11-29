@@ -11,7 +11,7 @@ import {
 } from '@sozai/flow-graph'
 import { describe, expect, test } from 'vitest'
 
-import type { CatalogTool, ToolCaller } from '../src/tool-caller.js'
+import type { CatalogTool, ToolCaller, ToolCallParams } from '../src/tool-caller.js'
 import { toolKind } from '../src/tool-node.js'
 import {
   MAX_COMPILES,
@@ -597,7 +597,7 @@ describe('toolKind execute', () => {
   })
 
   test('uses stable operation key and increments attempt across retry', async () => {
-    const calls: Array<Parameters<ToolCaller['callTool']>[0]> = []
+    const calls: Array<ToolCallParams> = []
     const caller = fakeCaller(async (params) => {
       calls.push(params)
       if (calls.length === 1) throw new Error('temporary')

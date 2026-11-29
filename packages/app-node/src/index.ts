@@ -4,9 +4,14 @@ export {
   type MokeiConfig,
   MokeiConfigError,
 } from './config.js'
-export { mokeiStoreDefinitions, openMokeiDatabase } from './database.js'
+export {
+  type MokeiDatabase,
+  type MokeiDatabaseParams,
+  mokeiStoreDefinitions,
+  openMokeiDatabase,
+} from './database.js'
 export { toOpenSpan, toStoredSpan } from './stored-span.js'
-export { setupMokeiTelemetry } from './telemetry.js'
+export { type MokeiTelemetry, type MokeiTelemetryParams, setupMokeiTelemetry } from './telemetry.js'
 export {
   getTraceIndexStore,
   type TraceIndexStore,

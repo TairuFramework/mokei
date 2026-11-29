@@ -12,6 +12,7 @@ export {
   InboxPromptInProgressError,
 } from './desktop.js'
 export {
+  type FlowDirsResult,
   FlowFileError,
   type FlowFileErrorParams,
   type FlowFileErrorReason,
@@ -20,7 +21,9 @@ export {
 export { createFlowHandlers, type FlowHandlers } from './handlers.js'
 export { createMonitorHandlers, type MonitorHandlers } from './monitor-handlers.js'
 export type {
+  MonitorAttachment,
   MonitorAttachmentNotFoundErrorParams,
+  MonitorConnection,
   MonitorPresence,
   MonitorTab,
   MonitorTabState,
@@ -34,8 +37,8 @@ export {
   parseMonitorURL,
 } from './monitor-presence.js'
 export { createMonitorSurface } from './monitor-surface.js'
-export { createNativeSurface } from './native-surface.js'
-export { startRetention } from './retention.js'
+export { createNativeSurface, type NativeSurface } from './native-surface.js'
+export { type RetentionHandle, startRetention } from './retention.js'
 export type { FlowRunTables } from './run-store.js'
 export { FLOW_RUN_STORE, getFlowRunStore, runStoreDefinition } from './run-store.js'
 export type {

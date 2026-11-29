@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { HozonDB } from '@hozon/db'
 import { openMokeiDatabase } from '@mokei/app-node'
 import { createMemoryTaskStore } from '@mokei/context-server'
 import { createMemoryRunStore, createMemoryTraceStore } from '@mokei/flow-host'
@@ -17,7 +18,7 @@ import { taskStoreContract } from './contracts/task-store.js'
 import { traceStoreContract } from './contracts/trace-store.js'
 import { logRecord, spanRecord } from './support/records.js'
 
-const hozonHandles: Array<Awaited<ReturnType<typeof openLocalDatabase>>> = []
+const hozonHandles: Array<HozonDB> = []
 const temporaryDirectories: Array<string> = []
 async function open(path = ':memory:') {
   const db = await openMokeiDatabase({ path, stores: flowStoreDefinitions })

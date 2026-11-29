@@ -1,4 +1,4 @@
-import { createTaskManager, createTool } from '@mokei/context-server'
+import { createTaskManager, createTool, type TaskManager } from '@mokei/context-server'
 import { ContextHost } from '@mokei/host'
 import { whenAborted } from '@sozai/async'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -13,7 +13,7 @@ import {
 } from '../src/tool-caller.js'
 
 const hosts: Array<ContextHost> = []
-const managers: Array<ReturnType<typeof createTaskManager>> = []
+const managers: Array<TaskManager> = []
 const signal = new AbortController().signal
 const inputSchema = { type: 'object' as const, properties: {} }
 const outputSchema = { type: 'object' as const, properties: { ok: { type: 'boolean' as const } } }

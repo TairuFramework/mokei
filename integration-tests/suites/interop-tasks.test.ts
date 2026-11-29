@@ -1,4 +1,8 @@
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import {
+  type Client,
+  StreamableHTTPClientTransport,
+  type SubscriptionFilter,
+} from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { resultFromTaskOutcome } from '@modelcontextprotocol/ext-tasks/client'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -26,7 +30,7 @@ const capabilities = {
 }
 
 type Harness = {
-  client: ReturnType<typeof createSDKClient>
+  client: Client
   fixture: SDKTasksFixture
   releaseCompletion: () => void
   dispose: () => Promise<void>
@@ -152,9 +156,7 @@ describe.each(rows)('SDK Tasks client against mokei over $name', (row) => {
     if (execution.kind !== 'task') throw new Error('Expected a task execution')
     const id = execution.handle.taskId
     // SDK 2.1.0 has no taskIds in its SubscriptionFilter type, but forwards extension fields.
-    const subscription = await harness.client.listen({ taskIds: [id] } as Parameters<
-      typeof harness.client.listen
-    >[0])
+    const subscription = await harness.client.listen({ taskIds: [id] } as SubscriptionFilter)
     try {
       expect(harness.fixture.received).toContainEqual(
         expect.objectContaining({

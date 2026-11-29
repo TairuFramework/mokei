@@ -152,7 +152,7 @@ describe('HTTPHandler.shutdown()', () => {
       },
     })
     const controller = new AbortController()
-    let messages: ReturnType<typeof readMessages> | undefined
+    let messages: AsyncGenerator<Record<string, unknown>> | undefined
     try {
       const request = postRequest(LISTEN_MESSAGE)
       const response = handler.handleRequest(new Request(request, { signal: controller.signal }))

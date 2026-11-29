@@ -9,7 +9,15 @@ import { TASKS_EXTENSION } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
 import { describe, expect, test, vi } from 'vitest'
 
-import { ContextServer, createPrompt, createTaskManager, createTool } from '../src/index.js'
+import {
+  ContextServer,
+  createPrompt,
+  createTaskManager,
+  createTool,
+  type GenericPromptDefinition,
+  type GenericToolDefinition,
+  type TaskManager,
+} from '../src/index.js'
 
 const currentMeta = {
   'io.modelcontextprotocol/protocolVersion': '2026-07-28',
@@ -29,9 +37,9 @@ async function exchange(
 }
 
 function setup(params: {
-  tasks?: ReturnType<typeof createTaskManager>
-  tools?: Record<string, ReturnType<typeof createTool>>
-  prompts?: Record<string, ReturnType<typeof createPrompt>>
+  tasks?: TaskManager
+  tools?: Record<string, GenericToolDefinition>
+  prompts?: Record<string, GenericPromptDefinition>
   protocolVersions?: Array<'2025-11-25' | '2026-07-28'>
 }) {
   const transports = new DirectTransports<ServerMessage, ClientMessage>()

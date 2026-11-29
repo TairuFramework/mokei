@@ -6,6 +6,7 @@ import type * as FlowExports from '@mokei/flow-host-node'
 import { createFlowService } from '@mokei/flow-host-node'
 import type * as HostExports from '@mokei/host-node'
 import { serveHostDaemon } from '@mokei/host-node'
+import type { DaemonHandle } from '@tejika/process'
 import { expect, test, vi } from 'vitest'
 
 import { startMokeiDaemonWithDependencies } from '../src/daemon-entry.js'
@@ -49,7 +50,7 @@ test('sweepInterrupted runs before service.start', async () => {
       close: async () => {
         await shutdown?.()
       },
-    } as Awaited<ReturnType<typeof serveHostDaemon>>
+    } as DaemonHandle
   })
   try {
     const boot = startMokeiDaemonWithDependencies(

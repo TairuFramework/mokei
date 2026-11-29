@@ -1,4 +1,5 @@
 import { MantineProvider } from '@mantine/core'
+import type { StoredSpan } from '@mokei/host-protocol'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
@@ -72,7 +73,7 @@ test('changing selected spans resets payload expansion', () => {
 })
 
 test('expands newly polled nested spans after an empty trace while preserving user choices', () => {
-  const view = (spans: Array<ReturnType<typeof span>>) => (
+  const view = (spans: Array<StoredSpan>) => (
     <MantineProvider>
       <TraceWaterfall now={100} onOpenContext={() => {}} spans={spans} onSelectSpan={() => {}} />
     </MantineProvider>

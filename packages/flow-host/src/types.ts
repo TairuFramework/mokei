@@ -1,5 +1,5 @@
 import type { JSONValue, TaskStore } from '@mokei/context-server'
-import type { checkFlow, FlowSummary, PredictorFactory } from '@mokei/decision-flow-server'
+import type { FlowCheckResult, FlowSummary, PredictorFactory } from '@mokei/decision-flow-server'
 import type { FlowRunSnapshot, InboxItem, RunState } from '@mokei/flow-client'
 
 export type { AuthorizeResult } from '@mokei/decision-flow-server'
@@ -38,7 +38,7 @@ export type FlowHostParams = {
 
 export type FlowHost = {
   flows(): Array<FlowSummary>
-  check(definition: unknown): ReturnType<typeof checkFlow>
+  check(definition: unknown): Promise<FlowCheckResult>
   start(params: StartRunParams): Promise<FlowRunSnapshot>
   get(runID: string): Promise<FlowRunSnapshot | undefined>
   list(filter?: {
