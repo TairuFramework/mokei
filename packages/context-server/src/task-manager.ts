@@ -213,7 +213,6 @@ function equalJSON(left: unknown, right: unknown): boolean {
 }
 
 /** Receives each committed record of a task, possibly out of order; `undefined` means deleted. */
-type RecordListener = (record: TaskRecord | undefined) => void
 
 /** Retry backoff for withdrawal writes and outcome reads. */
 const WITHDRAW_BACKOFF_MS = { initial: 10, max: 1_000 }
@@ -228,7 +227,8 @@ class ManagedTasks implements TaskManager {
   #hidden = new Set<string>()
   #recovering = new Set<string>()
   #controllers = new Map<string, AbortController>()
-  #listeners = new Map<string, Set<RecordListener>>()
+  /** Keyed by task ID; `undefined` once the task expired. */
+  #records = new EventEmitter<Record<string, TaskRecord | undefined>>()
   #events = new EventEmitter<{
     taskStatus: DetailedTask
     taskError: { taskID?: string; error: unknown }
@@ -309,27 +309,9 @@ class ManagedTasks implements TaskManager {
       }
       committed?.(updated)
       if (!this.#disposed) this.#events.fire('taskStatus', detailed(updated))
-      this.#notify(taskID, updated)
+      await this.#records.emit(taskID, updated)
       return updated
     }
-  }
-
-  #listen(taskID: string, listener: RecordListener): () => void {
-    let listeners = this.#listeners.get(taskID)
-    if (listeners === undefined) {
-      listeners = new Set()
-      this.#listeners.set(taskID, listeners)
-    }
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-      if (listeners.size === 0 && this.#listeners.get(taskID) === listeners)
-        this.#listeners.delete(taskID)
-    }
-  }
-
-  #notify(taskID: string, record: TaskRecord | undefined): void {
-    for (const listener of [...(this.#listeners.get(taskID) ?? [])]) listener(record)
   }
 
   #abort(taskID: string, reason: unknown): void {
@@ -342,7 +324,7 @@ class ManagedTasks implements TaskManager {
       return false
     await this.#store.delete(record.taskID)
     this.#hidden.delete(record.taskID)
-    this.#notify(record.taskID, undefined)
+    await this.#records.emit(record.taskID, undefined)
     this.#abort(record.taskID, new Error('Task expired'))
     return true
   }
@@ -617,7 +599,7 @@ class ManagedTasks implements TaskManager {
         })
     }
     const onAbort = () => settle(() => reject(controller.signal.reason))
-    const unlisten = this.#listen(taskID, check)
+    const unlisten = this.#records.on(taskID, check)
     controller.signal.addEventListener('abort', onAbort, { once: true })
     if (controller.signal.aborted) onAbort()
     void (async () => {

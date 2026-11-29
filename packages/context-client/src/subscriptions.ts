@@ -1,5 +1,6 @@
 import type { ServerNotification, SubscriptionFilter } from '@mokei/context-protocol'
 import { type Deferred, defer } from '@sozai/async'
+import { EventEmitter } from '@sozai/event'
 
 import { transportFailureOf } from './transport-failure.js'
 
@@ -145,7 +146,7 @@ export class SubscriptionDriver {
   #backoffCapMs: number
   #ackTimeoutMs?: number
   #delay: (ms: number) => Promise<void>
-  #listeners: Set<(notification: SubscriptionNotification) => void> = new Set()
+  #events = new EventEmitter<{ notification: SubscriptionNotification }>()
 
   #desiredResources: Set<string> = new Set()
   #activeGeneration: Generation | null = null
@@ -169,16 +170,13 @@ export class SubscriptionDriver {
     this.#ackTimeoutMs = params.ackTimeoutMs
     this.#delay = params.delay ?? realDelay
     if (params.onNotification != null) {
-      this.#listeners.add(params.onNotification)
+      this.#events.on('notification', params.onNotification)
     }
   }
 
   /** Add a notification listener; returns an unsubscribe function. */
   onNotification(callback: (notification: SubscriptionNotification) => void): () => void {
-    this.#listeners.add(callback)
-    return () => {
-      this.#listeners.delete(callback)
-    }
+    return this.#events.on('notification', callback)
   }
 
   /** Subscribe to a resource URI. Resolves once the new filter is acknowledged. */
@@ -491,13 +489,9 @@ export class SubscriptionDriver {
   }
 
   #emit(notification: SubscriptionNotification): void {
-    for (const listener of this.#listeners) {
-      try {
-        listener(notification)
-      } catch (error) {
-        this.#reportError(toError(error))
-      }
-    }
+    void this.#events.emit('notification', notification).catch((error) => {
+      for (const listenerError of listenerErrors(error)) this.#reportError(listenerError)
+    })
   }
 
   #reportError(error: Error): void {
@@ -531,6 +525,11 @@ function settleErrorBeforeAck(settle: ListenSettle): Error {
       retryable: false,
     })
   )
+}
+
+/** Each listener error from an `EventEmitter.emit` rejection. */
+export function listenerErrors(error: unknown): Array<Error> {
+  return (error instanceof AggregateError ? error.errors : [error]).map(toError)
 }
 
 function toError(value: unknown): Error {

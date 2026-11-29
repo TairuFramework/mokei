@@ -273,8 +273,8 @@ catalogs:
       specifier: ^0.4.4
       version: 0.4.4
     '@sozai/event':
-      specifier: ^0.1.6
-      version: 0.1.6
+      specifier: ^0.1.7
+      version: 0.1.7
     '@sozai/flow-graph':
       specifier: ^0.3.0
       version: 0.3.0
@@ -994,7 +994,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@tejika/cli':
         specifier: 'catalog:'
         version: 0.6.1(@logtape/logtape@2.4.2)(ink@8.0.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
@@ -1073,7 +1073,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -1116,7 +1116,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.6
@@ -1137,7 +1137,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -1400,7 +1400,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/flow-graph':
         specifier: 'catalog:'
         version: 0.3.0(@logtape/logtape@2.4.2)
@@ -1537,7 +1537,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -1574,7 +1574,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/json':
         specifier: 'catalog:'
         version: 0.3.0
@@ -1663,7 +1663,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/lock':
         specifier: 'catalog:'
         version: 0.1.2
@@ -1733,7 +1733,7 @@ importers:
         version: 0.4.4
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/runtime':
         specifier: 'catalog:'
         version: 0.1.0
@@ -1782,7 +1782,7 @@ importers:
         version: link:../http-client
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
@@ -1897,7 +1897,7 @@ importers:
         version: 0.4.3
       '@sozai/event':
         specifier: 'catalog:'
-        version: 0.1.6(@logtape/logtape@2.4.2)
+        version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/generator':
         specifier: 'catalog:'
         version: 0.2.2
@@ -4887,11 +4887,14 @@ packages:
   '@sozai/async@0.4.3':
     resolution: {integrity: sha512-8Yc+4zLoQgOb/9OZcJq+OCouy8s0SuFX71VRwJznvXGKwu9YMRuFZbaPSDuwoefJX3hDzwtJ2Mnypd+BuCmEqw==}
 
+  '@sozai/async@0.4.4':
+    resolution: {integrity: sha512-M4Qp5BVkz+P8muWPvgiapVo/eT6k95/EB79F2G9sn9SoCImE1sFDd2o74A/KmmYbkQeiMOFKN0mJs6nxgMs7Sw==}
+
   '@sozai/codec@0.4.4':
     resolution: {integrity: sha512-B4vSVd1XDC8hkeOQz48Q3ND8+CQsY5LEmnVbn36QKj5EnB5Oy3H9fWlctZxrtEtycdDa44fSD2fekkC5RnlStA==}
 
-  '@sozai/event@0.1.6':
-    resolution: {integrity: sha512-RVZPfa7CsM0DICTDjb79P+FgA4TvLWpzKFY0PGr53Il2hS51O4z2oy8y6zbne2IYDxcpZibcSVGGJCWRnmhFgw==}
+  '@sozai/event@0.1.7':
+    resolution: {integrity: sha512-M48i1dfPOJEB140U4F9krSUzjzOzYwgyCbBXED0umGDt7Q1f4hjYi4dneGcGmmE/8soxMTUfN+ApN2wxR6TDIQ==}
 
   '@sozai/execution@0.2.3':
     resolution: {integrity: sha512-sknU9ABs/gIklF7mmDBzS47n89qaviKMGxnfZPMN/lZqgcF0wJgBJUcW4RKS5KzcCeBL7f88yIia08ZxkeRoqA==}
@@ -5501,6 +5504,7 @@ packages:
   '@tinyhttp/content-disposition@2.2.4':
     resolution: {integrity: sha512-5Kc5CM2Ysn3vTTArBs2vESUt0AQiWZA86yc1TI3B+lxXmtEq133C1nxXNOgnzhrivdPZIh3zLj5gDnZjoLL5GA==}
     engines: {node: '>=12.17.0'}
+    deprecated: No longer maintained. Use content-disposition@3 instead.
 
   '@tokenizer/inflate@0.4.1':
     resolution: {integrity: sha512-2mAv+8pkG6GIZiF1kNg1jAjh27IDxEPKwdGul3snfztFerfPGI1LjDezZp3i7BElXompqEtPmoPx6c2wgtWsOA==}
@@ -13790,7 +13794,7 @@ snapshots:
       '@enkaku/protocol': 0.23.3(@logtape/logtape@2.4.2)
       '@kokuin/token': 0.7.0(@logtape/logtape@2.4.2)
       '@sozai/async': 0.4.3
-      '@sozai/event': 0.1.6(@logtape/logtape@2.4.2)
+      '@sozai/event': 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/execution': 0.2.3
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.2)
@@ -13863,7 +13867,7 @@ snapshots:
       '@kokuin/crypto': 0.7.1
       '@kokuin/token': 0.7.0(@logtape/logtape@2.4.2)
       '@sozai/async': 0.4.3
-      '@sozai/event': 0.1.6(@logtape/logtape@2.4.2)
+      '@sozai/event': 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/runtime': 0.1.0
@@ -13884,7 +13888,7 @@ snapshots:
   '@enkaku/transport@0.23.3(@logtape/logtape@2.4.2)':
     dependencies:
       '@sozai/async': 0.4.3
-      '@sozai/event': 0.1.6(@logtape/logtape@2.4.2)
+      '@sozai/event': 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/stream': 0.2.2
     transitivePeerDependencies:
       - '@logtape/logtape'
@@ -15337,13 +15341,15 @@ snapshots:
 
   '@sozai/async@0.4.3': {}
 
+  '@sozai/async@0.4.4': {}
+
   '@sozai/codec@0.4.4':
     dependencies:
       '@sozai/json': 0.3.0
 
-  '@sozai/event@0.1.6(@logtape/logtape@2.4.2)':
+  '@sozai/event@0.1.7(@logtape/logtape@2.4.2)':
     dependencies:
-      '@sozai/async': 0.4.3
+      '@sozai/async': 0.4.4
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.2)
     transitivePeerDependencies:
       - '@logtape/logtape'
@@ -15357,7 +15363,7 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.4.0
       '@sozai/async': 0.4.3
-      '@sozai/event': 0.1.6(@logtape/logtape@2.4.2)
+      '@sozai/event': 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/json': 0.3.0
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.2)

@@ -39,7 +39,7 @@ catalog:
   '@napi-rs/keyring': ^2.1.2
   '@sozai/async': ^0.4.3
   '@sozai/codec': ^0.4.4
-  '@sozai/event': ^0.1.6
+  '@sozai/event': ^0.1.7
   '@sozai/generator': ^0.2.2
   '@sozai/http-server': ^0.2.2
   '@sozai/log': ^0.4.0
