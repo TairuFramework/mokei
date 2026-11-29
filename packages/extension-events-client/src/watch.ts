@@ -28,6 +28,7 @@ import {
   METHOD_NOT_FOUND,
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
+import { MAX_DELAY_MS, ScheduledTimeout, sleep, whenAborted } from '@sozai/async'
 
 import type { EventsClient } from './client.js'
 import { toEventStreamFrame } from './frames.js'
@@ -96,9 +97,6 @@ const DEDUP_WINDOW = 1_000
 const MAX_BUFFERED_ITEMS = 1_000
 /** Low watermark: a paused stream reopens (or the next poll runs) at this many waiting. */
 const RESUME_BUFFERED_ITEMS = MAX_BUFFERED_ITEMS / 2
-/** Largest `setTimeout` delay: beyond a signed 32-bit int Node fires after 1 ms. */
-const MAX_TIMER_MS = 2_147_483_647
-
 /** Error codes that end a watch instead of being retried. */
 const FATAL_CODES: ReadonlySet<number> = new Set([
   EVENTS_ERROR.NOT_FOUND,
@@ -110,7 +108,7 @@ const FATAL_CODES: ReadonlySet<number> = new Set([
 
 function clampDelay(ms: number, min: number): number {
   if (Number.isNaN(ms)) return min
-  return Math.min(Math.max(ms, min), MAX_TIMER_MS)
+  return Math.min(Math.max(ms, min), MAX_DELAY_MS)
 }
 
 /** Full-jitter exponential backoff for reconnect `attempt` (0-based). */
@@ -247,37 +245,19 @@ type Watcher = {
   room(): Promise<void>
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason)
-      return
-    }
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(signal.reason)
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-}
-
 /** Dead-stream deadline: `expired` resolves `null` after `ms` without a `reset`. */
 function createDeadline(ms: number) {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let expire: (value: null) => void = () => {}
-  const expired = new Promise<null>((resolve) => {
-    expire = resolve
-  })
-  const reset = (next: number): void => {
-    clearTimeout(timer)
-    timer = setTimeout(() => expire(null), next)
+  let timeout = ScheduledTimeout.in(ms)
+  const deadline = {
+    expired: whenAborted(timeout.signal).then(() => null),
+    reset(next: number): void {
+      timeout.cancel()
+      timeout = ScheduledTimeout.in(next)
+      deadline.expired = whenAborted(timeout.signal).then(() => null)
+    },
+    clear: () => timeout.cancel(),
   }
-  reset(ms)
-  return { expired, reset, clear: () => clearTimeout(timer) }
+  return deadline
 }
 
 /** Drives one watch: resolves the mode, then streams or polls until cancelled or a fatal error. */

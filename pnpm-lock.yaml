@@ -1274,6 +1274,9 @@ importers:
       '@mokei/context-rpc':
         specifier: workspace:^
         version: link:../context-rpc
+      '@sozai/async':
+        specifier: 'catalog:'
+        version: 0.4.3
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.6
