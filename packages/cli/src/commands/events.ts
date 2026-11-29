@@ -1,5 +1,5 @@
 import type { ContextClient } from '@mokei/context-client'
-import { EVENTS, type ProtocolVersion } from '@mokei/context-protocol'
+import { EVENTS, type EventType, type ProtocolVersion } from '@mokei/context-protocol'
 import {
   createEventsClient,
   EventsWatchError,
@@ -137,7 +137,7 @@ async function runList(command: string, args: Array<string>, options: ListOption
     const protocolVersion = parseProtocolOption(options.protocol)
     hosted = await spawnEventsContext(command, args, protocolVersion)
     const events = createEventsClient(hosted.client)
-    let types: Awaited<ReturnType<typeof events.listAllEvents>>
+    let types: Array<EventType>
     try {
       types = await events.listAllEvents()
     } catch (error) {

@@ -18,7 +18,7 @@ import {
   eventsHeartbeatSchema,
   eventsTerminatedSchema,
 } from '@mokei/context-protocol'
-import { createValidator, type Schema } from '@sozai/schema'
+import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
 /** A notification of an `events/stream` request, with params checked against its method. */
 export type EventStreamFrame = {
@@ -34,12 +34,15 @@ export type TypedEventStreamFrame =
   | { method: typeof EVENTS_ERROR_METHOD; params: EventsError }
   | { method: typeof EVENTS_TERMINATED_METHOD; params: EventsTerminated }
 
+/** Validator of a protocol schema, typed to yield a record. */
+export type RecordValidator = Validator<Record<string, unknown>>
+
 /** Validator for a protocol schema, typed to yield a record. */
-export function validator(schema: Schema) {
+export function validator(schema: Schema): RecordValidator {
   return createValidator<Schema, Record<string, unknown>>(schema)
 }
 
-const FRAME_VALIDATORS: Record<string, ReturnType<typeof validator>> = {
+const FRAME_VALIDATORS: Record<string, RecordValidator> = {
   [EVENTS_ACTIVE_METHOD]: validator(eventsActiveSchema),
   [EVENTS_EVENT_METHOD]: validator(eventsEventSchema),
   [EVENTS_HEARTBEAT_METHOD]: validator(eventsHeartbeatSchema),
@@ -56,7 +59,7 @@ export function toEventStreamFrame(notification: ServerNotification): TypedEvent
   if (typeof method !== 'string' || !Object.hasOwn(FRAME_VALIDATORS, method)) {
     return null
   }
-  const checked = (FRAME_VALIDATORS[method] as ReturnType<typeof validator>)(params)
+  const checked = (FRAME_VALIDATORS[method] as RecordValidator)(params)
   if (checked.issues != null) {
     return null
   }

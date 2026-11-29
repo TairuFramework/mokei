@@ -29,6 +29,8 @@ const META = {
 
 type Opened = { stream: ExtensionStream; signal: AbortSignal }
 
+type StreamContext = { handler: HTTPHandler; nextOpened: () => Promise<Opened> }
+
 /**
  * A test Events extension whose `events/stream` handler opens a stream and hands it to the test,
  * with an `attachHub` spy so hub attachment can be observed.
@@ -222,7 +224,7 @@ function raceTimeout<T>(promise: Promise<T>, ms: number): Promise<T | 'timeout'>
  * exchange's first write, so callers write (or end) before awaiting `response`.
  */
 async function openStream(
-  context: Pick<ReturnType<typeof setup>, 'handler' | 'nextOpened'>,
+  context: StreamContext,
   id: string | number,
   options?: { signal?: AbortSignal },
 ) {

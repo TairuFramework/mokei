@@ -9,7 +9,7 @@ import {
 import { defer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 import type { Validator } from '@sozai/schema'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import { RequestTimeoutError, RPCError, TransportClosedError } from '../src/error.js'
 import {
@@ -1070,7 +1070,7 @@ describe('ContextRPC invalid request classification', () => {
   async function answer(
     frame: Record<string, unknown>,
     params: Partial<RPCParams<TestTypes>> = {},
-  ): Promise<{ response: unknown; onError: ReturnType<typeof vi.fn> }> {
+  ): Promise<{ response: unknown; onError: Mock }> {
     const transports = new DirectTransports<AnyMessage, AnyMessage>()
     const onError = vi.fn()
     const rpc = new ContextRPC<TestTypes>({

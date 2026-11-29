@@ -11,6 +11,7 @@ import { RPCError } from '@mokei/context-rpc'
 import {
   ContextServer,
   type ExtensionHandlerRequest,
+  type ExtensionHub,
   type ServerExtension,
 } from '@mokei/context-server'
 import { defer } from '@sozai/async'
@@ -32,8 +33,6 @@ function heartbeat(cursor: string): ServerNotification {
     params: { cursor },
   } as unknown as ServerNotification
 }
-
-type ExtensionHub = Parameters<NonNullable<ServerExtension['attachHub']>>[0]
 
 type Handler = (request: ExtensionHandlerRequest) => unknown
 

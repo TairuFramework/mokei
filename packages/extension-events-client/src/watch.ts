@@ -6,7 +6,13 @@ import {
   openStream,
   UnsupportedProtocolVersionError,
 } from '@mokei/context-client'
-import type { EventOccurrence, EventsEvent, StreamEventsParams } from '@mokei/context-protocol'
+import type {
+  EventOccurrence,
+  EventsEvent,
+  EventType,
+  PollEventsResult,
+  StreamEventsParams,
+} from '@mokei/context-protocol'
 import {
   EVENTS_ACTIVE_METHOD,
   EVENTS_ERROR,
@@ -416,7 +422,7 @@ async function listTypes(
   client: Pick<ContextClient, 'closedSignal'>,
   events: Pick<EventsClient, 'listAllEvents'>,
   watcher: Watcher,
-): Promise<Awaited<ReturnType<EventsClient['listAllEvents']>>> {
+): Promise<Array<EventType>> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await events.listAllEvents({ signal: watcher.signal })
@@ -585,7 +591,7 @@ async function runPoll(
   let attempt = 0
   for (;;) {
     await watcher.room()
-    let result: Awaited<ReturnType<EventsClient['poll']>>
+    let result: PollEventsResult
     try {
       result = await events.poll(
         {

@@ -1,4 +1,4 @@
-import { createValidator } from '@sozai/schema'
+import { createValidator, type Schema } from '@sozai/schema'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -29,10 +29,10 @@ import {
 } from '../src/index.js'
 import { subscriptionFilter } from '../src/subscriptions.js'
 
-function ok(schema: Parameters<typeof createValidator>[0], value: unknown) {
+function ok(schema: Schema, value: unknown) {
   expect(createValidator(schema)(value).issues).toBeUndefined()
 }
-function bad(schema: Parameters<typeof createValidator>[0], value: unknown) {
+function bad(schema: Schema, value: unknown) {
   expect(createValidator(schema)(value).issues).toBeDefined()
 }
 

@@ -34,6 +34,7 @@ export {
 } from './definitions.js'
 export type {
   ExtensionHandlerRequest,
+  ExtensionHub,
   ExtensionMethodHandler,
   ResourceProvider,
   ServerExtension,

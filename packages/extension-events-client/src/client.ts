@@ -27,7 +27,12 @@ import {
 } from '@mokei/context-protocol'
 import { RPCError } from '@mokei/context-rpc'
 
-import { type EventStreamFrame, toEventStreamFrame, validator } from './frames.js'
+import {
+  type EventStreamFrame,
+  type RecordValidator,
+  toEventStreamFrame,
+  validator,
+} from './frames.js'
 import { type WatchItem, type WatchParams, watchEvents } from './watch.js'
 
 /** The Events extension methods of a `ContextClient` built with `extensions: [EVENTS]`. */
@@ -71,11 +76,7 @@ export type EventsClient = {
 const validateListResult = validator(listEventsResultSchema)
 const validatePollResult = validator(pollEventsResultSchema)
 
-function checkResult<R>(
-  validate: ReturnType<typeof validator>,
-  method: string,
-  result: unknown,
-): R {
+function checkResult<R>(validate: RecordValidator, method: string, result: unknown): R {
   const checked = validate(result)
   if (checked.issues != null) {
     throw new RPCError({ code: INTERNAL_ERROR, message: `Invalid ${method} result` })
