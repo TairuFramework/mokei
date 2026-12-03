@@ -1,4 +1,5 @@
-import { b64uToJSON, fromB64U } from '@sozai/codec'
+import { fromB64U } from '@sozai/codec'
+import { b64uToJSON } from '@sozai/json'
 import { createRuntime, type GetRandomValues } from '@sozai/runtime'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 

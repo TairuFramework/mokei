@@ -269,9 +269,12 @@ catalogs:
     '@sozai/async':
       specifier: ^0.4.3
       version: 0.4.3
+    '@sozai/bytes':
+      specifier: ^0.1.0
+      version: 0.1.0
     '@sozai/codec':
-      specifier: ^0.4.4
-      version: 0.4.4
+      specifier: ^0.5.0
+      version: 0.5.0
     '@sozai/event':
       specifier: ^0.1.7
       version: 0.1.7
@@ -288,8 +291,8 @@ catalogs:
       specifier: ^0.1.0
       version: 0.1.0
     '@sozai/json':
-      specifier: ^0.3.0
-      version: 0.3.0
+      specifier: ^0.4.0
+      version: 0.4.0
     '@sozai/lock':
       specifier: ^0.1.2
       version: 0.1.2
@@ -906,7 +909,7 @@ importers:
         version: 0.4.3
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.3.0
+        version: 0.4.0
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -1353,7 +1356,7 @@ importers:
         version: link:../extension-skills
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
     devDependencies:
       '@enkaku/transport':
         specifier: 'catalog:'
@@ -1398,9 +1401,12 @@ importers:
       '@mokei/extension-skills':
         specifier: workspace:^
         version: link:../extension-skills
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
     devDependencies:
       '@enkaku/transport':
         specifier: 'catalog:'
@@ -1651,7 +1657,7 @@ importers:
         version: 0.1.7(@logtape/logtape@2.4.2)
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.3.0
+        version: 0.4.0
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.6
@@ -1804,7 +1810,7 @@ importers:
         version: link:../logger
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
       '@sozai/event':
         specifier: 'catalog:'
         version: 0.1.7(@logtape/logtape@2.4.2)
@@ -1820,6 +1826,10 @@ importers:
       parse-sse:
         specifier: 'catalog:'
         version: 0.1.0
+    devDependencies:
+      '@sozai/json':
+        specifier: 'catalog:'
+        version: 0.4.0
 
   packages/http-server:
     dependencies:
@@ -1837,7 +1847,7 @@ importers:
         version: link:../logger
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
       '@sozai/http-server':
         specifier: 'catalog:'
         version: 0.2.2(@logtape/logtape@2.4.2)(hono@4.13.18)
@@ -4973,8 +4983,14 @@ packages:
   '@sozai/async@0.4.4':
     resolution: {integrity: sha512-M4Qp5BVkz+P8muWPvgiapVo/eT6k95/EB79F2G9sn9SoCImE1sFDd2o74A/KmmYbkQeiMOFKN0mJs6nxgMs7Sw==}
 
+  '@sozai/bytes@0.1.0':
+    resolution: {integrity: sha512-ADQhbN6mHjc7XePBh2W1Bo/fyTHSITRGlzgWmldcrbdmWIfNrf7LUpkrhB5b2u1rN/ijy8MFlEnl0ZRXwnwskg==}
+
   '@sozai/codec@0.4.4':
     resolution: {integrity: sha512-B4vSVd1XDC8hkeOQz48Q3ND8+CQsY5LEmnVbn36QKj5EnB5Oy3H9fWlctZxrtEtycdDa44fSD2fekkC5RnlStA==}
+
+  '@sozai/codec@0.5.0':
+    resolution: {integrity: sha512-yhZYnhdHFmT+qGLe3C43DQe6vu0VJUJXHWtBiDcT3Sl+0X5y8fAXTfzclPXE8j6wCNMXqlsew5LZbFfZwos1Yw==}
 
   '@sozai/event@0.1.7':
     resolution: {integrity: sha512-M48i1dfPOJEB140U4F9krSUzjzOzYwgyCbBXED0umGDt7Q1f4hjYi4dneGcGmmE/8soxMTUfN+ApN2wxR6TDIQ==}
@@ -4999,6 +5015,9 @@ packages:
 
   '@sozai/json@0.3.0':
     resolution: {integrity: sha512-ArThPadz4kZjDqVnHI+UROwervbL9riIEYQ4b0g9e9mtA22EZ54lvNgsNvEUHL+oK53tlhgmHsgO2w5FwCTrhg==}
+
+  '@sozai/json@0.4.0':
+    resolution: {integrity: sha512-9x89FjWwdlftCp844MtQc/B40Hej/NghRFXcDhp0iIWGPy0PGYIsBJqELaYH1LDxyWAgo1UkgKhootyTjn4hvw==}
 
   '@sozai/lock@0.1.2':
     resolution: {integrity: sha512-OiC2CI9KULPQhlrIBJ6OcGbvIh5CD45gcVU+4YNs52tkzJtCb3jC2ThhPea3CLkpBbOnByJoqRRoZouqQKucfw==}
@@ -15426,9 +15445,13 @@ snapshots:
 
   '@sozai/async@0.4.4': {}
 
+  '@sozai/bytes@0.1.0': {}
+
   '@sozai/codec@0.4.4':
     dependencies:
       '@sozai/json': 0.3.0
+
+  '@sozai/codec@0.5.0': {}
 
   '@sozai/event@0.1.7(@logtape/logtape@2.4.2)':
     dependencies:
@@ -15475,6 +15498,10 @@ snapshots:
   '@sozai/http-util@0.1.0': {}
 
   '@sozai/json@0.3.0': {}
+
+  '@sozai/json@0.4.0':
+    dependencies:
+      '@sozai/codec': 0.5.0
 
   '@sozai/lock@0.1.2':
     dependencies:
