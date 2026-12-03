@@ -1,5 +1,11 @@
 # @mokei/flow-client
 
+## 0.16.3
+
+### Patch Changes
+
+- `@mokei/flow-client` exports `createMemoryControl`, an in-memory `FlowControl` for tests. `@mokei/flow-host-node` exports `createFlowServiceWithDependencies` as an internal test seam.
+
 ## 0.16.2
 
 ## 0.16.1

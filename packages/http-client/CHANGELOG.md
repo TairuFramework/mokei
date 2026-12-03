@@ -1,5 +1,15 @@
 # @mokei/http-client
 
+## 0.16.3
+
+### Patch Changes
+
+- Add the OAuth client credentials extension (`io.modelcontextprotocol/oauth-client-credentials`). `@mokei/http-client` exports `createClientCredentialsMiddleware`, which runs the client credentials grant with a signed `private_key_jwt` assertion, plus `createWebCryptoAssertionSigner` and the `ClientAssertionSigner` type. `createHTTPClient` and the host's `addHTTPContext` accept `clientCredentials` to build the middleware and declare the extension; combining it with `fetchMiddleware` throws. `ContextClient` and `ContextServer` take `oauthClientCredentials: true` to declare or advertise it, on both protocol revisions. Client assertions are built by `createClientAssertion` from `@kokuin/oauth`, which requires `@kokuin/oauth` 0.7.7 or later.
+
+- Use `@sozai/http-util` for loopback-host checks and `Retry-After` parsing. The OAuth loopback check now accepts the whole `127.0.0.0/8` range and any IPv6 loopback spelling. A `Retry-After` delay must be whole seconds, and an HTTP date must start with a weekday.
+
+- Move to the Sozai package split: byte comparison from @sozai/bytes, JSON helpers from @sozai/json. Move to @kokuin/oauth 0.7.8 and @sozai/runtime 0.1.1.
+
 ## 0.16.2
 
 ## 0.16.1

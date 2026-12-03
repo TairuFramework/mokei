@@ -1,6 +1,6 @@
 {
   "name": "@mokei/decision-flow-server",
-  "version": "0.16.2",
+  "version": "0.16.3",
   "description": "Mokei decision flow MCP server",
   "keywords": [
     "model",

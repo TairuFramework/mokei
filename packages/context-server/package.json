@@ -1,6 +1,6 @@
 {
   "name": "@mokei/context-server",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "description": "Mokei MCP server",
   "keywords": [
     "model",

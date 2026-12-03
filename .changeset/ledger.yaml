@@ -21,6 +21,10 @@
   intents:
     - sharp-trace-calls
     - stack-enkaku-0-23
+"@mokei/app-node@0.16.3":
+  dir: packages/app-node
+  intents:
+    - named-types
 "@mokei/context-client@0.11.0":
   dir: packages/context-client
   intents:
@@ -64,6 +68,15 @@
   dir: packages/context-client
   intents:
     - input-required-close
+"@mokei/context-client@0.16.3":
+  dir: packages/context-client
+  intents:
+    - extension-registry
+    - mcp-events
+    - named-types
+    - oauth-client-credentials
+    - skills-extension
+    - sozai-event-listeners
 "@mokei/context-protocol@0.11.0":
   dir: packages/context-protocol
   intents:
@@ -99,6 +112,13 @@
   dir: packages/context-protocol
   intents:
     - adopt-upstream-gaps
+"@mokei/context-protocol@0.16.3":
+  dir: packages/context-protocol
+  intents:
+    - extension-registry
+    - mcp-events
+    - oauth-client-credentials
+    - skills-extension
 "@mokei/context-rpc@0.11.0":
   dir: packages/context-rpc
   intents:
@@ -130,6 +150,10 @@
   dir: packages/context-rpc
   intents:
     - context-reconnect
+"@mokei/context-rpc@0.16.3":
+  dir: packages/context-rpc
+  intents:
+    - mcp-events
 "@mokei/context-server-node@0.15.0":
   dir: packages/context-server-node
   intents:
@@ -176,6 +200,15 @@
   dir: packages/context-server
   intents:
     - tool-definition-title
+"@mokei/context-server@0.16.4":
+  dir: packages/context-server
+  intents:
+    - extension-registry
+    - mcp-events
+    - named-types
+    - oauth-client-credentials
+    - skills-extension
+    - sozai-event-listeners
 "@mokei/decision-flow-server@0.15.0":
   dir: packages/decision-flow-server
   intents:
@@ -192,6 +225,11 @@
   dir: packages/decision-flow-server
   intents:
     - adopt-upstream-gaps
+"@mokei/decision-flow-server@0.16.3":
+  dir: packages/decision-flow-server
+  intents:
+    - extension-registry
+    - named-types
 "@mokei/decision-flow@0.15.0":
   dir: packages/decision-flow
   intents:
@@ -207,6 +245,32 @@
   dir: packages/decision-flow
   intents:
     - adopt-upstream-gaps
+"@mokei/extension-events-client@0.16.2":
+  dir: packages/extension-events-client
+  intents:
+    - mcp-events
+"@mokei/extension-events-server@0.16.2":
+  dir: packages/extension-events-server
+  intents:
+    - mcp-events
+    - sozai-package-split
+"@mokei/extension-skills-client@0.16.2":
+  dir: packages/extension-skills-client
+  intents:
+    - skills-extension
+"@mokei/extension-skills-node@0.16.2":
+  dir: packages/extension-skills-node
+  intents:
+    - skills-extension
+"@mokei/extension-skills-server@0.16.2":
+  dir: packages/extension-skills-server
+  intents:
+    - skills-extension
+    - sozai-package-split
+"@mokei/extension-skills@0.16.2":
+  dir: packages/extension-skills
+  intents:
+    - skills-extension
 "@mokei/flow-client@0.15.0":
   dir: packages/flow-client
   intents:
@@ -218,6 +282,10 @@
   intents:
     - sharp-trace-calls
     - stack-enkaku-0-23
+"@mokei/flow-client@0.16.3":
+  dir: packages/flow-client
+  intents:
+    - test-package-boundaries
 "@mokei/flow-host-node@0.15.0":
   dir: packages/flow-host-node
   intents:
@@ -231,6 +299,12 @@
     - sharp-trace-calls
     - stack-enkaku-0-23
     - wise-rice-jump
+"@mokei/flow-host-node@0.16.3":
+  dir: packages/flow-host-node
+  intents:
+    - extension-registry
+    - named-types
+    - test-package-boundaries
 "@mokei/flow-host@0.15.0":
   dir: packages/flow-host
   intents:
@@ -242,12 +316,21 @@
   dir: packages/flow-host
   intents:
     - wise-rice-jump
+"@mokei/flow-host@0.16.3":
+  dir: packages/flow-host
+  intents:
+    - extension-registry
+    - named-types
 "@mokei/host-desktop@0.15.0":
   dir: packages/host-desktop
   intents:
     - flows
     - params-objects
     - stack-alignment
+"@mokei/host-desktop@0.16.3":
+  dir: packages/host-desktop
+  intents:
+    - named-types
 "@mokei/host-monitor@0.15.0":
   dir: packages/host-monitor
   intents:
@@ -261,6 +344,10 @@
   dir: packages/host-monitor
   intents:
     - adopt-upstream-gaps
+"@mokei/host-monitor@0.16.3":
+  dir: packages/host-monitor
+  intents:
+    - named-types
 "@mokei/host-node@0.14.0":
   dir: packages/host-node
   intents:
@@ -287,6 +374,11 @@
     - context-reconnect
     - host-node-exact-env
     - rn-runtime-oauth-reuse
+"@mokei/host-node@0.16.3":
+  dir: packages/host-node
+  intents:
+    - extension-registry
+    - mcp-events
 "@mokei/host-protocol@0.15.0":
   dir: packages/host-protocol
   intents:
@@ -336,6 +428,12 @@
     - context-reconnect
     - per-call-elicitation
     - rn-runtime-oauth-reuse
+"@mokei/host@0.16.3":
+  dir: packages/host
+  intents:
+    - extension-registry
+    - mcp-events
+    - oauth-client-credentials
 "@mokei/http-client@0.11.0":
   dir: packages/http-client
   intents:
@@ -375,6 +473,12 @@
     - context-reconnect
     - network-error-redaction
     - rn-runtime-oauth-reuse
+"@mokei/http-client@0.16.3":
+  dir: packages/http-client
+  intents:
+    - oauth-client-credentials
+    - sozai-http-util
+    - sozai-package-split
 "@mokei/http-server@0.11.0":
   dir: packages/http-server
   intents:
@@ -411,6 +515,11 @@
   dir: packages/http-server
   intents:
     - adopt-upstream-gaps
+"@mokei/http-server@0.16.3":
+  dir: packages/http-server
+  intents:
+    - mcp-events
+    - sozai-package-split
 "@mokei/llama-provider@0.15.0":
   dir: packages/llama-provider
   intents:
@@ -420,6 +529,10 @@
   dir: packages/llama-provider
   intents:
     - steady-chats-retry
+"@mokei/llama-provider@0.16.3":
+  dir: packages/llama-provider
+  intents:
+    - named-types
 "@mokei/mcp-fetch@0.16.0":
   dir: mcp-servers/fetch
   intents:
@@ -450,6 +563,10 @@
   dir: packages/model-provider
   intents:
     - steady-chats-retry
+"@mokei/model-provider@0.16.3":
+  dir: packages/model-provider
+  intents:
+    - sozai-http-util
 "@mokei/ollama-provider@0.15.0":
   dir: packages/ollama-provider
   intents:
@@ -497,6 +614,10 @@
   dir: packages/session-node
   intents:
     - context-reconnect
+"@mokei/session-node@0.16.3":
+  dir: packages/session-node
+  intents:
+    - extension-registry
 "@mokei/session@0.11.0":
   dir: packages/session
   intents:
@@ -523,6 +644,13 @@
   intents:
     - context-reconnect
     - rn-runtime-oauth-reuse
+"@mokei/session@0.16.3":
+  dir: packages/session
+  intents:
+    - extension-registry
+    - named-types
+    - oauth-client-credentials
+    - sozai-event-listeners
 "@mokei/system-one-client@0.14.0":
   dir: packages/system-one-client
   intents:
@@ -535,6 +663,10 @@
     - params-objects
     - stack-alignment
     - system-one
+"@mokei/system-one-client@0.16.3":
+  dir: packages/system-one-client
+  intents:
+    - sozai-http-util
 mokei@0.11.0:
   dir: packages/cli
   intents:
@@ -562,3 +694,9 @@ mokei@0.16.1:
   dir: packages/cli
   intents:
     - context-reconnect
+mokei@0.16.3:
+  dir: packages/cli
+  intents:
+    - mcp-events
+    - named-types
+    - oauth-client-credentials
