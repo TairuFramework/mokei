@@ -33,8 +33,8 @@ catalog:
   '@enkaku/server': ^0.23.3
   '@enkaku/socket': ^0.23.3
   '@enkaku/transport': ^0.23.3
-  '@kokuin/oauth': ^0.7.7
-  '@kokuin/token': ^0.7.0
+  '@kokuin/oauth': ^0.7.8
+  '@kokuin/token': ^0.8.0
   '@logtape/logtape': ^2.4.2
   '@napi-rs/keyring': ^2.1.2
   '@sozai/async': ^0.4.3
@@ -49,7 +49,7 @@ catalog:
   '@sozai/flow-graph': ^0.3.0
   '@sozai/json': ^0.4.0
   '@sozai/lock': ^0.1.2
-  '@sozai/runtime': ^0.1.0
+  '@sozai/runtime': ^0.1.1
   '@sozai/schema': ^0.1.6
   '@opentelemetry/api': ^1.10.0
   '@opentelemetry/core': ^3.0.0
