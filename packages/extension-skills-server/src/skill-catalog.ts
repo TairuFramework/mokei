@@ -11,6 +11,7 @@ import {
   validatePathSegments,
   validateSkillFrontmatter,
 } from '@mokei/extension-skills'
+import { equalBytes } from '@sozai/bytes'
 import { toB64 } from '@sozai/codec'
 
 export type SkillDefinition = {
@@ -68,10 +69,6 @@ function lastSegment(path: string): string {
 
 function toBytes(content: string | Uint8Array): Uint8Array {
   return typeof content === 'string' ? new TextEncoder().encode(content) : content
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, index) => byte === b[index])
 }
 
 type PreparedSkill = {
@@ -169,7 +166,7 @@ export async function createSkillCatalog(
   for (const skill of prepared) {
     for (const file of skill.files) {
       const existing = store.get(file.uri)
-      if (existing != null && !bytesEqual(existing, file.bytes)) {
+      if (existing != null && !equalBytes(existing, file.bytes)) {
         throw new SkillFormatError(`Conflicting content for ${file.uri}`, skill.path)
       }
       store.set(file.uri, file.bytes)

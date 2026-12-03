@@ -51,5 +51,8 @@
     "@sozai/runtime": "catalog:",
     "@sozai/stream": "catalog:",
     "parse-sse": "catalog:"
+  },
+  "devDependencies": {
+    "@sozai/json": "catalog:"
   }
 }

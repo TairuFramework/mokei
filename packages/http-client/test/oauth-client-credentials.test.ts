@@ -1,4 +1,4 @@
-import { b64uToJSON } from '@sozai/codec'
+import { b64uToJSON } from '@sozai/json'
 import { expect, test } from 'vitest'
 
 import {

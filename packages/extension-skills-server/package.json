@@ -46,6 +46,7 @@
     "@mokei/context-rpc": "workspace:^",
     "@mokei/context-server": "workspace:^",
     "@mokei/extension-skills": "workspace:^",
+    "@sozai/bytes": "catalog:",
     "@sozai/codec": "catalog:"
   },
   "devDependencies": {

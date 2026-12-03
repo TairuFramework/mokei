@@ -38,7 +38,8 @@ catalog:
   '@logtape/logtape': ^2.4.2
   '@napi-rs/keyring': ^2.1.2
   '@sozai/async': ^0.4.3
-  '@sozai/codec': ^0.4.4
+  '@sozai/bytes': ^0.1.0
+  '@sozai/codec': ^0.5.0
   '@sozai/event': ^0.1.7
   '@sozai/generator': ^0.2.2
   '@sozai/http-server': ^0.2.2
@@ -46,7 +47,7 @@ catalog:
   '@sozai/log': ^0.4.0
   '@sozai/otel': ^0.4.0
   '@sozai/flow-graph': ^0.3.0
-  '@sozai/json': ^0.3.0
+  '@sozai/json': ^0.4.0
   '@sozai/lock': ^0.1.2
   '@sozai/runtime': ^0.1.0
   '@sozai/schema': ^0.1.6
