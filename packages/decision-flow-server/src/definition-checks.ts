@@ -50,12 +50,10 @@ function isPrimitiveSchema(schema: unknown): schema is JSONObject {
   )
 }
 
-// MCP form elicitation requires an explicit type; a bare string enum becomes a string schema.
 function toWirePrimitive(schema: JSONObject): JSONObject {
   return schema.type === undefined ? { type: 'string', ...schema } : schema
 }
 
-/** Adapt an input node schema to the flat MCP form schema. */
 export function toElicitationSchema(
   schema: unknown,
 ): { requestedSchema: JSONObject; wrapped: boolean } | undefined {
@@ -101,7 +99,6 @@ export function toElicitationSchema(
   }
 }
 
-/** Report input nodes that cannot be served through MCP form elicitation. */
 export function checkInputNodes(definition: FlowDefinition): Array<FlowIssue> {
   const issues: Array<FlowIssue> = []
   for (const [id, node] of Object.entries(definition.nodes)) {
@@ -132,30 +129,18 @@ export function checkInputNodes(definition: FlowDefinition): Array<FlowIssue> {
   return issues
 }
 
-/**
- * Standard Schema failure result whose issues are flow issues. `FlowIssue` extends
- * `StandardSchemaV1.Issue`, so this is assignable to `StandardSchemaV1.FailureResult`.
- */
 export type FlowCheckFailure = { readonly issues: ReadonlyArray<FlowIssue> }
 
-/**
- * Result of checking a flow definition: a Standard Schema result carrying the definition on
- * success, or the blocking issues on failure.
- */
 export type FlowCheckResult = (
   | StandardSchemaV1.SuccessResult<FlowDefinition>
   | FlowCheckFailure
 ) & {
-  /** Non-blocking issues, reported whether or not the check succeeds. */
   warnings: Array<FlowIssue>
-  /** Every issue, blocking and non-blocking, formatted for display. */
   formatted: string
   graphFor(run: { depth: number; approved: ReadonlySet<string> }): FlowGraph
-  /** Root-first lookup of the checked definition and the registered flows. */
   lookup: FlowLookup
 }
 
-/** Check a definition and the flows it references against the current catalogue. */
 export async function checkFlow(params: {
   definition: unknown
   registry: FlowRegistry

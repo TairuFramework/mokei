@@ -130,8 +130,6 @@ test('an oversized metadata response is rejected before being fully buffered', a
   const fetch = async (url: string, init?: RequestInit): Promise<Response> => {
     inits.push(init)
     if (url.includes('oauth-protected-resource')) {
-      // No `Content-Length` header: forces the streamed-byte-count path (rather than the
-      // content-length fast path) to be what catches the oversized body.
       return new Response(JSON.stringify({ resource, padding: 'x'.repeat(2_000_000) }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -142,9 +140,6 @@ test('an oversized metadata response is rejected before being fully buffered', a
   await expect(discover({ resource, fetch, grant: 'authorization_code' })).rejects.toThrow(
     /exceed/i,
   )
-  // every OAuth subrequest carries a signal (the fetch's own deadline at minimum, combined
-  // with a caller signal when one is given), so a hung metadata endpoint can't stall discovery
-  // forever.
   expect(inits.length).toBeGreaterThan(0)
   for (const init of inits) {
     expect(init?.signal).toBeTruthy()
@@ -155,8 +150,6 @@ test('an already-aborted signal is passed through to the metadata fetch and obse
   const controller = new AbortController()
   controller.abort(new Error('cancelled'))
   const fetch = async (url: string, init?: RequestInit): Promise<Response> => {
-    // A real fetch would itself reject on an aborted signal; simulate that here since the
-    // injected `fetch` in these tests never actually touches the network.
     if (init?.signal?.aborted) throw init.signal.reason
     throw new Error(`unexpected fetch of ${url}`)
   }
@@ -184,15 +177,12 @@ test('RFC 8414 discovery inserts the well-known segment before a path-bearing is
   expect(fetchedAsURL).toBe('https://as.example/.well-known/oauth-authorization-server/tenant1')
 })
 
-// --- MCP discovery order, grant checks, issuer pin ---
-
 const asBase = 'https://as.example.com'
 
 function status(code: number): Response {
   return new Response('nope', { status: code })
 }
 
-/** Fake fetch answering from a URL -> Response map (404 otherwise); records every URL fetched. */
 function route(routes: Record<string, () => Response>): {
   fetch: (url: string) => Promise<Response>
   urls: Array<string>

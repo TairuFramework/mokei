@@ -203,7 +203,6 @@ describe('host events', () => {
       expect(valid(hostProtocol.hostEventSchema, event)).toBe(true)
       expect(valid(hostProtocol.hostEventSchema, { ...event, meta })).toBe(false)
     }
-    // Removed from the wire: MCP traffic is carried by trace spans.
     expect(
       valid(hostProtocol.hostEventSchema, {
         type: 'context:message',

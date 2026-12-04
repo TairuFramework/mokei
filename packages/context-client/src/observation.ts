@@ -1,10 +1,5 @@
 import type { Attributes } from '@opentelemetry/api'
 
-/**
- * What telemetry may record of MCP and model content: `'off'` (default) records none, `'on'` or a
- * byte cap records payloads. `'never'` records no payloads and no error message text either (only
- * error codes and types), and `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` cannot override it.
- */
 export type PayloadCapture = 'on' | 'off' | 'never' | number
 export type MessageDirection = 'client' | 'server'
 
@@ -81,7 +76,6 @@ export type NetworkInfo = {
   serverPort?: number
 }
 
-/** JSON-RPC protocol-level codes a server returns for bad requests; not server faults. */
 export const SERVER_NON_ERROR_CODES = new Set([-32700, -32600, -32601, -32602, -32002])
 
 const RESOURCE_URI_METHODS = new Set([
@@ -113,7 +107,6 @@ export function requestAttributes(params: {
   protocolVersion?: string
   network?: NetworkInfo
   traceAttributes?: Attributes
-  /** Leave `gen_ai.operation.name` to `settleAttributes`: a suspended round is not a tool execution. */
   deferOperationName?: boolean
 }): Attributes {
   const attributes: Attributes = {
@@ -177,10 +170,6 @@ export function requestAttributes(params: {
   return { ...attributes, ...params.traceAttributes }
 }
 
-/**
- * Attributes set when an exchange settles: only a `tools/call` that does not suspend is an
- * `execute_tool`, and MRTR rounds carry their 0-based index.
- */
 export function settleAttributes(params: {
   method: string
   inputRequired: boolean

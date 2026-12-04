@@ -4,7 +4,6 @@ import { context, ROOT_CONTEXT } from '@opentelemetry/api'
 
 export function installTestContextManager(): () => void {
   const storage = new AsyncLocalStorage<Context>()
-  // OTel's default context manager does not propagate across await boundaries.
   context.setGlobalContextManager({
     active: () => storage.getStore() ?? ROOT_CONTEXT,
     with: <A extends Array<unknown>, F extends (...args: A) => ReturnType<F>>(

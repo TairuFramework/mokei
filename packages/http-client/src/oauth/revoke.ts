@@ -8,30 +8,15 @@ import type { StoredTokens } from './store.js'
 export type RevokeTokensParams = {
   tokens: StoredTokens
   clientID: string
-  /**
-   * The resource the tokens are for. Allows plain-http authorisation-server endpoints only when
-   * it is a loopback URL, as sign-in does.
-   */
   resource: string
-  /** Defaults to `globalThis.fetch`. */
   fetch?: FetchLike
   signal?: AbortSignal
 }
 
 export type RevokeTokensResult =
   | { status: 'revoked'; endpoint: string; revoked: Array<'refresh_token' | 'access_token'> }
-  /** The tokens record no issuer, or its metadata lists no `revocation_endpoint`. */
   | { status: 'unsupported'; reason: string }
 
-/**
- * Revokes stored tokens at their authorisation server (RFC 7009). It discovers the issuer's
- * `revocation_endpoint`, revokes the refresh token first (which, on most servers, also ends
- * access tokens issued from it), then the access token, as a public client sending `client_id`.
- * Throws when the metadata cannot be read or the endpoint refuses a revocation. A revoked
- * or already-invalid token is a success (RFC 7009 §2.2), and a token kind the server cannot
- * revoke (`unsupported_token_type`) is skipped and left out of `revoked`. Callers deleting the tokens locally
- * should do so whether or not this succeeds.
- */
 export async function revokeTokens(params: RevokeTokensParams): Promise<RevokeTokensResult> {
   const { tokens, clientID, signal } = params
   if (tokens.issuer == null) {
@@ -68,8 +53,6 @@ export async function revokeTokens(params: RevokeTokensParams): Promise<RevokeTo
         signal,
       })
     } catch (error) {
-      // RFC 7009 §2.2.1: a server that cannot revoke this kind of token says so. Not a failure:
-      // the refresh token, revoked first, is the one that matters.
       if (error instanceof OAuthTokenError && error.code === 'unsupported_token_type') {
         continue
       }

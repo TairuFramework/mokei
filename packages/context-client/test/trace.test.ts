@@ -60,7 +60,6 @@ describe('baggageMetaFromEntries', () => {
   })
 
   test('omits the key when every entry formats away to an empty string', () => {
-    // `formatBaggage` drops members with non-token keys; all-dropped → '' → omit.
     expect('baggage' in baggageMetaFromEntries([{ key: 'bad key', value: 'x' }])).toBe(false)
   })
 })
@@ -76,8 +75,6 @@ describe('ContextClient.request trace injection', () => {
       transport: transports.client,
     })
 
-    // Calling any request lazily initializes the client, so drive the
-    // initialize handshake before the tools/call frame can be read.
     client.initialize()
     await transports.server.read()
     transports.server.write({
@@ -91,9 +88,6 @@ describe('ContextClient.request trace injection', () => {
     })
     await transports.server.read()
 
-    // Fire-and-forget: we only inspect the outgoing frame. The transport
-    // dispose below rejects this still-pending request (TransportClosedError),
-    // so attach a catch to keep that expected rejection from going unhandled.
     const pending = client.callTool({ name: 'x', arguments: {}, _meta: { foo: 'bar' } })
     pending.catch(() => {})
     const incoming = await transports.server.read()

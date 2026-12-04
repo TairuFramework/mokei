@@ -59,11 +59,6 @@ function isPathKey(value: unknown): value is string | number {
   return typeof value === 'string' || typeof value === 'number'
 }
 
-/**
- * Pull the reasons out of an error body. Covers FastAPI (`laya-serve`: `detail` as a string or a
- * validation list of `{ loc, msg }`), a top-level `message`, an `error` string or `{ message }`
- * (llama.cpp), and plain text.
- */
 function errorIssues(data: unknown): Array<ValidationIssue> {
   if (typeof data === 'string') {
     const text = stringOrNull(data.trim())
@@ -90,7 +85,6 @@ function errorIssues(data: unknown): Array<ValidationIssue> {
   return text == null ? [] : [{ message: text }]
 }
 
-// Keeps a proxy's HTML error page or a stack trace out of error messages (and MCP tool output).
 const MAX_REASON_LENGTH = 300
 
 function withReason(message: string, issues: Array<ValidationIssue>): string {
@@ -99,7 +93,6 @@ function withReason(message: string, issues: Array<ValidationIssue>): string {
   return `${message}: ${reason.length > MAX_REASON_LENGTH ? `${reason.slice(0, MAX_REASON_LENGTH)}…` : reason}`
 }
 
-/** `Retry-After` as delay-seconds or an HTTP date, in milliseconds. */
 function retryAfterMs(response: Response): number | undefined {
   return parseRetryAfter(response.headers.get('retry-after')?.trim() ?? null, Date.now())
 }
@@ -125,7 +118,6 @@ async function mapError<T>(run: () => Promise<T>): Promise<T> {
         throw mapped
       }
       const issues = errorIssues(cause.data)
-      // laya-serve (FastAPI) rejects an invalid request with 422, llama.cpp with 400.
       if (status === 400 || status === 422) {
         const message = withReason(`System One backend rejected the request (${status})`, issues)
         const mapped = new SystemOneInputError({ message, issues, cause })

@@ -105,7 +105,6 @@ describe('HTTPHandler.shutdown()', () => {
       expect((await messages.next()).value).toMatchObject({
         method: 'notifications/subscriptions/acknowledged',
       })
-      // Registration follows the ack write, so let it settle before draining the hub.
       await new Promise((resolve) => setTimeout(resolve, 0))
       await handler.shutdown()
       expect((await messages.next()).value).toEqual({
@@ -190,7 +189,6 @@ describe('HTTPHandler.shutdown()', () => {
     const transports = new DirectTransports<ServerMessage, ClientMessage>()
     const handler = createHandler({
       createServer: ({ transport }) => {
-        // The handshake uses HTTP; the session server's newer listen uses its own wire.
         void (async () => {
           const message = await transport.read()
           if (message.done) throw new Error('Missing initialise request')

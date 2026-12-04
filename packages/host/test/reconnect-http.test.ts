@@ -12,8 +12,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ContextHost, type HTTPContextParams } from '../src/index.js'
 import { nextEvent, record } from './support/reconnect.js'
 
-// Lets a test hide the transport's connection events from the host, so a loss is only seen
-// through the failed call itself.
 const connectionEvents = { muted: false }
 vi.mock('@mokei/http-client', async (importOriginal) => {
   const original = await importOriginal<typeof HTTPClientModule>()
@@ -37,7 +35,6 @@ type Incoming = {
   session: string | null
   authorization: string | null
 }
-/** `undefined` lets the responder answer; `'reject'` fails the fetch (no response). */
 type Override = (request: Incoming) => 'reject' | Response | undefined
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -52,16 +49,11 @@ const tools = [
   { name: 'write', inputSchema: { type: 'object' } },
 ]
 
-/**
- * An in-memory `2025-11-25` Streamable HTTP server behind a runtime fetch stub. Each
- * `initialize` opens a new session (`s1`, `s2`, ...); `tools/call` answers with its session.
- */
 type TestServer = {
   requests: Array<Incoming>
   expired: Set<string>
   sessions: () => number
   runtime: Runtime
-  /** Applies `next` until it returns a value for a request, then stops. */
   once: (next: Override) => void
   always: (next: Override | undefined) => void
 }
@@ -123,7 +115,6 @@ function server(): TestServer {
     expired,
     sessions: () => sessions,
     runtime: createRuntime({ fetch: fetch as typeof globalThis.fetch }),
-    /** Applies `next` until it returns a value for a request, then stops. */
     once(next: Override) {
       override = (request) => {
         const replaced = next(request)
@@ -207,9 +198,7 @@ describe('HTTP context reconnect', () => {
     expect(textOf(result)).toBe('ok s2')
     const initializes = env.requests.filter((request) => request.method === 'initialize')
     expect(initializes).toHaveLength(2)
-    // The new transport starts without the expired session.
     expect(initializes[1]?.session).toBeNull()
-    // Let the lost generation's background disposal finish before checking for its DELETE.
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(
       env.requests.filter((request) => request.httpMethod === 'DELETE' && request.session === 's1'),
@@ -238,7 +227,6 @@ describe('HTTP context reconnect', () => {
     const { host, events } = await connect(env, { fetchMiddleware })
     expect(env.requests.every((request) => request.authorization === 'Bearer tok:good')).toBe(true)
 
-    // The network drops, and when it comes back the server no longer accepts the token.
     let revoked = false
     env.always((request) => {
       if (request.method === 'tools/call') {
@@ -313,7 +301,6 @@ describe('HTTP context reconnect', () => {
 
   test('idle stream loss reconnects', { timeout: 10_000 }, async () => {
     const env = server()
-    // The GET stream fails at the network on every re-open; no call is made.
     env.always((request) => (request.httpMethod === 'GET' ? 'reject' : undefined))
     const { host } = await connect(env)
 
@@ -382,7 +369,6 @@ describe('HTTP loss after a task was accepted', () => {
     ttlMs: 60_000,
   }
 
-  /** A sessionless `2026-07-28` server whose `tools/call` returns a task. */
   function taskServer() {
     const requests: Array<string | undefined> = []
     let dropTasks = true

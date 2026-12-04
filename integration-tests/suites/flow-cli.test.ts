@@ -24,7 +24,6 @@ type RunStatus = {
   error?: Record<string, unknown>
 }
 
-/** A flow that keeps its run `working` for `ms` once its sibling tool call is approved. */
 function slowFlow(ms: number): FlowDefinition {
   return {
     id: 'slow',
@@ -70,11 +69,9 @@ function alive(pid: number): boolean {
   }
 }
 
-/** CLI bound to one socket and environment. */
 type Cli = {
   run: (command: Array<string>, input?: string) => Promise<CLIResult>
   spawn: (command: Array<string>) => SpawnedCLI
-  /** Runs a `--json` command, expects exit 0 and parses stdout. */
   json: <T = Record<string, unknown>>(command: Array<string>) => Promise<T>
 }
 
@@ -83,7 +80,6 @@ function createCLI(env: CLIEnv, socketPath: string): Cli {
   return {
     run: (command: Array<string>, input?: string) => runCLI(args(command), { env, input }),
     spawn: (command: Array<string>) => spawnCLI(args(command), { env }),
-    /** Runs a `--json` command, expects exit 0 and parses stdout. */
     async json<T = Record<string, unknown>>(command: Array<string>): Promise<T> {
       const result = await runCLI(args([...command, '--json']), { env })
       if (result.code !== 0) {
@@ -279,7 +275,6 @@ describe('flows mcp over stdio', () => {
     const run = ok(await mcp.call('start_flow', { flow }))
     return ok(await mcp.call('wait_flow', { runID: run.runID, timeoutMs: WAIT_MS }))
   }
-  /** Calls `prompt_input` and resolves once its dialog is open, with that dialog's index. */
   async function openPrompt(id: string, signal?: AbortSignal) {
     const index = prompts().length
     const result = mcp.call('prompt_input', { id }, signal)
@@ -331,7 +326,6 @@ describe('flows mcp over stdio', () => {
       timedOut: false,
       result: { output: { answer: { value: 'Ada' } } },
     })
-    // A late answer after settlement is rejected.
     const late = await mcp.call('answer_input', { id, value: { value: 'late' } })
     expect(late.isError).toBe(true)
     expect(late.content[0]?.text).toMatch(/^INBOX_ITEM_NOT_FOUND: /)
@@ -365,7 +359,6 @@ describe('flows mcp over stdio', () => {
       expect(refused.isError).toBe(true)
       expect(refused.content[0]?.text).toMatch(/^INBOX_ANSWER_INVALID: .*prompt_input/)
     }
-    // Neither refusal settled the approval: it is still pending.
     expect(ok(await mcp.call('flow_status', { runID: run.runID }))).toMatchObject({
       state: 'awaiting_approval',
       pending: [{ id, kind: 'approval' }],
@@ -423,7 +416,6 @@ describe('flows mcp over stdio', () => {
     )
     const status = ok(await mcp.call('flow_status', { runID: run.runID }))
     expect(status).toMatchObject({ state: 'input_required', pending: [{ id }] })
-    // The aborted dialog's late answer is ignored; the item is still answerable.
     await fixture.answerPrompt(index, { action: 'accept', content: { value: 'late' } })
     ok(await mcp.call('answer_input', { id, value: { value: 'Ada' } }))
     expect(ok(await mcp.call('wait_flow', { runID: run.runID }))).toMatchObject({
@@ -484,7 +476,6 @@ test('daemon start, stop and restart run the production entry in isolated direct
   const pidPath = join(directory, 'mokei.pid')
   const env = {
     ...profile.env,
-    // runCLI merges process.env, so pin the paths: an inherited override would move the daemon off the mokei.db read below.
     MOKEI_CONFIG_PATH: join(directory, 'mokei.json'),
     MOKEI_DATABASE_PATH: join(directory, 'mokei.db'),
     MOKEI_LOG_DIR: join(directory, 'logs'),
@@ -564,13 +555,10 @@ test('daemon start, stop and restart run the production entry in isolated direct
     ])
     expect(final).toEqual({ state: 'stopped', pid: restarted.start.pid, forced: false })
   } finally {
-    // Never leave a daemon behind, whatever failed above.
     try {
       const state = JSON.parse(readFileSync(pidPath, 'utf8')) as { pid: number }
       pids.add(state.pid)
-    } catch {
-      // No pid file: no daemon running.
-    }
+    } catch {}
     for (const pid of pids) {
       if (alive(pid)) process.kill(pid, 'SIGKILL')
     }

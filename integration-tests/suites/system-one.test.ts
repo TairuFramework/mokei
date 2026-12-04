@@ -36,7 +36,6 @@ const questions = {
 const BILLING = 'I was charged twice for my subscription this month.'
 const CRASH = 'The app crashes every time I open the settings page.'
 
-// Structural only: which answer a model picks is model-dependent.
 function expectWellFormed(result: PredictResult<typeof questions>): void {
   const { department, urgency, complaint } = result.answers
   expect(Object.keys(questions.department.criteria)).toContain(department.choice)
@@ -62,8 +61,6 @@ describe.each(targets.map((target) => [target.name, target] as const))(
       if (target.isLaya) expect(result.extras?.routing).toMatchObject({ model: 'english' })
     })
 
-    // Unlike the structural checks, this pins the model's answers on two unambiguous messages,
-    // so a model regression shows up here.
     test('predict routes billing and technical messages', async () => {
       const client = clientFor(target)
       const billing = await client.predict({ state: BILLING, questions })
@@ -117,7 +114,6 @@ describe.each(targets.map((target) => [target.name, target] as const))(
     )
 
     test('an invalid request rejects with SystemOneInputError carrying the server reason', async () => {
-      // The backend skips client validation, so the server sees the missing instructions.
       const backend = new HTTPSystemOneBackend({ url: target.url, apiKey: target.apiKey })
       const request = backend.predict({
         state: BILLING,

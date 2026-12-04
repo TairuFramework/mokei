@@ -154,7 +154,6 @@ describe('runner', () => {
     const pid = Number(fs.readFileSync(pidFile, 'utf8'))
     fs.rmSync(pidFile)
     const disposed = runner.dispose()
-    // SIGKILL follows a 1000 ms grace period; leave room for a loaded CI host.
     expect(await waitDead(pid, 4000)).toBe(true)
     await disposed
     await promise.catch(() => {})

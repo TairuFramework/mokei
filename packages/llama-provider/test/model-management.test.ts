@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { LlamaProvider } from '../src/provider.js'
 
-// Mock node-llama-cpp
 const mockDownload = vi.fn().mockResolvedValue('/models/downloaded.gguf')
 const mockCreateModelDownloader = vi.fn().mockResolvedValue({
   download: mockDownload,
@@ -27,7 +26,6 @@ vi.mock('node-llama-cpp', () => ({
   readGgufFileInfo: mockReadGgufFileInfo,
 }))
 
-// Mock fs/promises for deleteModel
 const mockUnlink = vi.fn().mockResolvedValue(undefined)
 vi.mock('node:fs/promises', () => ({
   unlink: (...args: Array<unknown>) => mockUnlink(...args),

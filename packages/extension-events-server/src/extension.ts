@@ -33,11 +33,8 @@ import type { StoredEvent } from './store.js'
 export type HeartbeatOptions = { default: number; min: number; max: number }
 
 export type EventsServerExtensionOptions = {
-  /** Heartbeat interval in ms. Default 30s, clamped to 5s-300s; invalid bounds throw. */
   heartbeatMs?: HeartbeatOptions
-  /** `nextPollMs` returned by `events/poll`. Default 5000. */
   nextPollMs?: number
-  /** Maximum events returned by one `events/poll`. Default 100. */
   maxEventsPerPoll?: number
 }
 
@@ -58,7 +55,6 @@ function toErrorObject(error: unknown): ErrorObject {
   return { code: INTERNAL_ERROR, message: error instanceof Error ? error.message : String(error) }
 }
 
-/** The params of each Events notification this extension writes, by method. */
 type EventsNotificationParams = {
   [EVENTS_ACTIVE_METHOD]: EventsActive
   [EVENTS_EVENT_METHOD]: EventsEvent
@@ -70,7 +66,6 @@ type EventsNotificationParams = {
 
 type EventsMethod = keyof EventsNotificationParams
 
-/** An Events notification, cast once to `ServerNotification` (core has no Events members). */
 function toNotification<Method extends EventsMethod>(
   method: Method,
   params: EventsNotificationParams[Method],
@@ -79,7 +74,6 @@ function toNotification<Method extends EventsMethod>(
   return notification as ServerNotification
 }
 
-/** Throws a `TypeError` unless every bound is a finite positive number and `min <= max`. */
 function validateHeartbeat(heartbeat: HeartbeatOptions): HeartbeatOptions {
   for (const key of ['default', 'min', 'max'] as const) {
     const value = heartbeat[key]
@@ -101,7 +95,6 @@ function notBeforeOf(maxAgeMs: number | undefined): string | undefined {
   return maxAgeMs == null ? undefined : new Date(Date.now() - maxAgeMs).toISOString()
 }
 
-/** Resolves a subscription: known name, delivery supported, valid arguments, authorized. */
 async function resolveSubscription(
   catalog: EventCatalog,
   request: ExtensionHandlerRequest,
@@ -121,7 +114,6 @@ async function resolveSubscription(
   }
   const args = catalog.validateArguments(name, params.arguments ?? {})
   await definition.authorize?.(args, request.auth)
-  // The type may have been removed while authorizing: the store is touched only for known names.
   const current = catalog.get(name)
   if (current == null) {
     throw new RPCError({ code: EVENTS_ERROR.NOT_FOUND, message: `Unknown event type ${name}` })
@@ -129,7 +121,6 @@ async function resolveSubscription(
   return { definition: current, args }
 }
 
-/** Serves the Events extension (`2026-07-28` only) from `catalog` (via `extensions`). */
 export function eventsServerExtension(
   catalog: EventCatalog,
   options: EventsServerExtensionOptions = {},
@@ -168,7 +159,6 @@ export function eventsServerExtension(
         try {
           return matches(definition, args, event)
         } catch {
-          // A failing `matches` skips the occurrence: the cursor still moves past it.
           return false
         }
       })
@@ -243,9 +233,7 @@ export function eventsServerExtension(
         await writer.ready
         await writer.write(toNotification(EVENTS_TERMINATED_METHOD, { error }))
         await writer.close()
-      } catch {
-        // Stream already ended: cancelled or disposed.
-      }
+      } catch {}
     }
 
     const offRemoved = catalog.events.on('removed', (removed) => {
@@ -253,7 +241,6 @@ export function eventsServerExtension(
         void terminate({ code: EVENTS_ERROR.NOT_FOUND, message: `Event type ${name} was removed` })
       }
     })
-    // A client cancel aborts the signal; a server dispose errors the writable.
     offAbort = onAbort(request.signal, () => end())
     writer.closed.then(
       () => end(),
@@ -262,7 +249,6 @@ export function eventsServerExtension(
 
     const pump = async (): Promise<void> => {
       if (!(await send(EVENTS_ACTIVE_METHOD, active))) return
-      // Skipped while the previous heartbeat is undelivered, so a stalled consumer gets no backlog.
       let beating = false
       timer = setInterval(() => {
         if (beating) return
@@ -281,7 +267,6 @@ export function eventsServerExtension(
         }
         if (ended) return
         if (next.done) {
-          // A store's tail never ends on its own; ending here would leave heartbeats running.
           await terminate({ code: INTERNAL_ERROR, message: 'Event store tail ended' })
           return
         }

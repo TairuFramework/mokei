@@ -1,23 +1,13 @@
 import { parseRetryAfter as parseRetryAfterHeader } from '@sozai/http-util'
-/** What went wrong with a provider request, independent of the provider's own error codes. */
 export type ProviderErrorKind =
-  /** Too many requests (`429`, a provider rate-limit error) */
   | 'rate_limit'
-  /** The provider is temporarily over capacity (`503`, `529`, an overloaded error) */
   | 'overloaded'
-  /** Any other server-side failure (`5xx`, a provider API error) */
   | 'server'
-  /** The connection failed or the response stream was cut */
   | 'network'
-  /** The request timed out (not a caller abort) */
   | 'timeout'
-  /** The credentials were missing, invalid or not allowed (`401`, `403`) */
   | 'auth'
-  /** The request itself was rejected (other `4xx`) */
   | 'invalid_request'
-  /** The prompt is longer than the model's context window */
   | 'context_length'
-  /** Anything that could not be classified */
   | 'unknown'
 
 const RETRYABLE_KINDS: ReadonlySet<ProviderErrorKind> = new Set([
@@ -28,7 +18,6 @@ const RETRYABLE_KINDS: ReadonlySet<ProviderErrorKind> = new Set([
   'timeout',
 ])
 
-/** Whether failures of this kind can succeed when the same request is sent again. */
 export function isRetryableKind(kind: ProviderErrorKind): boolean {
   return RETRYABLE_KINDS.has(kind)
 }
@@ -36,24 +25,14 @@ export function isRetryableKind(kind: ProviderErrorKind): boolean {
 export type ProviderErrorParams = {
   message: string
   kind: ProviderErrorKind
-  /** Provider name, as in `ProviderTelemetry.providerName` */
   provider: string
-  /** Defaults from `kind`: rate limit, overloaded, server, network and timeout are retryable */
   retryable?: boolean
-  /** HTTP status, when the failure came with one */
   status?: number
-  /** Provider-specific error code or type, such as `overloaded_error` */
   code?: string
-  /** How long the provider asked to wait before retrying, in milliseconds */
   retryAfterMs?: number
   cause?: unknown
 }
 
-/**
- * A failed provider request, classified so callers can tell a transient failure from a fatal
- * one. Providers throw it from their requests and carry it in stream `error` parts. The
- * original error (an HTTP error, a stream event) stays available as `cause`.
- */
 export class ProviderError extends Error {
   #kind: ProviderErrorKind
   #provider: string
@@ -98,12 +77,10 @@ export class ProviderError extends Error {
   }
 }
 
-/** Whether `error` is a {@link ProviderError} that can succeed when the request is sent again. */
 export function isRetryableProviderError(error: unknown): boolean {
   return error instanceof ProviderError && error.retryable
 }
 
-/** Classify an HTTP status. `undefined` for statuses that are not failures. */
 export function kindFromStatus(status: number): ProviderErrorKind | undefined {
   if (status === 429) return 'rate_limit'
   if (status === 503 || status === 529) return 'overloaded'
@@ -114,13 +91,8 @@ export function kindFromStatus(status: number): ProviderErrorKind | undefined {
   return undefined
 }
 
-/** Read-only view of the response headers, so callers need not pass a `Headers` instance. */
 export type HeaderSource = { get(name: string): string | null }
 
-/**
- * The wait a response asks for before a retry, in milliseconds: `retry-after-ms`, then
- * `Retry-After` as seconds or an HTTP date. `undefined` when absent or unparsable.
- */
 export function parseRetryAfter(
   headers: HeaderSource,
   now: number = Date.now(),
@@ -136,7 +108,6 @@ export function parseRetryAfter(
 const CONTEXT_LENGTH_PATTERN =
   /context[ _-]?(length|window)|maximum context|too many tokens|prompt is too long|input is too long/i
 
-/** Whether a provider error message or code says the prompt exceeds the context window. */
 export function isContextLengthMessage(text: string | undefined): boolean {
   return text != null && CONTEXT_LENGTH_PATTERN.test(text)
 }
@@ -145,16 +116,12 @@ export type ProviderErrorFromResponseParams = {
   provider: string
   status: number
   headers?: HeaderSource
-  /** Provider error code or type read from the body, such as `rate_limit_error` */
   code?: string
-  /** Provider error message read from the body */
   message?: string
-  /** Overrides the kind derived from `status` (a provider code can be more precise) */
   kind?: ProviderErrorKind
   cause?: unknown
 }
 
-/** Build a {@link ProviderError} from a failed HTTP response's status, headers and body fields. */
 export function providerErrorFromResponse(params: ProviderErrorFromResponseParams): ProviderError {
   const { provider, status, code, message } = params
   let kind = params.kind ?? kindFromStatus(status) ?? 'unknown'
@@ -177,16 +144,10 @@ export function providerErrorFromResponse(params: ProviderErrorFromResponseParam
   })
 }
 
-/** Whether `error` is the abort reason of a cancelled request rather than a failure. */
 export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
 }
 
-/**
- * Classify a transport-level failure that is not an HTTP response: a request timeout or a
- * failed connection. Returns `undefined` for errors that are neither (including aborts), which
- * callers should rethrow unchanged.
- */
 export function providerErrorFromTransport(
   provider: string,
   error: unknown,
@@ -200,7 +161,6 @@ export function providerErrorFromTransport(
       cause: error,
     })
   }
-  // `fetch` rejects with a TypeError on network failure; stream reads surface resets the same way.
   if (
     error.name === 'TypeError' &&
     /fetch|network|socket|terminated|ECONN|reset/i.test(error.message)
@@ -215,10 +175,6 @@ export function providerErrorFromTransport(
   return undefined
 }
 
-/**
- * Wrap a stream so a read failure surfaces as the error `mapError` returns: providers use it
- * to turn a connection reset mid-stream into a `network` {@link ProviderError}.
- */
 export function mapStreamErrors<T>(
   stream: ReadableStream<T>,
   mapError: (error: unknown) => unknown,
@@ -248,20 +204,16 @@ export function mapStreamErrors<T>(
   )
 }
 
-/** What a provider reads from an error body: its code, its message, and any override. */
 export type ErrorBodyFields = {
   code?: string
   message?: string
-  /** Overrides the kind derived from the HTTP status */
   kind?: ProviderErrorKind
-  /** Overrides the retryable default for the kind (such as a quota exhausted on a `429`) */
   retryable?: boolean
 }
 
 export type ToProviderErrorParams = {
   provider: string
   error: unknown
-  /** Reads the provider's error body (already parsed JSON, or text) */
   readBody?: (data: unknown) => ErrorBodyFields
 }
 
@@ -280,12 +232,6 @@ function isHTTPErrorShape(error: unknown): error is Error & HTTPErrorShape {
   )
 }
 
-/**
- * Classify a failed provider request. Handles HTTP clients' `HTTPError` (with a `response` and
- * pre-parsed `data`, as ky throws), `NetworkError`, `TimeoutError` and `fetch` network
- * failures. A {@link ProviderError} passes through; aborts and unrecognised errors are returned
- * unchanged so callers can rethrow them.
- */
 export function toProviderError(params: ToProviderErrorParams): unknown {
   const { provider, error } = params
   if (error instanceof ProviderError || !(error instanceof Error) || isAbortError(error)) {

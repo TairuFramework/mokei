@@ -15,14 +15,6 @@ const DISCOVER_RESULT = {
 
 type PostedMessage = { id?: number; method?: string }
 
-/**
- * A `fetch` implementation that answers setup's `server/discover` with a real result and hands
- * every other POST to `otherwise`, which receives the parsed request body so it can echo the id.
- *
- * A client on a revision with no handshake opens with one bounded `server/discover` -- its
- * liveness check, standing in for the handshake -- so a mock that leaves it unanswered stalls
- * setup and nothing the test is actually about ever reaches the wire.
- */
 function answerDiscover(
   otherwise: (message: PostedMessage) => Response,
 ): (url: string, init: { body?: string }) => Response {
@@ -55,9 +47,6 @@ describe('createHTTPClient', () => {
     expect(client).toBeInstanceOf(ContextClient)
   })
 
-  // The capability `protocolVersionHeader` restores: previously it collided with
-  // `protocolVersion` in the intersected params type and was stripped before reaching
-  // `HTTPTransport`, so the seed never reached the wire through this entry point.
   test('forwards protocolVersionHeader to the transport, seeding the initialize request', async () => {
     fetchMock.mockImplementation((_url: string, init: { body?: string }) => {
       const message: PostedMessage = init.body == null ? {} : JSON.parse(init.body)
@@ -92,8 +81,6 @@ describe('createHTTPClient', () => {
   })
 
   test('speaks the revision it is given rather than a fixed one', async () => {
-    // The `tools/list` POST is answered with 202 so nothing is enqueued and the request stays
-    // open; only the outgoing frame is under test here.
     fetchMock.mockImplementation(answerDiscover(() => new Response(null, { status: 202 })))
 
     const client = createHTTPClient({ url: TEST_URL, protocolVersion: '2026-07-28' })
@@ -112,10 +99,6 @@ describe('createHTTPClient', () => {
   })
 
   test('a 400 carrying a malformed error frame still settles the caller', async () => {
-    // End-to-end counterpart to the transport-level fallback tests. The RPC layer drops an
-    // inbound response its validator rejects and nothing times an ordinary request out, so a
-    // frame passed through too permissively strands this `await` forever rather than failing
-    // it. The body below is a plausible error frame missing only `error.message`.
     fetchMock.mockImplementation(
       answerDiscover(
         (message) =>
@@ -135,10 +118,6 @@ describe('createHTTPClient', () => {
     await client.dispose()
   })
 
-  // The mirror image of the test above, and the case the wire schema was widened for: a peer is
-  // free to put any JSON value in `error.data`, and this one is what an SDK server answers an
-  // unsupported revision with. Too strict anywhere along the path and the frame is dropped
-  // rather than rejected, leaving this `await` hanging with nothing to time it out.
   test.each([
     ['a string', 'only 2025-11-25'],
     ['null', null],
@@ -159,16 +138,11 @@ describe('createHTTPClient', () => {
     )
 
     const client = createHTTPClient({ url: TEST_URL, protocolVersion: '2026-07-28' })
-    // The server's own message, not the synthesized `HTTP 400:` fallback -- the code and `data`
-    // an `'auto'` client reads survive the trip.
     await expect(client.request('tools/list', {})).rejects.toThrow('Unsupported protocol version')
 
     await client.dispose()
   })
 
-  // Proves createHTTPClient forwards ClientParams fields beyond protocolVersion -- a listRoots
-  // handler is otherwise dropped silently, and MRTR (SEP-2322) needs it to answer a server's
-  // embedded `roots/list` input request through this one-call helper.
   test('forwards a listRoots handler, declaring the roots capability on the handshake', async () => {
     fetchMock.mockImplementation((_url: string, init: { body?: string }) => {
       const message: PostedMessage = init.body == null ? {} : JSON.parse(init.body)
@@ -206,12 +180,6 @@ describe('createHTTPClient', () => {
   })
 
   test('a 2026-07-28 cancellation is sent carrying its protocol version', async () => {
-    // The POST that carries a cancellation has no session to be placed by, so the only thing
-    // that tells a stateless server which revision it belongs to is the version in its own
-    // `_meta` -- the same key the routing gate reads off a request. Without it the POST is
-    // answered `400` instead of being routed; with it the server acknowledges it `202`.
-    // Asserting the key here, rather than only that the POST happened, is the point: the send
-    // existing proves nothing if it cannot be placed.
     fetchMock.mockImplementation(answerDiscover(() => new Response(null, { status: 202 })))
 
     const client = createHTTPClient({ url: TEST_URL, protocolVersion: '2026-07-28' })
@@ -240,9 +208,7 @@ describe('createHTTPClient', () => {
     const body = JSON.parse(call[1].body as string) as { params?: Record<string, unknown> }
     const meta = body.params?._meta as Record<string, unknown> | undefined
     expect(meta?.['io.modelcontextprotocol/protocolVersion']).toBe('2026-07-28')
-    // The request envelope stays off it -- only what the routing gate needs is stamped.
     expect(meta).not.toHaveProperty('io.modelcontextprotocol/clientCapabilities')
-    // The header is derived from that same key, so it now agrees rather than being absent.
     expect(call[1].headers['MCP-Protocol-Version']).toBe('2026-07-28')
 
     await client.dispose()
@@ -266,7 +232,6 @@ describe('createHTTPClient', () => {
       })
     }
 
-    /** A bearer-protected server: `401` until the token endpoint's token arrives. */
     function protectedServer() {
       const bodies: Array<{ method?: string; params?: Record<string, unknown> }> = []
       let tokenRequests = 0

@@ -71,7 +71,6 @@ function comparisonOperands(
   return [{ value, path: [] }]
 }
 
-/** Validate decision-specific restrictions after the engine validates the graph shape and paths. */
 export function checkDecide(node: DecideNode, ctx: CheckContext): Array<FlowIssue> {
   const issues: Array<FlowIssue> = []
   const report = (issue: Omit<FlowIssue, 'severity'>) => {
@@ -174,7 +173,6 @@ export function checkDecide(node: DecideNode, ctx: CheckContext): Array<FlowIssu
   return issues
 }
 
-/** Return every transition target using the engine’s target record shape. */
 export function decideTargets(node: DecideNode): Array<{ path: Array<PathPart>; id: string }> {
   return [
     ...node.cases.map((item, index) => ({ path: ['cases', index, 'to'], id: item.to })),

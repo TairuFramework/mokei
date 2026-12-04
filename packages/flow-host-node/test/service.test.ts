@@ -130,7 +130,6 @@ test('recovery gates readiness and announces the committed inbox snapshot once',
           request: { toolName: 'unavailable:tool', arguments: {} },
         }),
       )
-      // Use recovery's real inbox reconciliation, then hold the acquisition result.
       const host = await createFlowHost(params)
       entered.resolve()
       await recovered.promise

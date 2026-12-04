@@ -9,8 +9,6 @@ import { type FileLockOptions, resolveFileLockOptions, withFileLock } from './fi
 
 export type JSONFileStoreOptions = FileLockOptions
 
-// Stores sharing a resolved path must not interleave read-modify-write operations in-process;
-// the lock file does the same across processes.
 const pathQueue = createKeyedQueue<string>()
 
 async function readAll<V>(path: string): Promise<Record<string, V>> {
@@ -18,7 +16,6 @@ async function readAll<V>(path: string): Promise<Record<string, V>> {
   try {
     parsed = await readJSONFile(path, { default: {} })
   } catch (error) {
-    // A subsequent write repairs corrupt JSON; filesystem failures must still propagate.
     if (error instanceof Error && error.cause instanceof SyntaxError) return {}
     throw error
   }
@@ -32,26 +29,15 @@ async function writeAll<V>(path: string, data: Record<string, V>): Promise<void>
   try {
     await rename(tmp, path)
   } catch (err) {
-    // A failed rename must not leave the temp file (a second on-disk copy of every value) behind.
     await rm(tmp, { force: true }).catch(() => {})
     throw err
   }
 }
 
-/**
- * A {@link KeyValueStore} kept in one JSON file. Writes are atomic (temp file and rename, mode
- * 0600). Every `set`, `delete` and `update` holds a lock file at `<path>.lock`, so stores in
- * different processes sharing the file never lose each other's writes, and `update` is a
- * cross-process read-decide-write. Reads take no lock.
- *
- * `fn` passed to `update` must not call `set`, `delete` or `update` on a store sharing this file:
- * it runs while the lock is held.
- */
 export function createJSONFileStore<V>(
   path: string,
   options: JSONFileStoreOptions = {},
 ): KeyValueStore<V> {
-  // Resolve once so differently-spelled paths (`./t.json` vs its absolute form) share one chain.
   const resolved = resolve(path)
   const lockPath = `${resolved}.lock`
   const lockOptions = resolveFileLockOptions(options)

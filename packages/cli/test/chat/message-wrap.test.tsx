@@ -12,8 +12,6 @@ describe('message wrapping (two-column icon layout)', () => {
     const lines = (render(<AssistantMessage text={LONG} />).lastFrame() ?? '').split('\n')
     expect(lines[0]).toContain('●')
     expect(lines.length).toBeGreaterThan(1)
-    // Continuation hangs under the right column (2-cell gutter), not col 0 or a
-    // wide label indent, and is not an empty gap line.
     expect(lines[1]).toMatch(/^ {2}\S/)
   })
 

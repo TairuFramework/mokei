@@ -58,7 +58,6 @@ describe('watch against a hostile server', () => {
     expect(sentCursors(sent, 'events/stream')).toEqual(['c0', 'c0'])
     expect(watched.items).toEqual([])
 
-    // Dead once the pre-`active` deadline (90 s) passes.
     await advance(89_999)
     await settle()
     expect(sentCursors(sent, 'events/stream')).toHaveLength(2)
@@ -75,7 +74,6 @@ describe('watch against a hostile server', () => {
     const { events, stream, streams } = fakeSetup()
     const watched = collect(events.watch({ name: 'ticks' }))
     const first = await stream(0)
-    // Dead after 3 x 1000 ms without an Events frame.
     await first.write(...frames.active('c0', 1_000))
     await settle()
     for (let index = 0; index < 5; index++) {
@@ -197,7 +195,6 @@ describe('watch against a hostile server', () => {
     const { events, stream, streams } = fakeSetup()
     const watched = collect(events.watch({ name: 'ticks' }))
     const first = await stream(0)
-    // Clamped to 1000 ms: dead after 3000 ms of silence.
     await first.write(...frames.active('c0', 0))
     await settle()
     await advance(2_999)
@@ -207,7 +204,6 @@ describe('watch against a hostile server', () => {
     await settle()
     await advance(1)
     const second = await stream(1)
-    // Beyond the timer range: capped, never run after 1 ms as an overflowed timer would be.
     await second.write(...frames.active('c0', 1e300))
     await settle()
     await advance(1_000_000)
@@ -254,20 +250,16 @@ describe('watch against a hostile server', () => {
     const watch = events.watch({ name: 'ticks' })
     const first = await stream(0)
     await first.write(...frames.active('c0'))
-    // Nobody reads: the watch buffers 1000 items, then cancels the stream.
     let written = 0
     try {
       for (; written < 1_100; written++) {
         await first.write(...frames.event(`e${written}`, `c${written}`))
       }
-    } catch {
-      // The watch cancelled the request.
-    }
+    } catch {}
     await until(() => first.request.signal.aborted)
     await settle()
     expect(sentCursors(sent, 'events/stream')).toEqual([null])
 
-    // Draining to the low watermark (500) resumes from the last buffered cursor, no backoff.
     const reader = watch.getReader()
     const read: Array<string> = []
     const readEvent = async () => {
@@ -293,7 +285,6 @@ describe('watch against a hostile server', () => {
   test('a consumer slower than the server backlog reopens once per half buffer', async () => {
     const { events, stream, sent } = fakeSetup()
     const Backlog = 5_000
-    // Every stream replays the whole backlog after its cursor at once, until cancelled.
     void (async () => {
       for (let index = 0; ; index++) {
         const opened = await stream(index)
@@ -304,9 +295,7 @@ describe('watch against a hostile server', () => {
             for (let n = cursor == null ? 0 : Number(cursor.slice(1)) + 1; n < Backlog; n++) {
               await opened.write(...frames.event(`e${n}`, `c${n}`))
             }
-          } catch {
-            // Cancelled by the watch.
-          }
+          } catch {}
         })()
       }
     })()
@@ -315,7 +304,6 @@ describe('watch against a hostile server', () => {
     while (read.length < 3_000) {
       const next = await reader.read()
       if (next.value?.type === 'event') read.push(next.value.event.eventId)
-      // Slow consumer: lets the stream run ahead between reads.
       await new Promise((resolve) => setImmediate(resolve))
     }
     expect(read).toEqual(Array.from({ length: 3_000 }, (_, n) => `e${n}`))
@@ -332,10 +320,8 @@ describe('watch against a hostile server', () => {
     await first.write(...frames.active('c0'))
     await first.write(...frames.heartbeat('c1'))
     await settle()
-    // Terminal result without a `terminated` frame, client still connected.
     await first.writer.close()
     await settle()
-    // Each reopen ends at once too; attempts are paced 500, 1000, 2000 ms.
     for (const [index, delay] of [500, 1_000, 2_000].entries()) {
       await advance(delay - 1)
       await settle()

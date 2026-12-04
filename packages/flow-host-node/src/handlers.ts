@@ -27,7 +27,6 @@ export function createFlowHandlers(service: FlowService): FlowHandlers {
           : { value: checked.value, ...details }
       })
     },
-    // The wire validates JSON inputs; the runtime validates inline flow definitions.
     'runs.start': ({ param }) => run(({ host }) => host.start(param as StartRunParams)),
     'runs.get': ({ param }) => {
       return run(async ({ host }) => {

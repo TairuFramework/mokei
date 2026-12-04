@@ -64,11 +64,9 @@ describe('validators', () => {
   test('LRU keeps at most 64 entries', () => {
     const first = validatorFor(numberSchema(0))
     for (let index = 1; index < MAX_ENTRIES; index++) validatorFor(numberSchema(index))
-    // touch the oldest entry so it becomes the most recent
     expect(validatorFor(numberSchema(0))).toBe(first)
     validatorFor(numberSchema(MAX_ENTRIES))
     expect(validatorCacheStats()).toMatchObject({ compiles: MAX_ENTRIES + 1, entries: MAX_ENTRIES })
-    // entry 0 survived, entry 1 was evicted
     expect(validatorFor(numberSchema(0))).toBe(first)
     expect(validatorCacheStats().compiles).toBe(MAX_ENTRIES + 1)
     validatorFor(numberSchema(1))

@@ -600,7 +600,6 @@ test('disposal while awaiting a sibling task keeps the sibling', async () => {
     await firstWiring.second.recover(firstWiring.server.recoveryTools)
     await expect.poll(() => waited.length).toBe(1)
     await firstWiring.second.dispose()
-    // Let the aborted wait unwind through the driver's finally block.
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(cancelled).toEqual([])
     expect((await f.store.get(id))?.status).toBe('working')
@@ -885,7 +884,6 @@ test('a changed callee reports Flow definition changed', async () => {
 })
 
 test('a removed callee reports Flow definition changed, not Flow no longer valid', async () => {
-  // An ad-hoc root keeps its stored definition, so only the callee frame can fail.
   const root = callerFlow(1)
   const { f, id } = await calleeFixture(root, [], { adHoc: true })
   const { second, server } = await f.createSecond()

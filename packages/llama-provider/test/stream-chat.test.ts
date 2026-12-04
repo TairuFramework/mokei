@@ -4,7 +4,6 @@ import { describe, expect, test, vi } from 'vitest'
 import { LlamaProvider } from '../src/provider.js'
 import type { ChatResponseChunk, ToolCall } from '../src/types.js'
 
-// Mock node-llama-cpp
 const mockPromptWithMeta = vi.fn()
 const mockSessionDispose = vi.fn()
 const mockSetChatHistory = vi.fn()
@@ -187,7 +186,6 @@ describe('LlamaProvider streamChat', () => {
 
     const stream = await request
     const reader = stream.getReader()
-    // Consume the stream fully
     let reading = true
     while (reading) {
       const { done } = await reader.read()
@@ -196,7 +194,6 @@ describe('LlamaProvider streamChat', () => {
       }
     }
 
-    // The chat session's dispose should have been called via .finally()
     expect(mockSessionDispose).toHaveBeenCalled()
   })
 
@@ -323,19 +320,16 @@ describe('LlamaProvider streamChat', () => {
       if (done) reading = false
     }
 
-    // Verify grammar was created from schema
     expect(mockCreateGrammarForJsonSchema).toHaveBeenCalledWith({
       type: 'object',
       properties: { name: { type: 'string' } },
     })
 
-    // Verify grammar was passed to promptWithMeta
     expect(mockPromptWithMeta).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ grammar: mockGrammar }),
     )
 
-    // Verify functions were NOT passed
     const lastCallIdx = mockPromptWithMeta.mock.calls.length - 1
     const callArgs = mockPromptWithMeta.mock.calls[lastCallIdx]?.[1] as Record<string, unknown>
     expect(callArgs).not.toHaveProperty('functions')
@@ -370,7 +364,6 @@ describe('LlamaProvider streamChat', () => {
       if (done) reading = false
     }
 
-    // Verify grammar was NOT passed
     const callArgs = mockPromptWithMeta.mock.calls[0]?.[1] as Record<string, unknown>
     expect(callArgs).not.toHaveProperty('grammar')
   })
@@ -416,10 +409,8 @@ describe('LlamaProvider streamChat', () => {
       if (done) reading = false
     }
 
-    // Verify prompt is the last user message
     expect(mockPromptWithMeta).toHaveBeenCalledWith('How are you?', expect.any(Object))
 
-    // Verify setChatHistory was called with converted history
     expect(mockSetChatHistory).toHaveBeenCalledWith([
       { type: 'system', text: 'You are helpful' },
       { type: 'user', text: 'Hello' },
@@ -485,7 +476,6 @@ describe('LlamaProvider streamChat', () => {
       if (done) reading = false
     }
 
-    // Verify setChatHistory was called
     expect(mockSetChatHistory).toHaveBeenCalledWith([
       { type: 'user', text: 'What is the weather?' },
       {
@@ -501,7 +491,6 @@ describe('LlamaProvider streamChat', () => {
       },
     ])
 
-    // Verify prompt is the last user message
     expect(mockPromptWithMeta).toHaveBeenCalledWith('Tell me more', expect.any(Object))
   })
 
@@ -533,23 +522,15 @@ describe('LlamaProvider streamChat', () => {
       if (done) reading = false
     }
 
-    // Verify setChatHistory was NOT called (no history to set)
     expect(mockSetChatHistory).not.toHaveBeenCalled()
 
-    // Verify prompt is the user message
     expect(mockPromptWithMeta).toHaveBeenCalledWith('Hello', expect.any(Object))
   })
 })
 
 describe('LlamaProvider.streamChat cancellation', () => {
   test('cancelling the reader aborts the prompt signal', async () => {
-    // Use a never-resolving promptWithMeta so the stream stays open for cancellation
-    mockPromptWithMeta.mockImplementation(
-      () =>
-        new Promise(() => {
-          /* never resolves */
-        }),
-    )
+    mockPromptWithMeta.mockImplementation(() => new Promise(() => {}))
 
     const provider = new LlamaProvider({ models: { m: { path: '/m.gguf' } } })
     const request = provider.streamChat({
@@ -571,7 +552,6 @@ describe('LlamaProvider.streamChat providerOptions clobber protection', () => {
     mockPromptWithMeta.mockImplementation(
       async (_prompt: string, options: Record<string, unknown>) => {
         capturedPromptOptions = options
-        // Invoke onTextChunk so the stream completes normally
         const onTextChunk = options.onTextChunk as ((chunk: string) => void) | undefined
         onTextChunk?.('hi')
         return { responseText: 'hi', response: ['hi'], stopReason: 'eogToken' }
@@ -606,12 +586,9 @@ describe('LlamaProvider.streamChat providerOptions clobber protection', () => {
       done = result.done
     }
 
-    // signal must be a real AbortSignal, not the string 'EVIL'
     expect(capturedPromptOptions.signal).toBeInstanceOf(AbortSignal)
-    // functions must be the built functions object, not the string 'EVIL'
     expect(capturedPromptOptions.functions).not.toBe('EVIL')
     expect(typeof capturedPromptOptions.functions).toBe('object')
-    // sampling fields from providerOptions pass through
     expect(capturedPromptOptions.temperature).toBe(0.9)
   })
 })

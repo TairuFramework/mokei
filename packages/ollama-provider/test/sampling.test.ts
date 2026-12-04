@@ -28,7 +28,7 @@ describe('OllamaProvider sampling params', () => {
     const options = calls[0]?.options as Record<string, unknown>
     expect(options.temperature).toBe(0.5)
     expect(options.num_predict).toBe(128)
-    expect(options.top_p).toBe(0.95) // providerOptions wins
+    expect(options.top_p).toBe(0.95)
     expect(options.seed).toBe(1)
   })
 
@@ -51,10 +51,9 @@ describe('OllamaProvider sampling params', () => {
       providerOptions: { model: 'evil', stream: false, top_p: 0.95 },
     })
 
-    // top-level structural fields are safe -- providerOptions go into options sub-object
-    expect(calls[0]?.model).toBe('llama3') // NOT 'evil'
-    expect(calls[0]?.stream).toBe(true) // NOT false
+    expect(calls[0]?.model).toBe('llama3')
+    expect(calls[0]?.stream).toBe(true)
     const options = calls[0]?.options as Record<string, unknown>
-    expect(options.top_p).toBe(0.95) // sampling key in options passes through
+    expect(options.top_p).toBe(0.95)
   })
 })

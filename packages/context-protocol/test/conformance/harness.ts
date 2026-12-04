@@ -8,15 +8,10 @@ export type ConformanceCase = {
 }
 
 export type ConformanceFixture = {
-  /** Human label for the SEP / feature under test. */
   sep: string
   cases: Array<ConformanceCase>
 }
 
-/**
- * Run every case in a fixture against a schema, asserting accept/reject.
- * A `valid: true` case must validate with no issues; `valid: false` must produce issues.
- */
 export function runConformance(schema: Schema, fixture: ConformanceFixture): void {
   const validate = createValidator(schema)
   for (const testCase of fixture.cases) {

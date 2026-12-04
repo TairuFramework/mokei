@@ -32,11 +32,6 @@ export type OpenAIProviderParams = {
   client?: OpenAIClient | OpenAIClientParams
 }
 
-/**
- * A finished tool call whose `raw` carries the accumulated arguments. `raw` is the first streamed
- * delta, holding only the first chunk of the arguments, and it is what the next request sends back
- * as history; a server streaming the arguments in pieces would otherwise get a truncated call.
- */
 function withRawArguments(call: FunctionToolCall<ToolCall>): FunctionToolCall<ToolCall> {
   return {
     ...call,
@@ -97,7 +92,6 @@ export class OpenAIProvider implements ModelProvider<OpenAITypes> {
             if (currentToolCall != null) {
               toolCalls.push(withRawArguments(currentToolCall))
             }
-            // A copy: later deltas append to it, and the streamed parts stay as they were.
             currentToolCall = { ...toolCall }
           } else if (currentToolCall != null) {
             currentToolCall.arguments += toolCall.arguments
@@ -158,7 +152,6 @@ export class OpenAIProvider implements ModelProvider<OpenAITypes> {
       top_p: sampling.topP,
       max_tokens: sampling.maxTokens,
       providerOptions: sampling.providerOptions,
-      // Add response_format for structured output
       response_format: params.output
         ? {
             type: 'json_schema' as const,
@@ -172,8 +165,6 @@ export class OpenAIProvider implements ModelProvider<OpenAITypes> {
         : undefined,
     })
 
-    // `done` is held until the stream ends: with `stream_options.include_usage` the usage
-    // arrives in a trailing chunk after the one carrying `finish_reason`.
     let usage: ChatCompletionUsage | null = null
     let finishReason: string | undefined
     let responseID: string | undefined

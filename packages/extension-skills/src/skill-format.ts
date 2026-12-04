@@ -1,12 +1,10 @@
 import { parse } from 'yaml'
 
-/** Limits applied to a skill's file manifest. */
 export const SKILL_LIMITS = { maxFiles: 512, maxBytes: 16777216 } as const
 
 const DIGEST_REGEX = /^sha256:[0-9a-f]{64}$/
 const SKILL_NAME_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const URI_REGEX = /^([a-z][a-z0-9+.-]*):\/\/(.*)$/
-// RFC 3986 `pchar` without `%`: percent-encoding is rejected so a segment has a single spelling.
 const SEGMENT_REGEX = /^[A-Za-z0-9\-._~!$&'()*+,;=:@]+$/
 const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
 
@@ -21,7 +19,6 @@ export class SkillFormatError extends Error {
   }
 }
 
-/** Compute the `sha256:<hex>` digest of the given bytes. */
 export async function computeDigest(bytes: Uint8Array): Promise<string> {
   const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes as BufferSource)
   let hex = ''
@@ -35,12 +32,10 @@ export function isValidDigest(digest: string): boolean {
   return DIGEST_REGEX.test(digest)
 }
 
-/** Agent Skills naming: lowercase letters, digits and single hyphens, 1-64 chars. */
 export function isValidSkillName(name: string): boolean {
   return name.length >= 1 && name.length <= 64 && SKILL_NAME_REGEX.test(name)
 }
 
-/** Split a skill path into segments, throwing if any segment is invalid. */
 export function validatePathSegments(path: string): Array<string> {
   const segments = path.split('/')
   for (const segment of segments) {
@@ -65,7 +60,6 @@ export function joinSkillURI(skillPath: string, relativePath?: string): string {
   return `skill://${skillPath}/${relativePath}`
 }
 
-/** URI of the skill directory, given the URI of a file in it (typically SKILL.md). */
 export function skillRootURI(skillURI: string): string {
   const index = skillURI.lastIndexOf('/')
   return index === -1 ? skillURI : skillURI.slice(0, index)
@@ -96,7 +90,6 @@ export function isValidSkillURI(uri: string): boolean {
   }
 }
 
-/** Decode UTF-8 strictly, keeping any BOM. Returns null for invalid input. */
 export function decodeExactUTF8(bytes: Uint8Array): string | null {
   try {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
@@ -109,7 +102,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Parse the YAML frontmatter of a SKILL.md, requiring string `name` and `description`. */
 export function parseSkillFrontmatter(text: string): Record<string, unknown> {
   const match = FRONTMATTER_REGEX.exec(text)
   if (match == null) {
@@ -136,7 +128,6 @@ export function parseSkillFrontmatter(text: string): Record<string, unknown> {
   return JSON.parse(JSON.stringify(value)) as Record<string, unknown>
 }
 
-/** Validate the Agent Skills frontmatter fields. Unknown fields are allowed. */
 export function validateSkillFrontmatter(frontmatter: Record<string, unknown>): void {
   const { name, description, license, compatibility, metadata } = frontmatter
   if (typeof name !== 'string') {
@@ -165,7 +156,6 @@ export function validateSkillFrontmatter(frontmatter: Record<string, unknown>): 
   }
 }
 
-/** Deep equality for JSON values, ignoring object key order. */
 export function frontmatterEquals(a: unknown, b: unknown): boolean {
   if (a === b) {
     return true

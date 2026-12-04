@@ -27,7 +27,6 @@ type TestTypes = {
 const { exporter } = useTestTracing()
 const { collect } = useTestMetrics()
 
-// Calls tools until a tool result is in the conversation, then answers.
 function provider(toolCalls: Array<FunctionToolCall<ToolCall>>): ModelProvider<TestTypes> {
   return {
     telemetry: { providerName: 'openai' },
@@ -170,7 +169,6 @@ describe('invoke_agent spans', () => {
     })
     expect(root.attributes['error.type']).toBeUndefined()
     expect(root.attributes['gen_ai.provider.name']).toBeUndefined()
-    // The direct context connects lazily, so its `initialize` request runs inside the tool call.
     expect(childNames(root).filter((name) => name !== 'initialize')).toEqual([
       'chat m',
       'tools/call echo',
@@ -282,7 +280,6 @@ describe('invoke_agent spans', () => {
     for await (const event of agent.stream({ prompt: 'go' })) {
       if (event.type === 'tool-call-start') break
     }
-    // Let the aborted tool call settle before counting spans.
     await new Promise((resolve) => setTimeout(resolve, 10))
 
     const root = agentSpan()

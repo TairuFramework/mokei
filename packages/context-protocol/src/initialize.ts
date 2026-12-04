@@ -22,7 +22,6 @@ export const extensionsCapabilities = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L144
 export const clientCapabilities = {
   description:
     'Capabilities a client may support. Known capabilities are defined here, in this schema, but this is not a closed set: any client can define its own, additional capabilities.',
@@ -64,7 +63,6 @@ export const clientCapabilities = {
 } as const satisfies Schema
 export type ClientCapabilities = FromSchema<typeof clientCapabilities>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1734
 export const serverCapabilities = {
   description:
     'Capabilities that a server may support. Known capabilities are defined here, in this schema, but this is not a closed set: any server can define its own, additional capabilities.',
@@ -123,7 +121,6 @@ export const serverCapabilities = {
 } as const satisfies Schema
 export type ServerCapabilities = FromSchema<typeof serverCapabilities>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L582
 export const implementation = {
   description:
     'Describes the name and version of an MCP implementation, with an optional title for UI representation.',
@@ -161,7 +158,6 @@ export const implementation = {
 } as const satisfies Schema
 export type Implementation = FromSchema<typeof implementation>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L598
 export const initializeRequest = {
   description:
     'This request is sent from the client to the server when it first connects, asking it to begin initialization.',
@@ -194,7 +190,6 @@ export const initializeRequest = {
 } as const satisfies Schema
 export type InitializeRequest = FromSchema<typeof initializeRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L632
 export const initializeResult = {
   description:
     'After receiving an initialize request from the client, the server sends this response.',
@@ -222,7 +217,6 @@ export const initializeResult = {
 } as const satisfies Schema
 export type InitializeResult = FromSchema<typeof initializeResult>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L662
 export const initializedNotification = {
   description:
     'This notification is sent from the client to the server after initialization has finished.',

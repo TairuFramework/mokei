@@ -53,17 +53,14 @@ describe('HTTP transport end-to-end', () => {
       transport: transport as ClientTransport,
     })
 
-    // Initialize
     const initResult = await client.initialize()
     expect(initResult.serverInfo.name).toBe('integration-test')
     expect(initResult.serverInfo.version).toBe('1.0.0')
 
-    // List tools
     const { tools } = await client.listTools()
     expect(tools).toHaveLength(1)
     expect(tools[0]?.name).toBe('echo')
 
-    // Call tool
     const result = await client.callTool({ name: 'echo', arguments: { text: 'hello world' } })
     expect(result.content).toEqual([{ type: 'text', text: 'hello world' }])
   })

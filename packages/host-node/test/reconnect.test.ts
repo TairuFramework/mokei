@@ -11,7 +11,6 @@ const FIXTURE = new URL('./fixtures/flaky-server.js', import.meta.url).pathname
 const FAST = { initialDelayMs: 1, maxDelayMs: 1 }
 const KEY = 'flaky'
 
-/** The host events these tests watch. */
 type HostEvents = {
   'context:removed': { key: string }
   'context:failed': { key: string; error: Error }
@@ -33,7 +32,6 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-/** Every start of the fixture so far, in order. */
 function spawns(): Array<{ pid: number; args: Array<string> }> {
   let text = ''
   try {
@@ -75,7 +73,6 @@ function nextEvent<N extends keyof HostEvents>(
   })
 }
 
-/** The `context:failed` error recorded in `events`. */
 function failure(events: Array<Recorded>): HostEvents['context:failed'] {
   const failed = events.find((event) => event.name === 'context:failed')
   if (failed == null) throw new Error('no context:failed event')
@@ -92,7 +89,6 @@ async function crash(host: NodeContextHost): Promise<void> {
   await expect(host.callTool({ key: KEY, name: 'crash', arguments: {} })).rejects.toThrow()
 }
 
-/** Appends `extra` to the previous spawn's args. */
 function withArgs(...extra: Array<string>) {
   return (previous: SpawnContextServerParams): SpawnContextServerParams => ({
     ...previous,
@@ -239,7 +235,6 @@ test('respawn false fails the context', async () => {
     const removed = nextEvent(host, 'context:removed')
     await crash(host)
     await vi.waitFor(() => expect(respawn).toHaveBeenCalledTimes(1))
-    // Waits at the gate while the decision is pending.
     const waiting = host.callTool({ key: KEY, name: 'pid', arguments: {} }).catch((e) => e)
     decline()
     await removed

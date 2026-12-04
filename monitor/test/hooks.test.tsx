@@ -188,7 +188,6 @@ test('live run events win over an affected-ID read in flight', async () => {
     affected.resolve(run())
   })
   await waitFor(() => expect(result.current.loading).toBe(false))
-  // A fresh snapshot buffers an event, then re-reads the affected run.
   const read = deferred<FlowRunSnapshot>()
   const next = deferred<FlowRunSnapshot>()
   vi.mocked(f.control.runs.get).mockReturnValueOnce(read.promise).mockReturnValueOnce(next.promise)

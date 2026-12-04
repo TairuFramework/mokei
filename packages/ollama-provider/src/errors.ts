@@ -14,22 +14,15 @@ function errorMessage(data: unknown): string | undefined {
   return typeof error === 'string' ? error : undefined
 }
 
-/** Read an Ollama error body (`{ error: "message" }`, or text). */
 export function readErrorBody(data: unknown): ErrorBodyFields {
   const message = errorMessage(data)
   return message == null ? {} : { message }
 }
 
-/** Classify a failed Ollama request; aborts and unknown errors are returned unchanged. */
 export function toOllamaError(error: unknown): unknown {
   return toProviderError({ provider: PROVIDER_NAME, error, readBody: readErrorBody })
 }
 
-/**
- * The error carried by a streamed line (`{ "error": "…" }`), or `undefined` when the line is
- * not an error. Ollama gives no code, so only a context overflow is told apart; anything else
- * is `unknown` and not retried.
- */
 export function streamLineError(line: unknown): ProviderError | undefined {
   if (typeof line !== 'object' || line == null) return undefined
   const message = errorMessage(line)

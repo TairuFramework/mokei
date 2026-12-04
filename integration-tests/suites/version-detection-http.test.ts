@@ -1,4 +1,3 @@
-/** The specification's compatibility matrix, over Streamable HTTP. */
 import type { ContextClient } from '@mokei/context-client'
 import { UNSUPPORTED_PROTOCOL_VERSION } from '@mokei/context-protocol'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -51,10 +50,6 @@ describe('protocol version detection over HTTP', () => {
     server = await startMokeiHTTPServer(['2025-11-25'])
     client = connectMokeiHTTPClient(server.url, '2026-07-28')
 
-    // The server's own `-32022`, carried out of the HTTP `400` body -- not a flattened
-    // "HTTP 400: ..." internal error, which would tell the operator nothing actionable.
-    // vitest's failure printer renders the received `RPCError` without its `code`/`data`
-    // getters, but `subsetEquality` walks the prototype chain and does read them.
     await expect(client.listTools()).rejects.toMatchObject({
       code: UNSUPPORTED_PROTOCOL_VERSION,
       data: { supported: ['2025-11-25'], requested: '2026-07-28' },

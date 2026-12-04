@@ -24,7 +24,6 @@ export function flowInputSchema(definition: FlowDefinition): Schema {
   return definition.input
 }
 
-/** Registered flows sorted by id, with the outputs and outcomes a `call` can observe. */
 export function flowSummaries(registry: FlowRegistry): Array<FlowSummary> {
   return registry.flows
     .map((flow) => {

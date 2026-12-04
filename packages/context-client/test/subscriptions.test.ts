@@ -15,20 +15,15 @@ function updatedNotification(uri: string) {
   return { jsonrpc: '2.0' as const, method: 'notifications/resources/updated', params: { uri } }
 }
 
-/** A single fake `subscriptions/listen` stream the test drives by hand. */
 type FakeListen = {
   index: number
   filter: SubscriptionFilter
   handlers: ListenHandlers
   aborted: boolean
   abortReason?: Error
-  /** Feed the `acknowledged` control frame. */
   ack: () => void
-  /** Feed an ordinary notification frame. */
   notify: (n: unknown) => void
-  /** Feed a transport-drop settle (`closed`). */
   close: (error?: Error) => void
-  /** Feed a terminal settle with an explicit reason. */
   settle: (reason: 'result' | 'error' | 'cancel' | 'closed', error?: Error) => void
 }
 
@@ -65,8 +60,6 @@ function makeHarness() {
         rec.aborted = true
         rec.abortReason = reason
         log.push(`abort:${index}`)
-        // A real abort settles the exchange as `cancel`; the driver must ignore it
-        // for an already-retired generation.
         handlers.onSettle({ reason: 'cancel', error: reason })
       },
     }
@@ -77,7 +70,6 @@ function makeHarness() {
 
 const immediateDelay = () => Promise.resolve()
 
-/** Flush pending micro/macro tasks so queued mutations and reconnects run. */
 async function flush(times = 4): Promise<void> {
   for (let i = 0; i < times; i++) {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -91,11 +83,9 @@ describe('SubscriptionDriver', () => {
 
     const p1 = driver.subscribeResource({ uri: 'file:///a' })
     await flush()
-    // A candidate listen opened carrying the URI.
     expect(opens.length).toBe(1)
     expect(opens[0]?.filter.resourceSubscriptions).toEqual(['file:///a'])
 
-    // The mutation does not settle before the ack.
     let settled1 = false
     void p1.then(() => {
       settled1 = true
@@ -107,17 +97,14 @@ describe('SubscriptionDriver', () => {
     await p1
     expect(settled1).toBe(true)
 
-    // Second subscribe opens a fresh candidate carrying both URIs.
     const p2 = driver.subscribeResource({ uri: 'file:///b' })
     await flush()
     expect(opens.length).toBe(2)
     expect(opens[1]?.filter.resourceSubscriptions).toEqual(['file:///a', 'file:///b'])
-    // Open-before-retire: the previous stream is NOT aborted before the new one acks.
     expect(opens[0]?.aborted).toBe(false)
 
     opens[1]?.ack()
     await p2
-    // Now, and only now, the previous stream is retired.
     expect(opens[0]?.aborted).toBe(true)
     expect(log).toEqual(['open:1', 'ack:1', 'open:2', 'ack:2', 'abort:1'])
   })
@@ -138,11 +125,9 @@ describe('SubscriptionDriver', () => {
     opens[1]?.ack()
     await p2
 
-    // gen1 is retired; a late frame on it must be dropped.
     opens[0]?.notify(updatedNotification('file:///a'))
     expect(received).toEqual([])
 
-    // A frame on the active generation is delivered.
     opens[1]?.notify(updatedNotification('file:///b'))
     expect(received.length).toBe(1)
   })
@@ -158,12 +143,10 @@ describe('SubscriptionDriver', () => {
 
     const p = driver.subscribeResource({ uri: 'file:///a' })
     await flush()
-    // First frame is an ordinary notification, not the acknowledgement.
     opens[0]?.notify(updatedNotification('file:///a'))
 
     await expect(p).rejects.toThrow()
     expect(errors.length).toBe(1)
-    // The bad candidate is torn down.
     expect(opens[0]?.aborted).toBe(true)
   })
 
@@ -175,7 +158,6 @@ describe('SubscriptionDriver', () => {
     const p2 = driver.subscribeResource({ uri: 'file:///b' })
     await flush()
 
-    // Serialised: only the first candidate has opened.
     expect(opens.length).toBe(1)
     expect(opens[0]?.filter.resourceSubscriptions).toEqual(['file:///a'])
 
@@ -183,7 +165,6 @@ describe('SubscriptionDriver', () => {
     await p1
     await flush()
 
-    // The second mutation runs on its own generation, carrying the accumulated filter.
     expect(opens.length).toBe(2)
     expect(opens[1]?.filter.resourceSubscriptions).toEqual(['file:///a', 'file:///b'])
 
@@ -201,18 +182,15 @@ describe('SubscriptionDriver', () => {
     opens[0]?.ack()
     await p1
 
-    // The active stream drops.
     opens[0]?.close()
     await flush()
 
-    // A reconnect candidate opened on the same queue, retaining the desired filter.
     expect(opens.length).toBe(2)
     expect(opens[1]?.filter.resourceSubscriptions).toEqual(['file:///a'])
 
     opens[1]?.ack()
     await flush()
 
-    // The reconnected stream is now the active one: a frame on it is delivered.
     const received: Array<unknown> = []
     driver.onNotification((n) => received.push(n))
     opens[1]?.notify(updatedNotification('file:///a'))
@@ -228,23 +206,18 @@ describe('SubscriptionDriver', () => {
     opens[0]?.ack()
     await p1
 
-    // A user mutation is in flight (candidate gen2 not yet acked)...
     const pB = driver.subscribeResource({ uri: 'file:///b' })
     await flush()
     expect(opens.length).toBe(2)
 
-    // ...meanwhile the active stream drops, scheduling a reconnect on the same queue.
     opens[0]?.close()
     await flush()
-    // The reconnect must NOT open a new stream ahead of the pending candidate.
     expect(opens.length).toBe(2)
 
-    // The candidate acks and is promoted.
     opens[1]?.ack()
     await pB
     await flush()
 
-    // The queued reconnect runs, sees a healthy active stream, and opens nothing new.
     expect(opens.length).toBe(2)
     expect(opens[1]?.filter.resourceSubscriptions).toEqual(['file:///a', 'file:///b'])
   })
@@ -272,16 +245,13 @@ describe('SubscriptionDriver', () => {
     await p1
 
     const expected = [1000, 2000, 4000, 8000, 16000, 30000, 30000]
-    // Trigger the first reconnect by dropping the active stream.
     opens[0]?.close()
 
     for (let i = 0; i < expected.length; i++) {
       await flush()
       expect(requested[i]).toBe(expected[i])
-      // Fire the backoff timer so the reconnect candidate opens...
       release()
       await flush()
-      // ...then drop it before it acks, forcing the next (larger) backoff.
       opens[opens.length - 1]?.close()
     }
 
@@ -293,13 +263,10 @@ describe('SubscriptionDriver', () => {
     const { opens, openListen } = makeHarness()
     const driver = new SubscriptionDriver({ openListen, delay: immediateDelay })
 
-    // A candidate opens but the (fake) server never acks it.
     const p = driver.subscribeResource({ uri: 'file:///a' })
     await flush()
     expect(opens.length).toBe(1)
 
-    // Disposal must not hang on the never-arriving ack: it rejects the mutation and aborts the
-    // in-flight exchange.
     driver.dispose()
     await expect(p).rejects.toThrow()
     expect(opens[0]?.aborted).toBe(true)
@@ -309,7 +276,6 @@ describe('SubscriptionDriver', () => {
     const { opens, openListen } = makeHarness()
     const driver = new SubscriptionDriver({ openListen, delay: immediateDelay, ackTimeoutMs: 10 })
 
-    // Fake timers: under load, real 10ms bounds could also expire the second candidate.
     vi.useFakeTimers()
     try {
       const p = driver.subscribeResource({ uri: 'file:///a' })
@@ -317,12 +283,10 @@ describe('SubscriptionDriver', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(opens.length).toBe(1)
 
-      // No ack ever arrives; the bound fires and rejects, aborting the candidate.
       await vi.advanceTimersByTimeAsync(10)
       await rejected
       expect(opens[0]?.aborted).toBe(true)
 
-      // The queue is not wedged: a subsequent mutation runs on a fresh candidate.
       const p2 = driver.subscribeResource({ uri: 'file:///b' })
       await vi.advanceTimersByTimeAsync(0)
       expect(opens.length).toBe(2)
@@ -348,29 +312,23 @@ describe('SubscriptionDriver', () => {
       onRetry: ({ attempt }) => retries.push(attempt),
     })
 
-    // Establish an active, acknowledged stream (acked well within the 30ms bound).
     const p1 = driver.subscribeResource({ uri: 'file:///a' })
     await flush()
     opens[0]?.ack()
     await p1
 
-    // The active stream drops → a reconnect is scheduled (attempt 1) and parks on the backoff.
     opens[0]?.close()
     await flush()
     expect(retries).toEqual([1])
 
-    // Fire the backoff: the reconnect candidate opens...
     release()
     await flush()
     expect(opens.length).toBe(2)
 
-    // ...but its ack never arrives, so the ack-timeout fires. A silent server here MUST NOT kill
-    // the stream: the timeout is retryable, so a second reconnect (attempt 2) is scheduled.
     await new Promise((resolve) => setTimeout(resolve, 60))
     await flush()
     expect(retries).toEqual([1, 2])
 
-    // Firing the next backoff opens yet another candidate -- the stream is still trying, not dead.
     release()
     await flush()
     expect(opens.length).toBe(3)
@@ -383,7 +341,6 @@ describe('SubscriptionDriver', () => {
     const p1 = driver.subscribeResource({ uri: 'file:///a' })
     const p2 = driver.subscribeResource({ uri: 'file:///b' })
     await flush()
-    // Only the first candidate has opened (serialised); it is never acked.
     expect(opens.length).toBe(1)
 
     driver.dispose()
@@ -401,7 +358,6 @@ describe('SubscriptionDriver', () => {
 
     await expect(p).rejects.toThrow('caller gone')
     await flush()
-    // No orphan exchange: the candidate was retired synchronously, so no listen ever opened.
     expect(opens.length).toBe(0)
   })
 
@@ -427,7 +383,6 @@ describe('SubscriptionDriver', () => {
     await p1
     expect(opens.length).toBe(1)
 
-    // Transport drops: the throwing onRetry must not abort the reconnect (immediateDelay fires it).
     opens[0]?.close()
     await flush()
     expect(opens.length).toBe(2)
@@ -455,7 +410,6 @@ describe('SubscriptionDriver', () => {
     await flush()
     expect(opens.length).toBe(2)
 
-    // Reconnect candidate fails before ack with a branded network error: retried.
     opens[1]?.settle(
       'error',
       new RPCError({
@@ -468,7 +422,6 @@ describe('SubscriptionDriver', () => {
     expect(retries.length).toBe(2)
     expect(opens.length).toBe(3)
 
-    // Unbranded -32603 stops and surfaces.
     opens[2]?.settle('error', new RPCError({ code: -32603, message: 'boom' }))
     await flush()
     expect(opens.length).toBe(3)

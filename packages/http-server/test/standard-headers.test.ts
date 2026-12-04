@@ -10,7 +10,6 @@ const META = {
   'io.modelcontextprotocol/clientInfo': { name: 'headers-test', version: '1.0.0' },
 }
 
-/** A tool name a header cannot carry raw, so its Mcp-Name is Base64-wrapped. */
 const CAFE = 'caf\u00e9'
 
 let handler: HTTPHandler | undefined

@@ -1,7 +1,3 @@
-// Packed-consumer check: packs every public workspace package, installs the tarballs into a
-// throwaway project outside the workspace, then type-checks the published declarations and runs
-// the installed CLI. Catches dependencies that published declarations or the runtime graph reach
-// but a package.json does not declare, which workspace-linked builds never surface.
 import { spawnSync } from 'node:child_process'
 import {
   existsSync,
@@ -18,7 +14,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-// Entries the consumer imports, as `export type *` re-exports, and the packages it depends on.
 const TYPE_IMPORTS = {
   FlowClient: '@mokei/flow-client',
   FlowHostNode: '@mokei/flow-host-node',
@@ -58,8 +53,6 @@ function readCatalogVersion(name) {
   return version
 }
 
-// Packages exempt from pnpm's release-age gate. The consumer must share them, or it resolves
-// older sibling releases than the repository was tested against.
 function readReleaseAgeExclude() {
   const text = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8')
   const list = text.match(/^minimumReleaseAgeExclude:\n((?: {2}- .*\n)+)/m)?.[1] ?? ''
@@ -69,7 +62,6 @@ function readReleaseAgeExclude() {
     .filter((entry) => entry !== '')
 }
 
-// Public packages: every workspace package under packages/ and mcp-servers/ not marked private.
 function readPublicPackageNames() {
   const names = []
   for (const [name, directory] of findPackageDirectories()) {
@@ -138,18 +130,12 @@ function writeConsumer(consumer, packed) {
   }
   writeFileSync(join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 
-  // pnpm 12 ignores `package.json#pnpm` and non-registry `.npmrc` settings, so the consumer
-  // carries its own workspace file. JSON is valid YAML.
   const overrides = Object.fromEntries(
     Object.entries(packed).map(([name, tarball]) => [name, `file:${tarball}`]),
   )
   const settings = {
     overrides,
     minimumReleaseAgeExclude: readReleaseAgeExclude(),
-    // Upstream gaps that the isolated linker exposes and mokei cannot fix from its own
-    // manifests: `@enkaku/client` imports types from `@enkaku/protocol`, and `@enkaku/protocol`
-    // from `@enkaku/transport`; `@inkjs/ui` imports `react` without declaring a peer. Drop each
-    // entry once the upstream package declares the dependency.
     packageExtensions: {
       '@inkjs/ui': { peerDependencies: { react: '*' } },
     },
@@ -157,7 +143,6 @@ function writeConsumer(consumer, packed) {
     hoist: false,
     publicHoistPattern: [],
     linkWorkspacePackages: false,
-    // Install scripts (node-llama-cpp) are irrelevant to declarations and `--help`.
     strictDepBuilds: false,
   }
   const lines = Object.entries(settings).map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
@@ -195,8 +180,6 @@ function checkLockfile(consumer) {
     if (/\b(link|workspace):/.test(line)) {
       problems.push(`link/workspace reference: ${line.trim()}`)
     }
-    // Package keys such as `'@mokei/context-rpc@file:…':` in the `packages:` section, each of
-    // which must resolve from a tarball.
     const key = line.match(/^ {2}'?((?:@mokei\/[^@'\s]+|mokei)@[^':]*:?[^']*)'?:\s*$/)?.[1]
     if (
       section === 'packages' &&

@@ -95,7 +95,6 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
       client.signal.addEventListener('abort', fail)
       off.push(() => client.signal.removeEventListener('abort', fail))
 
-      // Open before info: its reply is the barrier confirming the subscription is registered.
       const stream = client.createStream('events', { param: {}, signal: abort.signal })
       closeStream = () => stream.close()
       void stream.catch(fail)
@@ -113,7 +112,6 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
         try {
           while (active) {
             const result = await reader.read()
-            // Cleanup can happen while read is pending, including in the previous epoch.
             if (!active) break
             if (result.done) {
               fail()

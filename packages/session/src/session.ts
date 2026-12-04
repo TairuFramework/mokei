@@ -36,22 +36,12 @@ import { fromStream } from '@sozai/generator'
 import type { JSONValue } from './agent-types.js'
 import { traceStreamChat } from './inference-tracing.js'
 
-/** Parameters for executing a tool call the model requested. */
 export type ExecuteToolCallParams<T extends ProviderTypes = ProviderTypes> = {
-  /** The tool call to execute, as returned by the provider */
   toolCall: FunctionToolCall<T['ToolCall']>
-  /** Metadata forwarded to the context tool request */
   _meta?: Record<string, JSONValue>
-  /** Aborts the tool call in flight */
   signal?: AbortSignal
-  /** Rejects the tool call with a RequestTimeoutError after this many ms */
   timeout?: number
-  /** Extra attributes for the tool call's trace span, e.g. the agent name; never sent on the wire */
   traceAttributes?: Record<string, string>
-  /**
-   * Set when the provider generates tool call IDs client-side
-   * (`ProviderTelemetry.syntheticToolCallIDs`): they carry no meaning, so the span omits them
-   */
   syntheticToolCallIDs?: boolean
 }
 
@@ -60,11 +50,8 @@ export type AddHTTPContextParams = HTTPContextParams & {
   enableTools?: EnableToolsArg
 }
 
-/** Retry options for one chat request; see {@link SessionParams.retry}. */
 export type ChatRetryParams = {
-  /** Overrides the session's retry policy for this request; `false` disables retries */
   retry?: RetryPolicy | false
-  /** Called before each retry, after the session's `provider-retry` event */
   onRetry?: (info: RetryInfo) => void
 }
 
@@ -84,19 +71,15 @@ export type StreamChatTurnParams<T extends ProviderTypes = ProviderTypes> = Samp
     model: string
     messages: Array<Message<T['MessagePart'], T['ToolCall']>>
     tools?: Array<T['Tool']>
-    /** MCP definitions of `tools`, recorded as `gen_ai.tool.definitions` when content is captured */
     toolDefinitions?: Array<Tool>
     signal?: AbortSignal
   }
 
 export type SessionTracing = {
-  /** Content capture for GenAI and MCP spans; also forwarded to a host this session creates */
   payloads?: PayloadCapture
-  /** Forwarded to a host this session creates */
   parentFrom?: TraceParentFrom
 }
 
-/** Async generator returned by {@link Session.streamChatTurn}. */
 export type ChatTurn<P extends ProviderTypes = ProviderTypes> = AsyncGenerator<
   MessagePart<P['MessagePart'], P['ToolCall']>,
   AggregatedMessage<P['ToolCall']>,
@@ -112,9 +95,7 @@ export type ContextRemovedEvent = {
   key: string
 }
 
-/** A chat request failed before producing output and is about to be sent again. */
 export type ProviderRetryEvent = RetryInfo & {
-  /** Provider name, from its telemetry, when it reports one */
   provider?: string
   model: string
 }
@@ -128,51 +109,14 @@ export type SessionEvents<T extends ProviderTypes = ProviderTypes> = {
 
 export type SessionParams<T extends ProviderTypes = ProviderTypes> = {
   providers?: Record<string, ModelProvider<T>>
-  /** Pre-built ContextHost instance. If omitted, a fresh ContextHost is created. */
   contextHost?: ContextHost
-  /** Enable elicitation when this session creates its own context host. */
   elicit?: HostElicitHandler | true
-  /** Declare the Tasks extension when this session creates its own context host. Default `false`. */
   tasks?: boolean
-  /**
-   * Local tools that can be called directly without setting up an MCP server.
-   * These tools are registered with the `local:` namespace prefix.
-   *
-   * @example
-   * ```typescript
-   * const session = new Session({
-   *   providers: { openai },
-   *   localTools: [{
-   *     name: 'calculate',
-   *     description: 'Evaluate a math expression',
-   *     inputSchema: {
-   *       type: 'object',
-   *       properties: { expression: { type: 'string' } },
-   *       required: ['expression']
-   *     },
-   *     execute: async ({ arguments: { expression } }) => {
-   *       const result = eval(expression)
-   *       return { content: [{ type: 'text', text: String(result) }] }
-   *     }
-   *   }]
-   * })
-   * ```
-   */
   localTools?: Array<LocalToolDefinition>
-  /** Telemetry options; a supplied `contextHost` keeps its own configuration. */
   tracing?: SessionTracing
-  /**
-   * Retry policy for chat requests that fail before producing output, such as a rate limit or
-   * an overloaded provider. Defaults to `DEFAULT_RETRY_POLICY` (2 retries with backoff, honouring
-   * `Retry-After`); `false` disables retries. Requests can override it.
-   */
   retry?: RetryPolicy | false
 }
 
-/**
- * Convert a message part chunk to a ServerMessage for aggregation.
- * Returns null for error chunks which should be handled separately.
- */
 function chunkToServerMessage<M, C>(chunk: MessagePart<M, C>): ServerMessage<M, C> | null {
   switch (chunk.type) {
     case 'tool-call':
@@ -205,7 +149,6 @@ function chunkToServerMessage<M, C>(chunk: MessagePart<M, C>): ServerMessage<M, 
         outputTokens: chunk.outputTokens,
         raw: chunk.raw as M,
       }
-    // case 'error':
     default:
       return null
   }
@@ -240,7 +183,6 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
     this.#retry = params.retry
     this.#providers = new Map(Object.entries(params.providers ?? {}))
 
-    // Register local tools if provided
     if (params.localTools) {
       this.#contextHost.addLocalTools(params.localTools)
     }
@@ -254,7 +196,6 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
     return this.#contextHost
   }
 
-  /** Content capture this session's spans use, resolved against the environment. */
   get payloadCapture(): PayloadCapture {
     return resolveContentCapture(this.#tracing?.payloads)
   }
@@ -268,18 +209,9 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
   }
 
   async #setupHTTPContext(params: AddHTTPContextParams): Promise<Array<ContextTool>> {
-    // Everything but the session's own params goes to the host, so a field added to
-    // `HTTPContextParams` is forwarded without being listed here.
     const { enableTools, signal: _signal, ...contextParams } = params
     const { key } = contextParams
-    // `ContextHost.addHTTPContext` registers the context synchronously (unlike stdio's
-    // async-spawning `addLocalContext`), and rejects with "already exists" for a duplicate key
-    // BEFORE registering anything. Awaiting it outside the try means a duplicate-key rejection
-    // never enters the catch below, so it can never remove a pre-existing context.
     const client = await this.#contextHost.addHTTPContext(contextParams)
-    // Captured once: a reconnect swaps `.client` in place but keeps this registration. Claimed
-    // only when it still holds the client this call registered: a remove + re-add in the await
-    // above leaves a replacement registration that is not ours.
     let registration: HostedContext | undefined
     try {
       const registered = this.#contextHost.getContext(key)
@@ -292,11 +224,6 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
       this.#events.emit('context-added', { key, tools })
       return tools
     } catch (err) {
-      // Remove only the context THIS call registered. On abort, `raceSignal` can reject to the
-      // caller before this catch runs; if the caller removes and re-adds the same key in that
-      // window, a plain `remove(key)` here would delete the NEW context instead of ours. Compare
-      // registration identity against whatever is currently registered under `key` -- `getContext`
-      // throws when the key is missing (already removed), which also means "not ours" here.
       let stillOurs = false
       try {
         stillOurs = registration != null && this.#contextHost.getContext(key) === registration
@@ -327,24 +254,14 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
     return true
   }
 
-  /**
-   * Add a local tool that can be called directly without setting up an MCP server.
-   * Local tools are namespaced as `local:toolName`.
-   */
   addLocalTool(definition: LocalToolDefinition): void {
     this.#contextHost.addLocalTool(definition)
   }
 
-  /**
-   * Add multiple local tools at once.
-   */
   addLocalTools(definitions: Array<LocalToolDefinition>): void {
     this.#contextHost.addLocalTools(definitions)
   }
 
-  /**
-   * Remove a local tool by name.
-   */
   removeLocalTool(name: string): boolean {
     return this.#contextHost.removeLocalTool(name)
   }
@@ -407,46 +324,16 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
     })
   }
 
-  /**
-   * Resolve a provider from a string key or return the provider directly.
-   */
   resolveProvider<P extends T = T>(provider: string | ModelProvider<P>): ModelProvider<P> {
     return typeof provider === 'string' ? this.getProvider<P>(provider) : provider
   }
 
-  /**
-   * Stream a single chat turn, yielding message parts as they arrive.
-   * Returns the aggregated message when the stream completes.
-   *
-   * This is a lower-level method that can be used to build custom chat loops
-   * while sharing the streaming infrastructure with `chat()`.
-   *
-   * @example
-   * ```typescript
-   * const generator = session.streamChatTurn({
-   *   provider: 'openai',
-   *   model: 'gpt-4',
-   *   messages: [{ source: 'client', role: 'user', text: 'Hello' }],
-   * })
-   *
-   * for await (const chunk of generator) {
-   *   if (chunk.type === 'text-delta') {
-   *     process.stdout.write(chunk.text)
-   *   }
-   * }
-   *
-   * const aggregated = await generator.next().then(r => r.value)
-   * ```
-   */
   async *streamChatTurn<P extends T = T>(params: StreamChatTurnParams<P>): ChatTurn<P> {
     const provider = this.resolveProvider(params.provider)
     const stream = await this.#streamChat(provider, params)
 
     const messageParts: Array<ServerMessage<P['MessagePart'], P['ToolCall']>> = []
 
-    // `fromStream` cancels the underlying stream when this generator is
-    // abandoned mid-iteration (consumer break / `.return()`), so an abandoned
-    // turn closes the provider's HTTP stream without a manual reader loop.
     for await (const chunk of fromStream(stream)) {
       this.#events.emit('message-part', chunk)
 
@@ -465,10 +352,6 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
     return provider.aggregateMessage(messageParts)
   }
 
-  /**
-   * Perform a single chat completion and return the aggregated response.
-   * Emits 'message-part' events for each chunk received.
-   */
   async chat<P extends T = T>(params: ChatParams<P>): Promise<AggregatedMessage<P['ToolCall']>> {
     if (this.#activeChatRequest != null) {
       if (params.abortActiveRequest) {
@@ -502,7 +385,6 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
 
       return provider.aggregateMessage(messageParts)
     } finally {
-      // Only clear if a replacing chat has not already taken ownership.
       if (this.#activeChatRequest === request) {
         this.#activeChatRequest = null
       }

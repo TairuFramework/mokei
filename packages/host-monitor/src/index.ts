@@ -1,15 +1,3 @@
-/**
- * Mokei Host monitor.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/host-monitor
- * ```
- *
- * @module host-monitor
- */
-
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { createServerBridge, type ServerBridge } from '@enkaku/http-serve'
@@ -76,7 +64,6 @@ export async function startMonitor(params: MonitorParams = {}): Promise<Monitor>
     let attachmentID = ''
     const rid = randomUUID()
     const attached = Promise.withResolvers<void>()
-    // Attachment traffic shares the socket writer but never enters the browser bridge.
     let injectedController: ReadableStreamDefaultController<ClientMessage>
     const injected = new ReadableStream<ClientMessage>({
       start(controller) {
@@ -95,9 +82,7 @@ export async function startMonitor(params: MonitorParams = {}): Promise<Monitor>
             header: { typ: 'JWT', alg: 'none' },
             payload: { typ: 'abort', rid, rsn: 'ClientDisconnected' },
           })
-        } catch {
-          /* The old daemon connection has already ended. */
-        }
+        } catch {}
       },
     })
     const readable = stream.readable.pipeThrough(

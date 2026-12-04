@@ -41,7 +41,6 @@ function formatExpiry(expiresAt: number | null): string {
   return expiresAt * 1000 <= Date.now() ? `${date} (expired)` : date
 }
 
-/** The sign-ins in a store, never their tokens. Keys this CLI did not write are skipped. */
 async function readSignIns(options: TokenStoreOptions): Promise<Array<SignIn & { key: string }>> {
   const store = openTokenStore(options)
   const signIns: Array<SignIn & { key: string }> = []
@@ -127,8 +126,6 @@ async function runLogout(resource: string, options: LogoutOptions): Promise<void
         (options.clientId == null || signIn.clientID === options.clientId),
     )
     if (matches.length === 0) {
-      // Name the argument as given: client credentials sign-ins are looked up verbatim, so the
-      // canonical form alone could name something that was never looked up.
       const looked = canonical === resource ? resource : `${resource} (canonical ${canonical})`
       throw new Error(
         `No stored sign-in for ${looked}${options.clientId == null ? '' : ` with client ${options.clientId}`}`,
@@ -165,7 +162,6 @@ async function runLogout(resource: string, options: LogoutOptions): Promise<void
           outcome.detail = error instanceof Error ? error.message : String(error)
         }
       }
-      // Deleted whatever the revocation did: logging out must not leave a usable token behind.
       await store.delete(signIn.key)
       outcomes.push(outcome)
     }
@@ -180,7 +176,6 @@ async function runLogout(resource: string, options: LogoutOptions): Promise<void
         )
       }
     }
-    // The local sign-in is gone either way, but say so when the server may still honour it.
     if (outcomes.some((outcome) => outcome.revocation === 'failed')) process.exitCode = 1
   } catch (error) {
     fail(error)

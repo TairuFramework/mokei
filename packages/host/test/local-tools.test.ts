@@ -232,15 +232,12 @@ describe('ContextHost Local Tools', () => {
     test('includes both context and local tools', async () => {
       const host = new ContextHost()
 
-      // Add local tool
       host.addLocalTool({
         name: 'local_tool',
         inputSchema: { type: 'object' },
         execute: async () => ({ content: [] }),
       })
 
-      // Note: We can't easily test context tools without setting up a real MCP server
-      // Just verify local tools are included
       const tools = host.getCallableTools()
       expect(tools.some((t) => t.name === 'local:local_tool')).toBe(true)
     })
@@ -287,8 +284,6 @@ describe('ContextHost Local Tools', () => {
     test('throws for non-existent tool', async () => {
       const host = new ContextHost()
 
-      // callLocalTool is now async: the missing-tool error rejects the promise
-      // rather than throwing synchronously.
       await expect(host.callLocalTool({ name: 'nonexistent' })).rejects.toThrow(
         'Local tool "nonexistent" does not exist',
       )
@@ -563,7 +558,6 @@ describe('Server Tool to Local Tool Conversion', () => {
         description: 'Tool that needs client',
         inputSchema: { type: 'object' } as const,
         handler: (req) => {
-          // This should throw when called
           req.client.createMessage({ messages: [], maxTokens: 100 })
           return { content: [] }
         },
@@ -595,7 +589,6 @@ describe('Server Tool to Local Tool Conversion', () => {
         description: 'Tool that logs',
         inputSchema: { type: 'object' } as const,
         handler: (req) => {
-          // Logging should be a no-op, not throw
           req.client.log({ level: 'info', data: { message: 'test log' } })
           return { content: [{ type: 'text', text: 'logged' }] }
         },
@@ -677,7 +670,6 @@ describe('Server Tool to Local Tool Conversion', () => {
     })
 
     test('works with Session localTools parameter', () => {
-      // This test verifies the type compatibility
       const tools = {
         example: createTool({
           description: 'Example tool',
@@ -690,7 +682,6 @@ describe('Server Tool to Local Tool Conversion', () => {
 
       const localTools = toolsToLocalTools(tools)
 
-      // Verify the structure matches LocalToolDefinition[]
       for (const tool of localTools) {
         expect(tool).toHaveProperty('name')
         expect(tool).toHaveProperty('description')
@@ -773,7 +764,6 @@ describe('toolToLocalTool cancellation', () => {
 
     const controller = new AbortController()
     const request = host.callLocalTool({ name: 'waiter', signal: controller.signal })
-    // Let the handler start and subscribe to the signal.
     await new Promise((resolve) => setTimeout(resolve, 10))
     controller.abort()
     await request
@@ -804,7 +794,6 @@ describe('callLocalTool cancellation', () => {
 
     const controller = new AbortController()
     const request = host.callLocalTool({ name: 'waiter', signal: controller.signal })
-    // Let execute start and subscribe to the signal.
     await new Promise((resolve) => setTimeout(resolve, 10))
     controller.abort()
     await request

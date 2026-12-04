@@ -1,6 +1,5 @@
 import { createMemoryTaskStore, type TaskRecord, type TaskStore } from '../../src/task-store.js'
 
-/** Seeded PRNG, so a failing seed replays the same schedule. */
 export function mulberry32(seed: number): () => number {
   let state = seed >>> 0
   return () => {
@@ -12,23 +11,16 @@ export function mulberry32(seed: number): () => number {
   }
 }
 
-/** Yields past every queued microtask and one check phase of the event loop. */
 function turn(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
 }
 
-/** Yields past the timer phase too, for continuations deferred with `setTimeout(0)`. */
 function timerTurn(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** Consecutive idle turns required before the harness counts the system as settled. */
 const IDLE_TURNS = 2
 
-/**
- * An in-memory store whose `get`, `update` and `delete` calls wait in a queue until `drain`
- * releases them in seeded random order. Revision conflicts come from the reordering itself.
- */
 export function createScheduledStore(seed: number): {
   store: TaskStore
   commits: Array<TaskRecord>
@@ -53,11 +45,6 @@ export function createScheduledStore(seed: number): {
     return promise
   }
 
-  /**
-   * Yields until no released op is still running and the queue stays unchanged for several
-   * consecutive turns, so continuations chained over microtasks and macrotasks all land before
-   * the next release or the final invariant check.
-   */
   async function settle(): Promise<void> {
     let idle = 0
     while (idle < IDLE_TURNS) {
@@ -92,7 +79,6 @@ export function createScheduledStore(seed: number): {
           release?.()
           await settle()
         }
-        // Before the invariants are checked, let timer-deferred work surface; loop if it queued.
         await timerTurn()
         await settle()
         if (queue.length === 0 && running === 0) return

@@ -1,16 +1,4 @@
-/**
- * Mokei MCP client.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/context-client
- * ```
- *
- * @module context-client
- */
-
-/** @internal Re-exported for extension packages, which split options like the core methods. */
+/** @internal */
 export { type RequestOptions, splitRequestOptions } from '@mokei/context-rpc'
 
 export type {

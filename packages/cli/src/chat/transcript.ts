@@ -16,8 +16,6 @@ export type TranscriptEntry =
   | { kind: 'notice'; id: number; variant: SystemNoticeVariant; text: string }
   | { kind: 'reasoning'; id: number; text: string }
 
-// Distributive omit preserves the discriminated union (plain `Omit<TranscriptEntry, 'id'>`
-// collapses into an intersection that drops variant-specific fields).
 export type TranscriptEntryInput = TranscriptEntry extends infer E
   ? E extends { id: number }
     ? Omit<E, 'id'>
@@ -31,8 +29,6 @@ export type UseTranscriptReturn = {
   pushEntry: PushEntry
 }
 
-// Owns the committed transcript and hands out monotonic ids so callers append
-// without tracking keys themselves.
 export function useTranscript(): UseTranscriptReturn {
   const [transcript, setTranscript] = useState<Array<TranscriptEntry>>([])
   const nextID = useMemo(() => {

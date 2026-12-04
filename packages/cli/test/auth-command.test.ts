@@ -247,7 +247,6 @@ test('logout deletes a client credentials record by its exact resource without r
     revoked: ['access_token'],
   })
   await run('logout', CC_RESOURCE, '--keychain', '--json')
-  // The argument also canonicalises onto the legacy records for RESOURCE, which are revoked as usual.
   expect(revokeTokens).toHaveBeenCalledTimes(2)
   expect(revokeTokens).not.toHaveBeenCalledWith(expect.objectContaining({ clientID: 'svc' }))
   expect(await store.keys()).not.toContain(key)

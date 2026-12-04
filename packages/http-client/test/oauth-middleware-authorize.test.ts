@@ -23,7 +23,6 @@ test('runs full authorize on 401 then retries with the new token', async () => {
     async authorize({ buildAuthorizationURL, state }) {
       capturedState = state
       const url = new URL(buildAuthorizationURL('http://127.0.0.1:5555/cb'))
-      // assert the core stamped the required params
       expect(url.searchParams.get('response_type')).toBe('code')
       expect(url.searchParams.get('code_challenge_method')).toBe('S256')
       expect(url.searchParams.get('resource')).toBe(resource)
@@ -46,7 +45,6 @@ test('runs full authorize on 401 then retries with the new token', async () => {
     }
     if (url.endsWith('/token'))
       return json({ access_token: 'fresh', token_type: 'Bearer', expires_in: 3600 })
-    // protected resource: 401 first, then 200 once Authorization present
     protectedCalls += 1
     const auth = new Headers(init?.headers).get('Authorization')
     if (auth === 'Bearer fresh') return json({ ok: true })
@@ -103,8 +101,6 @@ test('with no store in config, a default in-memory store retains the token acros
     })
   }
 
-  // No `store` in config: the middleware must create a default in-memory store once, at
-  // construction, and reuse it across every request from this middleware instance.
   const mw = createOAuthMiddleware({ clientID: 'c', resource, handler })
   const fetch = mw(next)
 
@@ -113,8 +109,6 @@ test('with no store in config, a default in-memory store retains the token acros
   expect(authorizeCalls).toBe(1)
   expect(protectedCalls).toBe(2)
 
-  // Second request reuses the token the default store retained: no second authorise, and the
-  // request succeeds on the first attempt (no 401 round trip).
   const second = await fetch(resource, { method: 'POST', body: '{}' })
   expect(second.status).toBe(200)
   expect(authorizeCalls).toBe(1)
@@ -167,9 +161,6 @@ test('proceeds normally for a loopback http transport URL', async () => {
   expect(res.status).toBe(200)
 })
 
-// `init.signal` is threaded through discovery and into `config.handler.authorize` so an
-// aborted outbound request cancels the whole interactive recovery flow instead of leaving it to
-// run to completion in the background.
 test('an already-aborted init.signal ends authorisation without opening the handler', async () => {
   const store = createMemoryTokenStore()
   let called = false

@@ -773,7 +773,6 @@ describe('task manager', () => {
       })
       await vi.advanceTimersByTimeAsync(0)
       controller.abort(new Error('deadline'))
-      // Attempts at 0, 10, 30 and 70 ms, then a 80 ms backoff sleep is pending.
       await vi.advanceTimersByTimeAsync(75)
       expect(errors).toHaveLength(4)
       await manager.dispose()
@@ -1833,8 +1832,6 @@ describe('input waiting and lifecycle', () => {
     void settleOf(handle.requestInput({ ask: rootsRequest }))
     await vi.waitFor(() => expect(events).toHaveLength(1))
     await manager.update(taskID, { ask: rootsResponse })
-    // The identical re-ask reads once to find the answered entry, then the outcome read fails
-    // twice before the retry sees the committed answer.
     const originalGet = store.get
     let reads = 0
     store.get = async (id) => {
@@ -1866,14 +1863,12 @@ describe('input waiting and lifecycle', () => {
         },
         update: async (...args) => {
           const updated = await base.update(...args)
-          // Every read after the ask commits fails, so only the retry loop can observe it.
           if (updated.status === 'input_required') failing = true
           return updated
         },
       }
       const { manager, handle, errors } = await started({ store })
       const pending = settleOf(handle.requestInput({ ask: rootsRequest }))
-      // Attempts at 0, 10, 30 and 70 ms, then a 80 ms backoff sleep is pending.
       await vi.advanceTimersByTimeAsync(75)
       expect(errors).toHaveLength(4)
       await manager.dispose()

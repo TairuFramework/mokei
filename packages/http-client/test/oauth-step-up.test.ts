@@ -22,10 +22,6 @@ function insufficientScope(scope: string): Response {
   })
 }
 
-/**
- * A fake authorisation server issuing `tok:<scopes>` for whatever scopes the authorisation URL
- * asked for, in front of a resource whose `admin` call needs the `admin` scope.
- */
 function setup(options: { stepUp?: boolean; store?: TokenStore; challengeScope?: string } = {}) {
   const store = options.store ?? createMemoryTokenStore()
   const authorizedScopes: Array<string | null> = []
@@ -120,7 +116,6 @@ describe('403 insufficient_scope step-up', () => {
     await seedReader(store)
     await fetch(resource, { method: 'POST', body: '{}' })
     const stored = await store.get(key)
-    // Expire it so the next request refreshes first.
     await store.set(key, { ...(stored as NonNullable<typeof stored>), expiresAt: 0 })
     const response = await fetch(resource, { method: 'POST', body: '{}' })
     expect(response.status).toBe(200)
@@ -141,7 +136,6 @@ describe('403 insufficient_scope step-up', () => {
 
   test('does not prompt again for scopes the authorisation server already refused', async () => {
     const { store, authorizedScopes, fetch } = setup()
-    // Asked for admin before, but the token carries only read (the AS narrowed the grant).
     await store.set(key, {
       accessToken: 'tok:read',
       tokenType: 'Bearer',

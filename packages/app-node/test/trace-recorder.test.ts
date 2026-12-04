@@ -421,7 +421,6 @@ test('rolls back both stores when a summary write fails', async () => {
   expect(await (await getTraceIndexStore(db)).get(span.spanContext().traceId)).toBeUndefined()
   expect(recorder.info().droppedCount).toBe(1)
   vi.restoreAllMocks()
-  // The loss summary survives the rollback and is persisted by the next flush.
   await settle()
   await recorder.forceFlush()
   expect(await (await getTraceIndexStore(db)).get(span.spanContext().traceId)).toMatchObject({
@@ -959,8 +958,6 @@ test('unknown traces read the index once until a root starts', async () => {
 })
 
 test('child-only deltas count as lost when their trace cannot be verified', async () => {
-  // Reads fail for good, so neither trace can be told apart from an unrooted one: the pending
-  // delta and the one dropped at the limit both count. The read failure itself is reported.
   const reportError = vi.fn()
   const tracer = setup({ dirtySummaryLimit: 1, reportError, retryDelaysMs: [] })
   const store = await getTraceIndexStore(db)
@@ -985,12 +982,10 @@ test('child-only deltas count as lost when their trace cannot be verified', asyn
 
 test('a child-only delta dropped at the limit counts only when its trace is indexed', async () => {
   const tracer = setup({ dirtySummaryLimit: 1, reportError: vi.fn() })
-  // An indexed trace, with its root ended and flushed.
   const root = tracer.startSpan('root', { attributes: { 'mokei.root': true } })
   root.end()
   await recorder.forceFlush()
   await settle()
-  // Hold the only pending slot with a trace whose lookup never resolves.
   const store = await getTraceIndexStore(db)
   const get = store.get.bind(store)
   const gate = deferred()
@@ -1005,7 +1000,6 @@ test('a child-only delta dropped at the limit counts only when its trace is inde
   const blocker = tracer.startSpan('blocker')
   blocker.end()
   await settle()
-  // Past the limit: an unrooted trace is not a loss, a late child of the indexed trace is.
   tracer.startSpan('unrooted').end()
   tracer.startSpan('late child', {}, trace.setSpan(ROOT_CONTEXT, root)).end()
   await settle()
@@ -1110,7 +1104,6 @@ test('attributes set on an open root after start reach its summary and snapshot'
   })
   await settle()
   const traceID = root.spanContext().traceId
-  // Set once the server has answered `initialize` or `server/discover`.
   root.setAttribute('mokei.server.name', 'files')
   await recorder.forceFlush()
   await settle()
@@ -1123,7 +1116,6 @@ test('attributes set on an open root after start reach its summary and snapshot'
   })
   expect(recorder.snapshot(traceID).open[0]?.attributes['mokei.server.name']).toBe('files')
   const emitted = summaries.length
-  // Nothing changed: no further summary.
   await recorder.forceFlush()
   await settle()
   expect(

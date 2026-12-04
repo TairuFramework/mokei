@@ -52,7 +52,6 @@ export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetr
   if (installed) throw new Error('Flow telemetry was already installed in this process')
   if (isSetup()) throw new Error('Logging is already configured')
   const metricsEndpoint = params.otlp ? getMetricsEndpoint(params.otlp) : null
-  // OTel's public getters return proxies even before registration. Read without probing.
   const registry: unknown = Reflect.get(globalThis, Symbol.for('opentelemetry.js.api.1'))
   if (typeof registry === 'object' && registry !== null) {
     if ('trace' in registry && registry.trace != null) {
@@ -132,7 +131,6 @@ export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetr
     if (!trace.setGlobalTracerProvider(provider)) {
       throw new Error('Failed to register the global tracer provider')
     }
-    // Cached tracers retain this provider even if later setup fails.
     installed = true
     rollback.push(() => trace.disable())
     if (meterProvider) {
@@ -153,7 +151,6 @@ export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetr
         const dispose: unknown = Reflect.get(file, Symbol.dispose)
         if (typeof dispose === 'function') dispose.call(file)
       }
-      // configureSync may dispose a sink before throwing. Share its rollback guard.
       sinks.file = Object.assign((record: LogRecord) => file(record), {
         [Symbol.dispose]: disposeFile,
       })
@@ -187,11 +184,8 @@ export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetr
         disposal ??= settleSequential(
           [
             () => provider.forceFlush({ timeoutMillis: EXPORT_TIMEOUT_MS }),
-            // Shutdown exports a final metrics batch.
             ...(meterProvider ? [() => shutdownProvider(meterProvider)] : []),
-            // Exporter shutdown may wait on an HTTP response after the processor's timeout.
             () => shutdownProvider(provider),
-            // Never release storage while a local write outlives a provider/export timeout.
             () => recorder.shutdown(),
             reset,
             () => trace.disable(),
@@ -206,7 +200,6 @@ export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetr
   } catch (error) {
     for (const cleanup of rollback.reverse()) {
       try {
-        // Setup is synchronous. Start asynchronous drains without replacing its original error.
         const completion = cleanup()
         if (completion) void completion.catch(() => {})
       } catch {}

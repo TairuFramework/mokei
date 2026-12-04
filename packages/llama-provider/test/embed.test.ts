@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { LlamaProvider } from '../src/provider.js'
 
-// Mock node-llama-cpp
 const mockVector = [0.1, 0.2, 0.3, 0.4, 0.5]
 const mockGetEmbeddingFor = vi.fn().mockResolvedValue({ vector: mockVector })
 const mockEmbedDispose = vi.fn().mockResolvedValue(undefined)

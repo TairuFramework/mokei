@@ -252,7 +252,6 @@ describe('openStream', () => {
   })
 
   test('an abort before setup completes ends the stream without sending it', async () => {
-    // No server answers, so setup's `server/discover` never completes.
     const pair = new DirectTransports<ServerMessage, ClientMessage>()
     cleanup.push(() => pair.dispose())
     const sent: Array<ClientMessage> = []
@@ -293,7 +292,6 @@ describe('openStream', () => {
     const { writer } = await opened
     await writer.write(heartbeat('a'))
     expect((await reader.read()).value).toMatchObject({ params: { cursor: 'a' } })
-    // An abrupt end after a frame writes no terminal; closing the wire ends the exchange.
     await writer.abort(new Error('gone'))
     await server.dispose()
     expect((await reader.read()).done).toBe(true)
@@ -316,7 +314,6 @@ describe('openStream', () => {
   test('a stream outlives the default request timeout', async () => {
     const { handler, opened } = streamingHandler()
     const { client } = setup({ handler, requestTimeout: 50 })
-    // Warm discovery so the gate's own `server/discover` is not what the timeout races.
     await client.discover()
     const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS)
     const collected = readAll(notifications)

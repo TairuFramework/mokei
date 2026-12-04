@@ -23,11 +23,6 @@ export type MCPConnection = {
   dispose: () => Promise<void>
 }
 
-/**
- * Spawns `mokei flows mcp -s <socketPath>` and connects a `ContextClient` over its stdio.
- * `exited` settles with the process exit; `dispose` closes the client, then kills the process if
- * it has not exited on its own.
- */
 export async function connectMCP(env: CLIEnv, socketPath: string): Promise<MCPConnection> {
   const child = spawn(process.execPath, [CLI_BINARY, 'flows', 'mcp', '-s', socketPath], {
     cwd: CLI_CWD,
@@ -38,7 +33,6 @@ export async function connectMCP(env: CLIEnv, socketPath: string): Promise<MCPCo
   child.stderr.on('data', (chunk: Buffer) => {
     stderr += chunk.toString()
   })
-  // A dead child turns a late client write into EPIPE; the test reports the exit instead.
   child.stdin.on('error', () => {})
   const exited = new Promise<MCPExit>((resolve) => {
     child.once('exit', (code, signal) => resolve({ code, signal }))

@@ -5,13 +5,6 @@ import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import { type SetupIO, SetupReader } from '../src/setup-reader.js'
 
-/**
- * A fake `SetupIO` that models the real shared buffer + deduped-read semantics `ContextClient`'s
- * closures provide: `takeBuffered` performs a genuine predicate scan/splice over `buffer` (never a
- * FIFO pop), and `readNextFrame` serves one scripted frame per call. This is what lets the "stray
- * buffered frame" test below actually exercise `SetupReader`'s loop rather than the fake's own
- * plumbing.
- */
 function createFakeIO(frames: Array<ServerMessage>): {
   buffer: Array<ServerMessage>
   io: SetupIO
@@ -91,11 +84,6 @@ describe('SetupReader.driveInitialize', () => {
   })
 
   test('finds an already-buffered match past a stray frame via predicate scan, without reading the transport', async () => {
-    // A notification that arrived mid-handshake and matched no earlier waiter, buffered exactly
-    // as `ContextClient#readUntil`'s original loop would leave it -- pre-seeded *ahead of* the
-    // actual match, so a naive FIFO scan (checking only the buffer's front entry, or shifting
-    // it) would either misreport a non-match as the answer or never look past it to find the
-    // real one.
     const stray: ServerMessage = {
       jsonrpc: '2.0',
       method: 'notifications/message',
@@ -111,11 +99,6 @@ describe('SetupReader.driveInitialize', () => {
       },
     }
     const match = response as unknown as ServerMessage
-    // No frames staged for a fresh transport read: correct behaviour must resolve entirely out
-    // of the buffer scan. If `SetupReader` instead skipped straight to `readNextFrame()` (the
-    // bug the brief's naive "read-next-frame"/"hand-back-unmatched-frame" FIFO pairing produces
-    // once the buffer scan is dropped), the empty queue reports the connection closed and the
-    // call rejects instead of resolving -- which is what the assertions below would catch.
     const { buffer, io, readNextFrame } = createFakeIO([])
     buffer.push(stray, match)
     const reader = new SetupReader({ io: io, setupTimeout: 1000 })
@@ -127,22 +110,11 @@ describe('SetupReader.driveInitialize', () => {
     })
 
     expect(outcome).toEqual({ result: response.result, negotiatedRevision: '2025-11-25' })
-    // No transport read at all: the match was found by scanning the buffer for an entry
-    // satisfying the predicate, not by popping its front entry (the stray) or by falling
-    // through to a fresh read because the front entry didn't match.
     expect(readNextFrame).not.toHaveBeenCalled()
-    // The stray frame is still sitting in the shared buffer afterwards -- untouched, available
-    // for a later waiter (or the post-setup `_read()` drain) to claim. Only the actual match was
-    // removed.
     expect(buffer).toEqual([stray])
   })
 
   test('reads past a stray frame that arrives fresh, then finds the match on the next buffer scan', async () => {
-    // Models the interleaved case: the buffer starts with one stray entry, and the actual match
-    // only shows up via a fresh transport read. Exercises the loop's other edge: a non-matching
-    // buffer entry must not stop the scan from proceeding to `readNextFrame()`, and a frame read
-    // fresh must go through `handBackFrame()` + a re-scan rather than being returned directly --
-    // mirroring the original `#readUntil()`'s unconditional-push-then-rescan shape exactly.
     const stray: ServerMessage = {
       jsonrpc: '2.0',
       method: 'notifications/message',
@@ -167,8 +139,6 @@ describe('SetupReader.driveInitialize', () => {
         clientInfo: { name: 'test-client', version: '1.0.0' },
         capabilities: {},
       }),
-      // A naive FIFO pop/push adapter would spin forever on the stray frame and never resolve;
-      // race it against a short timer so a regression fails the test instead of hanging it.
       new Promise<never>((_resolve, reject) =>
         setTimeout(
           () => reject(new Error('driveInitialize did not resolve -- infinite loop?')),
@@ -178,11 +148,7 @@ describe('SetupReader.driveInitialize', () => {
     ])
 
     expect(outcome).toEqual({ result: response.result, negotiatedRevision: '2025-11-25' })
-    // Exactly one real transport read: the stray frame was correctly recognised as non-matching
-    // by a predicate scan, not consumed/re-offered as if the buffer were a FIFO queue.
     expect(readNextFrame).toHaveBeenCalledTimes(1)
-    // The stray frame is still sitting in the shared buffer afterwards -- untouched, available
-    // for a later waiter (or the post-setup `_read()` drain) to claim.
     expect(buffer).toEqual([stray])
   })
 

@@ -60,10 +60,8 @@ type WorldOptions = {
   authorizationServers?: Array<string>
   asMetadata?: Record<string, unknown>
   tokenResponse?: (form: URLSearchParams, index: number) => Response | Promise<Response>
-  /** Response of the protected resource for a given Authorization header. */
   protectedResponse?: (auth: string | null) => Response
   challenge?: string
-  /** Runs before the protected-resource metadata is served; may throw like a failed fetch. */
   onPRM?: () => void
 }
 
@@ -406,7 +404,6 @@ test('a PKCE middleware sharing the store never attaches the service token', asy
     },
   }
 
-  // Service grant first: the PKCE record must stay as it was.
   await store.set(pkceKey, pkceRecord)
   const w = world()
   const cc = createClientCredentialsMiddleware({ clientID, issuer, signer, store })
@@ -423,7 +420,6 @@ test('a PKCE middleware sharing the store never attaches the service token', asy
   await pkce(pkceNext)(resource)
   expect(seen).toEqual(['Bearer user-token'])
 
-  // Without its own record, PKCE sends no token at all rather than the service one.
   await store.delete(pkceKey)
   await pkce(pkceNext)(resource)
   expect(seen).toEqual(['Bearer user-token', null])
@@ -517,7 +513,6 @@ test('an abort noticed during discovery rejects with the reason and stores nothi
   const w = world({
     onPRM: () => {
       controller.abort(reason)
-      // A fetch that notices the abort may fail with an error of its own.
       throw new TypeError('fetch failed')
     },
   })
@@ -534,7 +529,6 @@ test('a joined flight returning a record from another issuer is never attached',
   const gate = new Promise<void>((resolve) => {
     release = resolve
   })
-  // Another participant on the same store and key, whose flight yields a foreign record.
   const foreign = withSingleFlight({
     store,
     key: ccKey(),

@@ -9,21 +9,14 @@ import type {
 
 import type { SkillCatalog } from './skill-catalog.js'
 
-/** Every catalog URI uses this scheme; the catalog answers every URI under it. */
 const SKILL_URI_PREFIX = 'skill://'
 
 function readURI(request: ExtensionHandlerRequest): string {
   return request.params.uri as string
 }
 
-/**
- * Serves the Skills extension (`2026-07-28` only) from `catalog` on a `ContextServer`, through its
- * `extensions` option, and answers `resources/read` for every `skill://` URI from it on every
- * revision. `resources/directory/read` is served only when the catalog enables `directoryRead`.
- */
 export function skillsServerExtension(catalog: SkillCatalog): ServerExtension {
   const handlers: Record<string, ExtensionMethodHandler> = {
-    // Every entry on one page: the extension allows a single page.
     'skills/list': () => ({ skills: [...catalog.entries] }),
     'skills/get': (request) => {
       const uri = readURI(request)
@@ -56,7 +49,6 @@ export function skillsServerExtension(catalog: SkillCatalog): ServerExtension {
         if (file == null) {
           throw new RPCError({ code: INVALID_PARAMS, message: `Resource not found: ${uri}` })
         }
-        // The catalog sets exactly one of `text` or `blob` per file.
         const { text, blob, ...rest } = file
         return text == null ? { ...rest, blob: blob as string } : { ...rest, text }
       },

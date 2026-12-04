@@ -325,7 +325,6 @@ describe('monitor daemon lifecycle (in memory)', () => {
     const response = await post({ typ: 'stream', prc: 'events', rid: 'events' })
     if (response.body == null) throw new Error('Expected SSE body')
     const reader = response.body.getReader()
-    // Drain the bridge's initial SSE comment before waiting for EOF.
     await reader.read()
     const ended = reader.read()
     const secondResponse = await post({ typ: 'stream', prc: 'events', rid: 'second-events' })

@@ -1,15 +1,3 @@
-/**
- * Mokei shared RPC logic for context client and server.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/context-rpc
- * ```
- *
- * @module context-rpc
- */
-
 export {
   RequestTimeoutError,
   type RequestTimeoutErrorParams,

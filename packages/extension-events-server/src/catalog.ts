@@ -13,7 +13,6 @@ import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
 import { createMemoryEventStore, type EventStore } from './store.js'
 
-/** Delivery mechanisms served; webhook is not supported. */
 export type EventTypeDelivery = 'poll' | 'push'
 
 export type EventTypeDefinition = {
@@ -21,41 +20,28 @@ export type EventTypeDefinition = {
   description: string
   inputSchema: Schema
   payloadSchema: Schema
-  /** Default both `poll` and `push`. */
   delivery?: ReadonlyArray<EventTypeDelivery>
-  /** Whether an occurrence matches a subscriber's arguments. Default: always. */
   matches?(args: Record<string, unknown>, data: Record<string, unknown>): boolean
-  /** Authorize a subscriber; throw RPCError Forbidden to refuse. Default: allow. */
   authorize?(args: Record<string, unknown>, auth: RequestAuth | undefined): void | Promise<void>
 }
 
 export type EmitOptions = { eventId?: string; timestamp?: string }
 
-/** Catalog events: `removed` carries the type name and fires before the purge and `listChanged`. */
 export type EventCatalogEvents = { listChanged: undefined; removed: string }
 
 export type EventCatalog = {
-  /** Validate `data` against the type's `payloadSchema` and append an occurrence to the store. */
   emit(name: string, data: Record<string, unknown>, options?: EmitOptions): Promise<EventOccurrence>
-  /** Add or replace an event type; fires list_changed. */
   define(type: EventTypeDefinition): void
-  /**
-   * Remove an event type; fires removed, purges its retained events (if the store implements
-   * `purge`), then fires list_changed. Purge failures are swallowed, and an async purge is not
-   * awaited: a `define` and `emit` of the same name right after may be purged too.
-   */
   remove(name: string): void
   list(): ReadonlyArray<EventType>
   get(name: string): EventTypeDefinition | undefined
   store: EventStore
   events: EventsSource<EventCatalogEvents>
-  /** Validate subscription arguments; throws RPCError `INVALID_PARAMS` (or `NotFound`). */
   validateArguments(name: string, args: Record<string, unknown>): Record<string, unknown>
 }
 
 export type CreateEventCatalogParams = {
   types: ReadonlyArray<EventTypeDefinition>
-  /** Default `createMemoryEventStore()`. */
   store?: EventStore
 }
 
@@ -68,7 +54,6 @@ type Entry = {
   validatePayload: Validator<Record<string, unknown>>
 }
 
-/** Keywords whose value is one schema. */
 const SCHEMA_KEYWORDS = new Set([
   'additionalItems',
   'additionalProperties',
@@ -84,10 +69,8 @@ const SCHEMA_KEYWORDS = new Set([
   'unevaluatedProperties',
 ])
 
-/** Keywords whose value is an array of schemas. */
 const SCHEMA_ARRAYS = new Set(['allOf', 'anyOf', 'oneOf', 'prefixItems'])
 
-/** Keywords whose value maps names to schemas. */
 const SCHEMA_MAPS = new Set([
   '$defs',
   'definitions',
@@ -97,11 +80,6 @@ const SCHEMA_MAPS = new Set([
   'properties',
 ])
 
-/**
- * Whether a schema carries an `x-mcp-header` keyword anywhere. Only schema-bearing keywords are
- * walked (not property names or data keywords like `const`, `enum`); `items` and `dependencies`
- * entries may be arrays.
- */
 function hasHeaderAnnotation(schema: unknown): boolean {
   if (schema == null || typeof schema !== 'object' || Array.isArray(schema)) {
     return false
@@ -167,12 +145,10 @@ function createEntry(definition: EventTypeDefinition): Entry {
   }
 }
 
-/** Plain `{message, path}` issue copies: the originals serialize as `{}` on the wire. */
 function toIssues(issues: ReadonlyArray<{ message: string; path?: ReadonlyArray<unknown> }>) {
   return issues.map((issue) => ({ message: issue.message, path: issue.path }))
 }
 
-/** Creates an event catalog: the event types a server offers, and `emit` to record occurrences. */
 export function createEventCatalog(params: CreateEventCatalogParams): EventCatalog {
   const store = params.store ?? createMemoryEventStore()
   const runtime = createRuntime()
@@ -226,15 +202,12 @@ export function createEventCatalog(params: CreateEventCatalogParams): EventCatal
         return
       }
       emitter.fire('removed', name)
-      // A re-defined type must not replay the removed definition's events to old cursors.
       try {
         const purged = store.purge?.(name)
         if (purged != null) {
           purged.catch(() => {})
         }
-      } catch {
-        // Removal already happened; a failed purge must not undo it.
-      }
+      } catch {}
       listChanged()
     },
 

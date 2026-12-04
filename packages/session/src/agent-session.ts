@@ -41,13 +41,10 @@ import { ToolCallCancelledError, ToolCallTimeoutError, UnknownToolError } from '
 import { genAIAgentInstruments, genAIMetricsEnabled } from './gen-ai-metrics.js'
 import type { ChatTurn } from './session.js'
 
-/** Abort reason set when the per-tool timeout timer fires. */
 const TOOL_TIMEOUT_REASON = Symbol('mokei.tool-timeout')
-/** Abort reason set when the user cancels the active tool call. */
 const TOOL_CANCEL_REASON = Symbol('mokei.tool-cancel')
 const TOOL_SETTLED_REASON = new Error('Tool call settled')
 
-/** `error.type` of agent runs that end without completing; `complete` has none. */
 const FINISH_ERROR_TYPES: Record<AgentFinishReason, string | undefined> = {
   complete: undefined,
   timeout: 'timeout',
@@ -70,38 +67,10 @@ type AgentRunState<T extends ProviderTypes> = {
   activeTool?: AgentToolState
 }
 
-/**
- * Events emitted by AgentSession.
- */
 export type AgentSessionEvents<T extends ProviderTypes = ProviderTypes> = {
   event: AgentEvent<T>
 }
 
-/**
- * AgentSession provides an automatic agent loop that handles
- * chat completion, tool calling, and iteration until completion.
- *
- * @example
- * ```typescript
- * const session = new NodeSession({ providers: { openai: openaiProvider } })
- * await session.addContext({ key: 'db', command: 'mcp-sqlite' })
- *
- * const agent = new AgentSession({
- *   session,
- *   provider: 'openai',
- *   model: 'gpt-4',
- *   toolApproval: 'auto',
- * })
- *
- * // Run to completion
- * const result = await agent.run({ prompt: 'Create a users table' })
- *
- * // Or stream events
- * for await (const event of agent.stream({ prompt: 'Create a users table' })) {
- *   console.log(event.type, event)
- * }
- * ```
- */
 export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Disposer {
   #params: ResolvedAgentParams<T>
   #events: EventEmitter<AgentSessionEvents<T>>
@@ -114,9 +83,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
 
   constructor(params: AgentParams<T>) {
     super({
-      // Active runs abort with the agent. The override stays installed until their tool calls
-      // settle, so a late request from those calls never reaches a later owner. Dispose does not
-      // wait: a consumer paused at a yield could otherwise block it forever.
       dispose: async () => {
         this.#removeElicitationComplete?.()
         this.#releaseElicitationIfIdle()
@@ -126,7 +92,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
 
     const { session } = params
 
-    // Resolve provider from session or use direct instance
     const provider =
       typeof params.provider === 'string'
         ? session.getProvider<T>(params.provider)
@@ -246,40 +211,23 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
     this.#notify(event)
   }
 
-  /** Publish to observers. Observer failures never reach the run. */
   #notify(event: AgentEvent<T>): void {
     void this.#events.emit('event', event).catch(() => undefined)
     try {
       this.#params.onEvent?.(event)
-    } catch {
-      // Ignored: an observer cannot change the run's outcome or event order.
-    }
+    } catch {}
   }
 
-  /**
-   * Event emitter for subscribing to agent events.
-   */
   get events(): EventEmitter<AgentSessionEvents<T>> {
     return this.#events
   }
 
-  /**
-   * Cancel tool calls in flight. With `toolCallID`, only the call with that ID (from its
-   * `tool-call-start` event) is cancelled; without it, every call in flight across all runs is.
-   * Each affected turn continues with its remaining tool calls / iterations. No-op when idle.
-   */
   cancelToolCall(toolCallID?: string): void {
     for (const [controller, id] of this.#toolControllers) {
       if (toolCallID === undefined || id === toolCallID) controller.abort(TOOL_CANCEL_REASON)
     }
   }
 
-  /**
-   * Run the agent to completion with the given prompt.
-   *
-   * @param params - The prompt, optional prior messages, and AbortSignal for cancellation
-   * @returns The final result of agent execution
-   */
   async run(params: AgentRunParams<T>): Promise<AgentResult<T>> {
     let result: AgentResult<T> | undefined
 
@@ -296,12 +244,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
     return result
   }
 
-  /**
-   * Stream agent execution events.
-   *
-   * @param params - The prompt, optional prior messages, and AbortSignal for cancellation
-   * @yields AgentEvent for each stage of execution
-   */
   async *stream(params: AgentRunParams<T>): AsyncGenerator<AgentEvent<T>> {
     const { prompt, messages: priorMessages, signal, conversationID } = params
     const startTime = Date.now()
@@ -318,8 +260,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
       retry,
     } = this.#params
 
-    // The span cannot stay active across yields; inner operations run in `agentContext` instead.
-    // In-process agent: no `gen_ai.provider.name` on the span or its metrics.
     const telemetry = provider.telemetry
     const metricAttributes: Attributes = { 'gen_ai.request.model': model }
     if (name != null) metricAttributes['gen_ai.agent.name'] = name
@@ -342,18 +282,12 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
     let spanOutputTokens = 0
     let inferenceCalls = 0
     let executedToolCalls = 0
-    // Unset in `finally` means the consumer abandoned the stream.
     let outcome: { errorType?: string; message?: string } | undefined
 
-    // Set up timeout
     const timeoutController = new AbortController()
     const timeoutID = setTimeout(() => timeoutController.abort(), timeout)
-    // Tracks the in-flight chat turn so the outer finally can return it if the
-    // consumer abandons this generator mid-stream.
     let activeChatTurn: ChatTurn<T> | null = null
 
-    // Link caller and timeout cancellation to the run, which also aborts when
-    // a consumer abandons the generator.
     const runController = new AbortController()
     const upstreamSignal = signal
       ? AbortSignal.any([signal, timeoutController.signal, this.signal])
@@ -371,14 +305,12 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
     }
 
     try {
-      // Emit start event
       yield emitEvent({
         type: 'start',
         prompt,
         timestamp: Date.now(),
       })
 
-      // Build initial messages
       const messages: Array<Message<T['MessagePart'], T['ToolCall']>> = []
       if (priorMessages != null && priorMessages.length > 0) {
         const hasSystem = priorMessages.some((m) => m.role === 'system')
@@ -391,15 +323,10 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
       }
       messages.push({ source: 'client', role: 'user', text: prompt })
 
-      // Get tools from session
       const tools = session.getToolsForProvider(provider)
       const toolDefinitions = session.contextHost.getCallableTools()
-      // Canonical callable tool names (namespaced IDs), used to reject tool
-      // calls the model hallucinates with an unknown/malformed name before they
-      // reach execution and surface as an opaque error.
       const callableToolNames = new Set(toolDefinitions.map((tool) => tool.name))
 
-      // Tracking
       const eventHistory: Array<AgentEvent<T>> = []
       const allToolCalls: Array<AgentToolCallRecord> = []
       let totalInputTokens = 0
@@ -408,9 +335,7 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
       let currentText = ''
       let finishReason: AgentFinishReason = 'complete'
 
-      // Agent loop
       while (iteration < maxIterations) {
-        // Check for abort
         if (combinedSignal.aborted) {
           if (timeoutController.signal.aborted) {
             yield emitEvent({ type: 'timeout', timestamp: Date.now() })
@@ -423,7 +348,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
 
         iteration++
 
-        // Emit iteration start
         const iterStartEvent = emitEvent({
           type: 'iteration-start',
           iteration,
@@ -432,12 +356,9 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         yield iterStartEvent
         eventHistory.push(iterStartEvent)
 
-        // Call the model via session's streamChatTurn
         let iterationText = ''
         let iterationReasoning = ''
         inferenceCalls++
-        // Retries happen while a pull is pending; queue them so the loop can yield each one
-        // as it happens, without giving up the pull it is waiting on.
         const retries: Array<RetryInfo> = []
         let wakeForRetry: (() => void) | undefined
         const chatTurn = session.streamChatTurn({
@@ -455,21 +376,10 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         })
         activeChatTurn = chatTurn
 
-        // Iterate through chunks, yielding text events in real-time.
-        //
-        // Aborting the turn signal must interrupt the stream even when the
-        // provider has stopped yielding entirely (a model hung mid-stream): in
-        // that case `chatTurn.next()` parks forever waiting for data that never
-        // arrives, so a between-chunk abort check would never run. Race each
-        // pull against the abort signal so a parked read is unblocked the moment
-        // the turn is aborted or times out. On abort we close the provider
-        // stream (releases the reader / HTTP connection) and throw; the catch
-        // below emits the timeout/error event.
         type Pulled = IteratorResult<
           MessagePart<T['MessagePart'], T['ToolCall']>,
           AggregatedMessage<T['ToolCall']>
         >
-        // The pull in flight, kept across retry wake-ups so no chunk is requested twice.
         let pending: Promise<Pulled> | undefined
         const pull = (): Promise<Pulled | { retry: RetryInfo }> => {
           if (combinedSignal.aborted) {
@@ -479,7 +389,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
           }
           const queued = retries.shift()
           if (queued !== undefined) return Promise.resolve({ retry: queued })
-          // The inference span starts on the first pull; parent it on the agent span.
           pending ??= context.with(agentContext, () => chatTurn.next())
           const next = pending
           return new Promise((resolve, reject) => {
@@ -516,7 +425,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
             )
           })
         }
-        // Pull the next chunk, yielding a `retry` event for each retry that happens meanwhile.
         async function* pullChunk(): AsyncGenerator<AgentEvent<T>, Pulled> {
           while (true) {
             const pulled = await pull()
@@ -561,7 +469,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
             } else if (chunk.type === 'done') {
               totalInputTokens += chunk.inputTokens
               totalOutputTokens += chunk.outputTokens
-              // Match the inference span's usage, which includes cached input tokens.
               spanInputTokens +=
                 chunk.inputTokens +
                 (telemetry?.inputTokensExcludeCache
@@ -573,17 +480,10 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
           }
           activeChatTurn = null
         } catch (streamError) {
-          // Best-effort close so the provider releases its reader / HTTP
-          // connection. Fire-and-forget, never awaited: a generator parked on a
-          // read that ignores cancellation would queue `.return()` behind that
-          // never-settling read and deadlock the turn. In production the abort
-          // rejects the read and this settles promptly. Rethrow for the outer
-          // catch to surface as a timeout/error event.
           void chatTurn.return(undefined as never).catch(() => {})
           throw streamError
         }
 
-        // Emit reasoning complete if the model produced any reasoning
         if (iterationReasoning) {
           const reasoningCompleteEvent = emitEvent({
             type: 'reasoning-complete',
@@ -594,11 +494,9 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
           eventHistory.push(reasoningCompleteEvent)
         }
 
-        // Get aggregated message from generator return value
         const aggregated = result.value
         currentText = aggregated.text || currentText
 
-        // Emit text complete if we got text
         if (iterationText) {
           const textCompleteEvent = emitEvent({
             type: 'text-complete',
@@ -609,14 +507,11 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
           eventHistory.push(textCompleteEvent)
         }
 
-        // Add assistant message to history
         messages.push(aggregated)
 
-        // Check for tool calls
         const toolCalls = aggregated.toolCalls
         const hasToolCalls = toolCalls.length > 0
 
-        // Emit iteration complete
         const iterCompleteEvent = emitEvent({
           type: 'iteration-complete',
           iteration,
@@ -626,21 +521,14 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         yield iterCompleteEvent
         eventHistory.push(iterCompleteEvent)
 
-        // If no tool calls, we're done
         if (!hasToolCalls) {
           finishReason = 'complete'
           break
         }
 
-        // Process tool calls
         const toolMessages: Array<ClientToolMessage> = []
 
         for (const toolCall of toolCalls) {
-          // Handle approval. Stream its events as they happen -- the
-          // `tool-call-pending` event must reach the UI *before* the approval
-          // resolves so an interactive prompt can render and the turn signal can
-          // interrupt the wait, rather than buffering every event until after
-          // the user decides.
           const approval = this.#streamToolApproval(
             toolCall,
             toolApproval,
@@ -663,7 +551,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
           }
 
           if (!stepApproved) {
-            // Tool denied - add error message
             toolMessages.push({
               source: 'client',
               role: 'tool',
@@ -674,11 +561,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
               }),
             })
           } else if (!callableToolNames.has(toolCall.name)) {
-            // The model asked for a tool that does not exist (hallucinated or
-            // malformed name). Capture it as a tool-call-error and feed the list
-            // of valid tools back so the model can retry with a real name,
-            // rather than letting execution throw an opaque "Invalid context
-            // tool ID" deep in the host.
             const error = new UnknownToolError({
               toolName: toolCall.name,
               availableTools: [...callableToolNames],
@@ -700,7 +582,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
               text: JSON.stringify({ error: error.message }),
             })
           } else {
-            // Execute tool
             let settled = false
             this.#toolCallsInFlight++
             executedToolCalls++
@@ -713,17 +594,13 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
                 this.#toolCallsInFlight--
                 this.#releaseElicitationIfIdle()
               })
-            // A consumer can abandon the generator while execution is still pending.
             void execution.catch(() => undefined)
             let pending = run.channel.takeAll()
             while (pending.length > 0 || !settled) {
-              // Drain before waiting: an immediate callback may fill the channel
-              // before the generator gets its first turn after starting the call.
               for (const event of pending) {
                 yield event
                 eventHistory.push(event)
               }
-              // A taken batch stays in flight until every yield has resumed.
               run.channel.acknowledge(pending.length)
               if (!settled) await Promise.race([run.channel.waitForEvent(), execution])
               pending = run.channel.takeAll()
@@ -733,7 +610,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
             record.result = execResult.result
             record.error = execResult.error
 
-            // Add result message
             const resultText =
               execResult.error != null
                 ? JSON.stringify({ error: execResult.error.message })
@@ -752,11 +628,9 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
           allToolCalls.push(record)
         }
 
-        // Add tool messages to conversation
         messages.push(...toolMessages)
       }
 
-      // Check if we hit max iterations
       if (iteration >= maxIterations && finishReason === 'complete') {
         const maxIterEvent = emitEvent({
           type: 'max-iterations',
@@ -768,7 +642,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         finishReason = 'max-iterations'
       }
 
-      // Build final result
       const result: AgentResult<T> = {
         text: currentText,
         messages,
@@ -782,7 +655,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
 
       outcome = { errorType: FINISH_ERROR_TYPES[finishReason] }
 
-      // Emit complete event
       const completeEvent: AgentCompleteEvent<T> = {
         type: 'complete',
         result,
@@ -817,8 +689,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
       upstreamSignal.removeEventListener('abort', onUpstreamAbort)
       this.#activeRuns.delete(run)
       run.channel.close()
-      // A consumer that breaks out of this generator leaves the current turn's
-      // provider stream open; return it so the provider releases the reader.
       void activeChatTurn?.return(undefined as never).catch(() => {})
 
       const errorType = outcome === undefined ? 'cancelled' : outcome.errorType
@@ -852,14 +722,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
     }
   }
 
-  /**
-   * Resolve a tool call's approval, yielding lifecycle events as they happen.
-   *
-   * Crucially, the `tool-call-pending` event is yielded *before* the approval
-   * decision is awaited, so an interactive UI can render an approval prompt and
-   * the turn signal can interrupt the wait. The terminal decision is the
-   * generator's return value.
-   */
   async *#streamToolApproval(
     toolCall: FunctionToolCall<unknown>,
     strategy: ToolApprovalStrategy,
@@ -882,16 +744,12 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
     }
 
     if (strategy === 'ask') {
-      // No async approval bridge wired -- refuse so host does not execute a tool
-      // the user never approved. Callers supply a ToolApprovalFn to interactively approve.
       const reason = 'Tool approval required but no handler configured'
       yield emitEvent({ type: 'tool-call-pending', toolCall, timestamp: Date.now() })
       yield emitEvent({ type: 'tool-call-denied', toolCall, reason, timestamp: Date.now() })
       return { approved: false, reason }
     }
 
-    // Custom function: surface the pending state, then await the decision while
-    // letting the turn signal (user cancel / timeout) interrupt the wait.
     const fn = strategy as ToolApprovalFn
     yield emitEvent({ type: 'tool-call-pending', toolCall, timestamp: Date.now() })
     const result = await raceAbort(Promise.resolve(fn({ ...context, toolCall, signal })), signal)
@@ -928,13 +786,9 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
   ): Promise<{ result?: CallToolResult; error?: Error }> {
     const { signal } = run
     const startTime = performance.now()
-    // Set when the call settles: settling tool events waits on the consumer draining the channel.
     let endTime: number | undefined
     let errorType: string | undefined
 
-    // Per-call controller: fires on timeout or user cancel, independent of the turn.
-    // Set up BEFORE emitting tool-call-start so that cancelToolCall() called from
-    // within a tool-call-start handler takes effect on the live controller.
     const callController = new AbortController()
     this.#toolControllers.set(callController, toolCall.id)
     let activeTool: AgentToolState | undefined
@@ -949,13 +803,9 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
       }
       run.activeTool = activeTool
     }
-    // Forward a turn-level abort onto the per-call controller. The listener is
-    // removed in `finally` so listeners don't accumulate on the turn signal
-    // across many sequential tool calls.
     const onTurnAbort = () => {
       callController.abort(signal.reason)
     }
-    // Declared here so `finally` can always clear it.
     let callTimer: ReturnType<typeof setTimeout> | undefined
 
     try {
@@ -963,7 +813,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         callController.abort(TOOL_TIMEOUT_REASON)
       }, this.#params.toolTimeout)
 
-      // Emit start event
       const startEvent: AgentEvent<T> = {
         type: 'tool-call-start',
         toolCall,
@@ -977,7 +826,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         signal.addEventListener('abort', onTurnAbort)
       }
 
-      // Execute via session (handles namespaced tool parsing internally)
       const result = await this.#params.session.executeToolCall({
         toolCall,
         _meta: meta,
@@ -997,8 +845,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
       return { result }
     } catch (error) {
       endTime ??= performance.now()
-      // Discriminate why the call ended. The turn-level signal taking priority
-      // preserves user-abort / turn-timeout semantics (turn ends elsewhere).
       let err: Error
       if (signal.aborted) {
         err = error instanceof Error ? error : new Error(String(error))
@@ -1063,7 +909,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
       if (!run.channel.isDrained() || (activeTool != null && activeTool.settlements.size > 0))
         continue
 
-      // Detach at publication so a terminal observer cannot attribute another request to this call.
       run.activeTool = undefined
       this.#emitElicitationEvent(terminal(), run)
       return
@@ -1071,11 +916,6 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
   }
 }
 
-/**
- * Reject as soon as `signal` aborts, otherwise settle with `promise`. Used to
- * make an otherwise un-cancellable await (e.g. waiting on interactive tool
- * approval) responsive to a turn cancel / timeout.
- */
 function raceAbort<R>(promise: Promise<R>, signal: AbortSignal): Promise<R> {
   if (signal.aborted) {
     return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted'))

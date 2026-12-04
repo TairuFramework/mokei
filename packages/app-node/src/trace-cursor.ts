@@ -1,9 +1,7 @@
-/** Encode the stable pagination boundary shared by trace index and reader. */
 export function encodeTraceCursor(startTime: number, traceID: string): string {
   return Buffer.from(JSON.stringify([startTime, traceID])).toString('base64')
 }
 
-/** Decode a trace pagination boundary, rejecting malformed cursor payloads. */
 export function decodeTraceCursor(cursor: string): [number, string] {
   const decoded: unknown = JSON.parse(Buffer.from(cursor, 'base64').toString('utf8'))
   if (

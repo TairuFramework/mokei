@@ -36,7 +36,6 @@ export type DecisionFlowServerParams = {
   predictor: Predictor | PredictorFactory
   tasks: TaskManager
   flows?: Array<FlowDefinition>
-  /** Wins over `flows` when both are given. */
   registry?: FlowRegistry
   approval: ApprovalHook
   elicitation?: () => boolean
@@ -147,8 +146,6 @@ export async function createDecisionFlowServer(
     }
     const flow = definition as FlowDefinition
     const graph = checked.graphFor({ depth, approved: new Set(approved.tools) })
-    // The run starts before the task exists so its initial state is stored with the task;
-    // the controller links it to the task handle's signal, which tasks/cancel aborts.
     const controller = new AbortController()
     const run = graph.start({
       definition: flow,

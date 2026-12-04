@@ -37,13 +37,11 @@ export async function connectTab(monitor: Monitor, options: TabOptions) {
     await post({ typ: 'send', prc: 'monitor.presence', rid, val: value })
   }
   async function barrier() {
-    // This request follows prior sends through the monitor's shared daemon socket.
     const response = await post({ typ: 'request', prc: 'info', rid: crypto.randomUUID() })
     const result = await response.json()
     if (result.payload.typ === 'error') throw new Error(result.payload.msg)
   }
   async function open() {
-    // A replaced bridge cannot reuse the ended SSE session. Keep the page/client object.
     sessionID = null
     rid = crypto.randomUUID()
     const response = await post({

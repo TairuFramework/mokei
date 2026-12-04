@@ -32,7 +32,6 @@ type Response = {
   result?: Record<string, any>
 }
 
-/** Claims real `2026-07-28` wire methods the core `switch` leaves to an extension. */
 const TEST_EXT: ExtensionDefinition = {
   id: 'test/ext',
   protocolVersions: new Set(['2026-07-28']),
@@ -119,8 +118,6 @@ describe('server extension hook', () => {
     expect(handler).toHaveBeenCalledOnce()
   })
 
-  // The two tests below cover a missing handler; the core fallthrough also answers METHOD_NOT_FOUND
-  // for these methods, so the gate test below is the one that tells the two apart.
   test('extension method without handler is METHOD_NOT_FOUND', async () => {
     const request = setup({ extensions: [extension()] })
     const response = await request('skills/get', { uri: 'skill://x/SKILL.md', ...META })
@@ -128,8 +125,6 @@ describe('server extension hook', () => {
   })
 
   test('hook gate refuses a method the core switch would answer', async () => {
-    // `tools/list` is answered by the core `switch`, so METHOD_NOT_FOUND can only come from the
-    // gate.
     const claimsToolsList: ExtensionDefinition = {
       ...TEST_EXT,
       clientMethods: new Set(['tools/list']),
@@ -283,7 +278,6 @@ describe('server extension hook', () => {
   })
 })
 
-/** Opens a `subscriptions/listen` stream and resolves with the acknowledged filter. */
 async function listen(
   transports: DirectTransports<ServerMessage, ClientMessage>,
   id: number,
@@ -298,12 +292,10 @@ async function listen(
   const ack = await transports.client.read()
   const frame = ack.value as unknown as { method: string; params: { notifications: unknown } }
   expect(frame.method).toBe('notifications/subscriptions/acknowledged')
-  // Registration lands one macrotask after the client reads the ack.
   await new Promise((resolve) => setTimeout(resolve, 0))
   return frame.params.notifications
 }
 
-/** Disposes the server while reading the frames it still writes, until the stream closes. */
 async function drain(
   server: ContextServer,
   transports: DirectTransports<ServerMessage, ClientMessage>,
@@ -351,12 +343,10 @@ describe('extension listen filter keys', () => {
       extensions: [owned],
     })
     cleanup.push(() => shared.dispose())
-    // The hub carries the extension, but this server is not configured with it.
     const { server, transports } = serve({ subscriptionHub: shared })
     const filter = { toolsListChanged: true, eventsListChanged: true }
     expect(await listen(transports, 1, filter)).toEqual({ toolsListChanged: true })
     await hub.current?.notify('eventsListChanged', LIST_CHANGED)
-    // The hub owner ends the stream: the next frame is the terminal, not the notification.
     const ending = shared.endAllGracefully()
     const next = await transports.client.read()
     await ending
@@ -404,7 +394,6 @@ describe('extension listen filter keys', () => {
     const attachHub = vi.fn(() => detach)
     const ext = extension({ attachHub })
 
-    // A server that owns its hub attaches its own extensions, and detaches on dispose.
     const owner = serve({ subscriptions: true, extensions: [ext] })
     expect(attachHub).toHaveBeenCalledOnce()
     await owner.server.dispose()
@@ -413,7 +402,6 @@ describe('extension listen filter keys', () => {
     attachHub.mockClear()
     detach.mockClear()
 
-    // A shared hub attaches once; borrowing servers never attach nor detach.
     const shared = createSubscriptionHub({
       events: new EventEmitter<ServerEvents>(),
       extensions: [ext],

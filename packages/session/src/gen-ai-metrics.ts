@@ -43,7 +43,6 @@ const TOKEN_KINDS: Array<TokenKind> = [
 let instruments: Instruments | undefined
 let instrumentsProvider: MeterProvider | undefined
 
-/** False while no MeterProvider is registered; callers skip building attributes then. */
 export function genAIMetricsEnabled(): boolean {
   return getMokeiMeter(SCOPE) !== createNoopMeter()
 }
@@ -64,7 +63,6 @@ function tokenHistogram(name: string, description: string): Histogram {
   })
 }
 
-// Instruments are bound to a meter; rebuild them when the global MeterProvider changes.
 export function genAIInstruments(): Instruments {
   const provider = metrics.getMeterProvider()
   if (instruments === undefined || provider !== instrumentsProvider) {
@@ -121,7 +119,6 @@ export function recordInferenceUsage(
   const text = { ...attributes, 'gen_ai.token.modality': 'text' }
   for (const kind of TOKEN_KINDS) {
     const value = usage[kind]
-    // Input and output are always reported; the breakdown counters only when present.
     if (value !== undefined && (value > 0 || kind === 'input' || kind === 'output')) {
       counters[kind].add(value, text)
     }

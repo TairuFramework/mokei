@@ -108,9 +108,8 @@ describe('createMemoryEventStore', () => {
     const fresh = await store.read({ name: 'test.event', after: null, limit: 0 })
     expect(fresh).toEqual({ events: [], cursor: null, truncated: false, hasMore: true })
 
-    await store.append(occurrence()) // evicts first
+    await store.append(occurrence())
     const evicted = await store.read({ name: 'test.event', after: null, limit: 0 })
-    // Just before the oldest retained event, never ahead of what tail replays.
     expect(evicted.cursor).toBe(first.cursor)
     expect(evicted.events).toEqual([])
     const unknown = await store.read({ name: 'test.event', after: 'foreign:1', limit: 0 })
@@ -126,7 +125,6 @@ describe('createMemoryEventStore', () => {
     const second = await store.append(occurrence())
     const third = await store.append(occurrence())
     const fourth = await store.append(occurrence())
-    // first and second evicted: events after first were dropped.
     const stale = await store.read({ name: 'test.event', after: first.cursor, limit: 10 })
     expect(stale.truncated).toBe(true)
     expect(stale.events.map((event) => event.cursor)).toEqual([third.cursor, fourth.cursor])
@@ -219,7 +217,6 @@ describe('createMemoryEventStore', () => {
       expect(result.truncated).toBe(true)
       expect(result.events.map((event) => event.cursor)).toEqual([first.cursor, second.cursor])
     }
-    // A forged sequence beyond the last issued one is unknown too.
     const epoch = first.cursor.slice(0, first.cursor.lastIndexOf(':'))
     const forged = await store.read({ name: 'test.event', after: `${epoch}:999`, limit: 10 })
     expect(forged.truncated).toBe(true)
@@ -292,7 +289,6 @@ describe('createMemoryEventStore', () => {
       appended.push(store.append(occurrence()))
     }
     const [start] = await Promise.all(appended)
-    // Not awaited: appended concurrently with opening the tail
     appended.push(store.append(occurrence()))
     const controller = new AbortController()
     const reader = store
@@ -365,7 +361,6 @@ describe('createMemoryEventStore', () => {
     const after = await store.read({ name: 'test.event', after: first.cursor, limit: 10 })
     expect(after.events.map((event) => event.eventId)).toEqual([later.eventId])
     expect(after.truncated).toBe(true)
-    // Cursors stay monotonic across a purge.
     expect(sequence(later.cursor)).toBeGreaterThan(sequence(first.cursor))
   })
 
@@ -419,7 +414,6 @@ describe('createMemoryEventStore', () => {
     const reader = store
       .tail({ name: 'test.event', after: null, signal: controller.signal })
       .getReader()
-    // Reading has started, so the live append evicts an event already delivered
     const received = await readAll(reader, 1)
     appended.push(await store.append(occurrence()))
     received.push(...(await readAll(reader, 1000)))
@@ -436,7 +430,6 @@ describe('createMemoryEventStore', () => {
     const reader = store
       .tail({ name: 'test.event', after: null, signal: controller.signal })
       .getReader()
-    // Opening over a full ring buffers nothing.
     const replayed = await readAll(reader, 5)
     expect(replayed).toHaveLength(5)
     for (let i = 0; i < 5; i++) {

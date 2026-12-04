@@ -1,16 +1,3 @@
-/**
- * Mokei chat session.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/session
- * ```
- *
- * @module session
- */
-
-// Re-export local tool types for convenience
 export type { LocalToolDefinition, LocalToolExecute } from '@mokei/host'
 
 export * from './agent-session.js'

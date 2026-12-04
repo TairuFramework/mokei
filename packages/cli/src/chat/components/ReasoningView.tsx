@@ -4,21 +4,14 @@ import { Box, Text } from 'ink'
 
 import { HANG_WARN_MS } from './ToolCallStatus.js'
 
-/** Number of trailing reasoning lines kept visible (bounds the live height). */
 export const MAX_REASONING_LINES = 6
 
 export type ReasoningViewProps = {
   reasoning: string
   elapsedMs?: number
-  /** When false, show only the thinking status line and hide the reasoning text. */
   showText?: boolean
 }
 
-/**
- * Ephemeral view of the model's reasoning (thinking) while it streams, shown
- * dimmed and capped to the last few lines. Surfaces elapsed time and a hang
- * warning, so reasoning models no longer look stalled while they think.
- */
 export function ReasoningView({ reasoning, elapsedMs, showText = true }: ReasoningViewProps) {
   const stuck = elapsedMs != null && elapsedMs >= HANG_WARN_MS
   const seconds = elapsedMs != null ? `${Math.floor(elapsedMs / 1000)}s` : null

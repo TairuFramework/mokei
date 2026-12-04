@@ -8,7 +8,6 @@ import {
 
 const RETRYABLE_CONNECTION_STATUSES = new Set([408, 429, 500, 502, 503, 504, 529])
 
-/** Decide whether a System One failure should be retried. */
 export function retryableSystemOneError(error: unknown): RetryDecision {
   if (!(error instanceof SystemOneConnectionError)) return false
 

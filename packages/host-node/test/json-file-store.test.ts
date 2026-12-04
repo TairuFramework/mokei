@@ -93,7 +93,6 @@ test('a provably live holder keeps the lock past staleLockMs', async () => {
   })
   await new Promise((resolve) => setTimeout(resolve, 20))
   const write = store.set('k', 'v').then(() => order.push('written'))
-  // Well past staleLockMs: a live holder (this process) must still not be taken over.
   await new Promise((resolve) => setTimeout(resolve, 150))
   expect(order).toEqual(['held'])
   release()

@@ -26,7 +26,6 @@ vi.mock('@mokei/context-client', async (importOriginal) => {
   return await mockClientModule(importOriginal)
 })
 
-/** Exposes the host's loss report so a test can lose a context synchronously. */
 class TestHost extends ContextHost {
   loseNow(key: string): void {
     this.reportLoss(key, this.getContext(key).client, new Error('lost again'))
@@ -57,7 +56,6 @@ function callsOn(client: unknown) {
   return tracked.calls.filter((call) => call.client === client)
 }
 
-/** Loses `k` with the replacement's discovery blocked, so the context stays reconnecting. */
 async function loseBlocked(host: ContextHost) {
   const lost = host.getContext('k').client
   const block = blockNextListTools(lost)
@@ -67,10 +65,6 @@ async function loseBlocked(host: ContextHost) {
   return { lost, release: block.release }
 }
 
-/**
- * Tools whose first call blocks until its server goes away; later calls answer `ok`.
- * `entered` resolves once the first call is running on the server.
- */
 function lossTools(annotations?: { readOnlyHint?: boolean }) {
   const entered = deferred()
   let calls = 0
@@ -172,7 +166,6 @@ describe('call gate', () => {
 
     const aborter = new AbortController()
     const reason = new Error('caller abort')
-    // Listeners run synchronously right after the gate opens: the same tick.
     host.events.on('context:reconnected', () => {
       aborter.abort(reason)
     })
@@ -192,7 +185,6 @@ describe('call gate', () => {
     await host.setup({ key: 'k' })
     await loseBlocked(host)
 
-    // Removed while waiting at the gate.
     const removedCall = host.callTool({ key: 'k', name: 'a', arguments: {} })
     const removedError = removedCall.catch((error: unknown) => error)
     await host.remove('k')
@@ -201,7 +193,6 @@ describe('call gate', () => {
     expect(await removedError).toBeInstanceOf(ContextUnavailableError)
     expect(callsOn(host.getContext('k').client)).toHaveLength(0)
 
-    // Removed and re-added as the gate opens: the waiter wakes on a different registration.
     const { release } = await loseBlocked(host)
     host.events.on('context:reconnected', () => {
       void host.remove('k')
@@ -220,7 +211,6 @@ describe('call gate', () => {
     host.addDirectContext({ key: 'k', config: makeConfig(), reconnect: true })
     await host.setup({ key: 'k' })
     const { release } = await loseBlocked(host)
-    // Time passes between the gate opening and the waiter resuming.
     host.events.on('context:reconnected', () => {
       vi.setSystemTime(Date.now() + 150)
     })
@@ -257,8 +247,6 @@ describe('call gate', () => {
     const host = makeHost()
     host.addDirectContext({ key: 'k', config: makeConfig(), reconnect: true })
     await host.setup({ key: 'k' })
-    // The clock reads 0 at entry, then 99, then 100: a second read before dispatch would
-    // cross the 100 ms deadline after the guard passed.
     const readings = [0, 99, 100]
     const now = vi.spyOn(Date, 'now').mockImplementation(() => readings.shift() ?? 100)
     const outcome = host
@@ -354,7 +342,6 @@ describe('read-only retry', () => {
         .callTool({ key: 'k', name: 'r', arguments: {}, timeout: 30 })
         .catch((e: unknown) => e)
       await entered
-      // The client ends a timed-out exchange as cancelled; the timeout is the signal's reason.
       const thrown = await error
       expect(thrown).toBe(callsOn(lost)[0]?.error)
       expect(thrown).not.toBeInstanceOf(TransportClosedError)
@@ -392,8 +379,6 @@ describe('read-only retry', () => {
       host.addDirectContext({ key: 'k', config: makeConfig(tools), reconnect: true })
       await host.setup({ key: 'k' })
       const lost = host.getContext('k').client
-      // Stands in for a server that returned a task before the loss: the client maps the
-      // transport loss to TaskInterruptedError (covered in @mokei/context-client).
       tracked.mapCallTool = (client, outcome) =>
         client === lost
           ? outcome.catch((cause: unknown) => {

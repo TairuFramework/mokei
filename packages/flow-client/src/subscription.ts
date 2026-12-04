@@ -8,27 +8,17 @@ type Waiter = {
 
 export type EventQueue = {
   subscription: FlowSubscription
-  /** Delivers an event to the consumer, or buffers it; ignored once closed or failed. */
   push(event: FlowEvent): void
-  /** Ends the subscription with `error`, delivered once after buffered events, then done. */
   fail(error: FlowControlError): void
   isOpen(): boolean
-  /** The failure when it is all that is left to deliver (no buffered events), else undefined. */
   undeliveredFailure(): FlowControlError | undefined
 }
 
 export type EventQueueParams = {
-  /** Called once when the subscription closes or fails, to release the underlying source. */
   teardown: () => void
-  /** Aborting it closes the subscription: iteration ends as done. */
   signal?: AbortSignal
 }
 
-/**
- * Single-consumer subscription lifecycle shared by every `FlowControl` adapter: events are
- * buffered until read, a failure surfaces once after buffered events and further reads are done,
- * and `close` (or the signal aborting) ends iteration and discards what is left.
- */
 export function createEventQueue(params: EventQueueParams): EventQueue {
   const { signal } = params
   const buffer: Array<FlowEvent> = []
@@ -46,7 +36,6 @@ export function createEventQueue(params: EventQueueParams): EventQueue {
 
   function close() {
     if (state === 'closed') return
-    // A failed subscription is already torn down; closing it discards what it still holds.
     if (state === 'open') teardown()
     state = 'closed'
     buffer.length = 0
@@ -59,8 +48,6 @@ export function createEventQueue(params: EventQueueParams): EventQueue {
     state = 'failed'
     failure = error
     teardown()
-    // Buffered events are still delivered before the failure surfaces; a pending waiter
-    // implies an empty buffer, so it receives the failure and later reads are done.
     const pending = waiters.splice(0)
     if (pending.length > 0) failure = undefined
     for (const waiter of pending) waiter.reject(error)
@@ -79,7 +66,6 @@ export function createEventQueue(params: EventQueueParams): EventQueue {
       if (event != null) return Promise.resolve({ done: false, value: event })
       if (failure != null) {
         const error = failure
-        // Surface the failure once, then behave as a finished iterator.
         failure = undefined
         return Promise.reject(error)
       }

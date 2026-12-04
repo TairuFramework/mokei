@@ -246,7 +246,6 @@ describe('per-request elicit', () => {
   })
 
   describe('closing while a handler waits', () => {
-    // Answers only once its signal aborts, so the flow settles only if closing aborts it.
     function pendingElicit() {
       const received = Promise.withResolvers<AbortSignal>()
       const elicit: ElicitHandler = ({ signal }) => {

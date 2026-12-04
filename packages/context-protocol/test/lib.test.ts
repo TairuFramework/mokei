@@ -87,11 +87,6 @@ describe('Core RPC Schema Structures', () => {
     expect(response.properties.jsonrpc.const).toBe('2.0')
   })
 
-  // JSON-RPC 2.0 leaves `error.data` entirely to the server, and the official SDK types it as
-  // `unknown`. A validator that only admitted objects there dropped every other shape, and a
-  // *dropped* inbound response is worse than a rejected one: the RPC read loop discards it
-  // silently and the caller of the request it answers waits forever, since no timeout covers an
-  // ordinary request. Both revisions share this schema, so both must accept all of these.
   test.each([
     ['an object', { a: 1 }],
     ['a string', 'only 2025-11-25'],
@@ -110,8 +105,6 @@ describe('Core RPC Schema Structures', () => {
     }
   })
 
-  // The widening above must not have turned `error` into "anything": `code` and `message` are
-  // required by JSON-RPC itself, and a frame missing them is genuinely unroutable.
   test.each([
     ['no code', { message: 'nope' }],
     ['a non-numeric code', { code: 'x', message: 'nope' }],
@@ -201,7 +194,6 @@ describe('Tool Capabilities', () => {
   })
 
   test('tool list request should support pagination', async () => {
-    // Should extend paginatedRequest
     expect(listToolsRequest.allOf).toBeDefined()
     expect(listToolsRequest.allOf[1].properties.method.const).toBe('tools/list')
   })
@@ -326,7 +318,6 @@ describe('Client and Server Message Types', () => {
   test('client messages should include all request types', async () => {
     expect(clientMessage.anyOf).toBeDefined()
 
-    // Check for key client request methods
     const methods = []
     for (const schema of clientMessage.anyOf) {
       if (
@@ -347,7 +338,6 @@ describe('Client and Server Message Types', () => {
   test('server messages should include all response types', async () => {
     expect(serverMessage.anyOf).toBeDefined()
 
-    // Check for key server request methods
     const methods = []
     for (const schema of serverMessage.anyOf) {
       if (
@@ -359,13 +349,9 @@ describe('Client and Server Message Types', () => {
       }
     }
 
-    // Server messages can be either requests or responses
-    // If methods is empty, it might be because server messages have a different structure
     if (methods.length === 0) {
-      // Check if we have the expected message types in the union
       expect(serverMessage.anyOf.length).toBeGreaterThan(0)
     } else {
-      // Otherwise check for specific server request methods
       expect(methods).toContain('roots/list')
       expect(methods).toContain('sampling/createMessage')
     }

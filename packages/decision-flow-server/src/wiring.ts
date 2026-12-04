@@ -38,7 +38,6 @@ export type AddDecisionFlowParams = {
   taskTTLMs?: number | null
 }
 
-/** Flow details are present for checked flow runs and absent for other tool calls. */
 export type FlowApprovalRequest = ToolApprovalRequest & {
   flow?: { id?: string; name: string; inline: boolean; tools: Array<string> }
 }
@@ -59,7 +58,6 @@ export type DecisionFlowWiring = {
     arguments: Record<string, JSONValue>
   }): Promise<AuthorizeResult>
   check(definition: unknown): Promise<FlowCheckResult>
-  /** Always returns a function, so AgentSession emits tool-call-pending before every tool call, including for 'auto'. */
   wrapApproval(strategy: FlowApprovalStrategy): ToolApprovalStrategy
   dispose(): Promise<void>
 }
@@ -91,7 +89,6 @@ function applyStrategy(
   return strategy(request)
 }
 
-/** Attach a decision-flow MCP context and its one-call approval bridge to a session. */
 export async function addDecisionFlow(
   session: Session,
   params: AddDecisionFlowParams,

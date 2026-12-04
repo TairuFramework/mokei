@@ -89,7 +89,6 @@ describe('createEventsClient', () => {
     catalog.define({ ...ORDER, name: 'order.shipped' })
     await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1))
 
-    // A listen reopened after a list change (discovery reset) still carries the key.
     await client.subscribeResource({ uri: 'test://a' })
     await vi.waitFor(() => {
       expect(client.subscriptionFilter).toMatchObject({

@@ -10,12 +10,7 @@ export type SSEWriterParams = {
   streamID: string
   replayBufferSize: number
   onEvent?: (event: SSEEvent) => void
-  /** Optional logger (defaults to the `mokei:http-server` logger) */
   logger?: Logger
-  /**
-   * Optional teardown hook from {@link createSSEStream}, called by {@link close} to release a
-   * write parked on backpressure so closing does not wedge behind it.
-   */
   release?: () => void
 }
 
@@ -31,10 +26,6 @@ export class SSEWriter {
   #onEvent: ((event: SSEEvent) => void) | undefined
   #logger: Logger
   #release: (() => void) | undefined
-  // While set, live events ({@link writeEvent}) wait on this before writing. A resuming GET
-  // stream is published to the session before its replay snapshot finishes; the gate holds any
-  // live server message that arrives in that window so it lands after the replay, never
-  // interleaved into it and never dropped.
   #liveGate: Promise<void> | undefined
 
   constructor(params: SSEWriterParams) {
@@ -51,13 +42,6 @@ export class SSEWriter {
     return this.#streamID
   }
 
-  /**
-   * Hold back live events ({@link writeEvent}) until `gate` settles, without holding back priming
-   * or replay ({@link writeRawEvent}) writes. Lets a resuming GET stream be published to the
-   * session up front -- so it closes a superseding GET and receives (rather than drops) live
-   * traffic -- while still ordering that traffic after the replay snapshot. The gate's rejection is
-   * swallowed: a failed replay releases live traffic rather than wedging the stream.
-   */
   deferLiveWritesUntil(gate: Promise<unknown>): void {
     this.#liveGate = gate.then(
       () => {},
@@ -84,19 +68,12 @@ export class SSEWriter {
     if (this.#closed) return
     const id = this.#nextID()
     const event: SSEEvent = { id, data: '' }
-    // Priming events carry no payload and are not recorded in the session
-    // replay index (no #onEvent) -- they exist only to open the stream.
     this.#pushToBuffer(event)
     await this.#writer.write(`id: ${id}\ndata: \n\n`)
   }
 
   async writeEvent(params: { data: string }): Promise<void> {
     if (this.#closed) return
-    // Assign the id and record the event (replay buffer + session replay index) BEFORE the gate.
-    // A resuming GET publishes its stream and gates live writes until its replay snapshot is
-    // written; if that stream is superseded and closed while this write is still gated, its wire
-    // delivery is dropped. Recording here keeps the event recoverable by a later resumption
-    // regardless. The id is fixed now so the wire frame (if it lands) matches the recorded entry.
     const id = this.#nextID()
     const event: SSEEvent = { id, data: params.data }
     this.#pushToBuffer(event)
@@ -108,11 +85,6 @@ export class SSEWriter {
     await this.#writer.write(`id: ${id}\ndata: ${params.data}\n\n`)
   }
 
-  /**
-   * Replay a previously-recorded event onto this stream, preserving its
-   * original id. Does not buffer it or record it in the session replay
-   * index -- the event already lives there under its original id.
-   */
   async writeRawEvent(event: SSEEvent): Promise<void> {
     if (this.#closed) return
     await this.#writer.write(`id: ${event.id}\ndata: ${event.data}\n\n`)
@@ -143,15 +115,9 @@ export class SSEWriter {
     return result
   }
 
-  /**
-   * Close synchronously for teardown callers. An already-faulted writer can reject
-   * `close()`; catch and log it to avoid a Node unhandled-rejection crash.
-   */
   close(): void {
     if (this.#closed) return
     this.#closed = true
-    // Release a write parked on backpressure first, so `writer.close()` is not serialised behind
-    // one that no reader will ever wake.
     this.#release?.()
     void this.#writer.close().catch((error: unknown) => {
       this.#logger.warn('Failed to close SSE stream', {

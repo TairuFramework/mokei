@@ -20,7 +20,6 @@ export function SchemaForm({ title, fields, onSubmit, onCancel, onInvalid }: Sch
   const values = useRef<Record<string, unknown>>({})
   const cancelled = useRef(false)
 
-  // Esc reaches this handler and the active card's; the card's answer is deferred so Esc wins.
   useInput((_input, key) => {
     if (key.escape && !cancelled.current) {
       cancelled.current = true
@@ -132,7 +131,6 @@ export type FormRunnerProps = Omit<SchemaFormProps, 'onSubmit' | 'onCancel'> & {
   onDone: (values: Record<string, unknown> | undefined) => void
 }
 
-/** Runs a `SchemaForm` inside `runInk`: reports the outcome, then exits the app. */
 export function FormRunner({ onDone, ...props }: FormRunnerProps) {
   const { exit } = useApp()
   const finish = (values: Record<string, unknown> | undefined) => {

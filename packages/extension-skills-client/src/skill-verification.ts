@@ -12,7 +12,6 @@ import {
 } from '@mokei/extension-skills'
 import { fromB64 } from '@sozai/codec'
 
-/** Why {@link SkillVerificationError} refused a skill entry or file. */
 export type SkillVerificationReason =
   | 'invalid-entry'
   | 'limits'
@@ -24,16 +23,11 @@ export type SkillVerificationReason =
 
 export type SkillVerificationErrorParams = {
   reason: SkillVerificationReason
-  /** The entry or file URI the check failed on. */
   uri: string
   message: string
   cause?: unknown
 }
 
-/**
- * Thrown when a skill entry held by the caller, or a file read against it, fails verification.
- * Skill file content is never returned without passing these checks.
- */
 export class SkillVerificationError extends Error {
   #reason: SkillVerificationReason
   #uri: string
@@ -54,12 +48,10 @@ export class SkillVerificationError extends Error {
   }
 }
 
-/** A skill file whose bytes were verified against the entry the caller holds. */
 export type SkillFile = {
   uri: string
   mimeType?: string
   bytes: Uint8Array
-  /** UTF-8 decode of `bytes`, present only when the server sent the file as text. */
   text?: string
 }
 
@@ -82,11 +74,6 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
-/**
- * The entry URI must name a `SKILL.md` directly inside a directory named after the skill. Checked
- * before any root-relative check: a one-segment URI such as `skill://SKILL.md` has no skill
- * directory, and its "root" would admit every URI of the scheme.
- */
 function checkEntryURI(uri: string, name: string): void {
   if (!isValidSkillURI(uri)) {
     fail('invalid-entry', uri, `Skill entry URI ${uri} is not a valid skill URI`)
@@ -101,11 +88,6 @@ function checkEntryURI(uri: string, name: string): void {
   }
 }
 
-/**
- * Checks a skill entry received from a server before anything is counted or read: types are not
- * trusted, so every field is checked at runtime. Throws {@link SkillVerificationError} with reason
- * `'invalid-entry'` for a malformed entry, or `'limits'` for one over {@link SKILL_LIMITS}.
- */
 export function checkSkillEntry(entry: Skill): void {
   const value: unknown = entry
   if (!isRecord(value) || typeof value.uri !== 'string') {
@@ -161,10 +143,6 @@ export function checkSkillEntry(entry: Skill): void {
   }
 }
 
-/**
- * The manifest record for `uri` in a checked entry, or `null` for a `'dynamic'` entry, which
- * admits any URI within the skill root. Throws reason `'unlisted'` otherwise.
- */
 export function listedSkillFile(entry: Skill, uri: string): SkillResource | null {
   if (entry.resources === 'dynamic') {
     if (!isWithinSkill(entry.uri, uri)) {
@@ -179,7 +157,6 @@ export function listedSkillFile(entry: Skill, uri: string): SkillResource | null
   return listed
 }
 
-/** The raw bytes of the single content entry for `uri`, picked strictly. */
 function contentBytes(
   result: ReadResourceResult,
   uri: string,
@@ -212,10 +189,6 @@ function contentBytes(
   }
 }
 
-/**
- * Verifies a `resources/read` result for `uri` against a checked entry and its manifest record
- * (`null` for a dynamic entry), returning only values derived from the verified bytes.
- */
 export async function verifySkillFile(
   entry: Skill,
   uri: string,

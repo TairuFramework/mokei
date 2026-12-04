@@ -14,9 +14,7 @@ const START_TIMEOUT_MS = 30_000
 const START_POLL_MS = 100
 const DAEMON_ENTRY = fileURLToPath(new URL('../daemon-entry.js', import.meta.url))
 
-/** Rejects when the signal aborts or the deadline passes, even if `work` never settles. */
 function bounded<T>(work: Promise<T>, signal: AbortSignal, deadline: number): Promise<T> {
-  // raceAttempt never calls `fn` once aborted or past the deadline, so `work` needs its own handler.
   work.catch(() => {})
   return raceAttempt({ fn: () => work, signal, deadline }).catch((error: unknown) => {
     if (signal.aborted && error === signal.reason) {
@@ -32,7 +30,6 @@ function bounded<T>(work: Promise<T>, signal: AbortSignal, deadline: number): Pr
 }
 
 async function waitReady({ socketPath, signal }: DaemonCommandContext) {
-  // Readiness gets its own budget after the factory's socket startup budget.
   const deadline = Date.now() + START_TIMEOUT_MS
   if (!(await isSocketLive(socketPath))) {
     await waitForSocket(socketPath, {
@@ -43,7 +40,6 @@ async function waitReady({ socketPath, signal }: DaemonCommandContext) {
   try {
     let info = await bounded(connection.client.request('info'), signal, deadline)
     while (info.flowService.state === 'starting') {
-      // `bounded` reports the abort; the delay's own AbortError is not needed.
       await bounded(
         delay(START_POLL_MS, undefined, { signal }).catch(() => {}),
         signal,

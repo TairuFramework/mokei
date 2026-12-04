@@ -17,7 +17,7 @@ import {
   TaskInputWithdrawnError,
 } from './errors.js'
 import type { ListenHandle, OpenListen } from './subscriptions.js'
-import type { ElicitHandler, PerRequestElicit } from './types.js'
+import type { ElicitHandler } from './types.js'
 
 const TASK_LISTEN_ACK_TIMEOUT_MS = 3_000
 const MAX_TIMER_MS = 2_147_483_647
@@ -28,11 +28,6 @@ export type WaitForTaskParams = {
   onStatus?: (status: DetailedTask) => void
   toolName?: string
   cancelOnAbort?: boolean
-  /**
-   * Answers this task's `elicitation/create` input requests, as {@link PerRequestElicit}. With
-   * several waiters on one task, the oldest live waiter's handler answers; a waiter that leaves
-   * stops receiving input.
-   */
   elicit?: ElicitHandler
 }
 
@@ -50,11 +45,9 @@ export type TaskWaiterParams = {
   ) => Promise<InputResponse>
   validate: (result: CallToolResult, toolName: string) => CallToolResult
   delay?: (ms: number, signal: AbortSignal) => Promise<void>
-  /** Clock used to detect task expiry, defaults to `Date.now`. */
   now?: () => number
 }
 
-/** Listeners run synchronously; `status` listeners catch their own errors. */
 type TaskEntryEvents = { changed: undefined; status: DetailedTask }
 
 type TaskEntry = {
@@ -71,7 +64,6 @@ type TaskEntry = {
   inputs: Record<string, InputRequest>
   dispatched: Set<string>
   inFlight: Map<string, AbortController>
-  /** Live waiters' per-request handlers, oldest first; task input goes to the first. */
   elicits: Array<ElicitHandler>
   deadline?: number
   inputError?: Error
@@ -90,8 +82,6 @@ export class TaskWaiter {
     const entry = this.#acquire(params.taskID)
     if (params.elicit != null) entry.elicits.push(params.elicit)
     let statusError: unknown
-    // Server `lastUpdatedAt` is strictly monotonic, so a snapshot no newer than the last one
-    // reported (a push followed by a read of the same revision) is a duplicate.
     let reported: string | undefined
     const notifyStatus = (status: DetailedTask) => {
       if (reported != null && status.lastUpdatedAt <= reported) return
@@ -173,17 +163,13 @@ export class TaskWaiter {
       if (params.signal?.aborted && params.cancelOnAbort) {
         try {
           await this.#params.request('tasks/cancel', { taskId: params.taskID })
-        } catch {
-          // Preserve the caller's abort reason.
-        }
+        } catch {}
         throw params.signal.reason
       }
       if (error instanceof TaskInputUnavailableError && params.cancelOnAbort) {
         try {
           await this.#params.request('tasks/cancel', { taskId: params.taskID })
-        } catch {
-          // Preserve the unavailable-input error.
-        }
+        } catch {}
       }
       throw error
     } finally {
@@ -312,10 +298,6 @@ export class TaskWaiter {
     return true
   }
 
-  /**
-   * Runs one wait stretch, racing it against the task's expiry deadline. Resolves true when the
-   * deadline timer won, so the caller re-reads the task to learn whether it is gone.
-   */
   async #stretch(
     entry: TaskEntry,
     pollIntervalMs: number | undefined,
@@ -333,12 +315,9 @@ export class TaskWaiter {
       }
     }
     const remaining = entry.deadline - (this.#params.now ?? Date.now)()
-    // Past the deadline yet still readable: the server is late to evict, so re-read no faster
-    // than the poll floor rather than spinning.
     const wait = remaining > 0 ? remaining : Math.max(250, pollIntervalMs ?? 1000)
     let timer: ReturnType<typeof setTimeout> | undefined
     const expiry = new Promise<boolean>((resolve) => {
-      // A timer past the 32-bit limit would fire at once; firing early only re-reads and re-arms.
       timer = setTimeout(() => resolve(true), Math.min(wait, MAX_TIMER_MS))
     })
     try {
@@ -370,7 +349,6 @@ export class TaskWaiter {
     })
   }
 
-  /** A `Task not found` rejection at or after the task's finite TTL deadline means it expired. */
   #expiredNotFound(entry: TaskEntry, error: unknown): boolean {
     return (
       error instanceof RPCError &&
@@ -407,8 +385,6 @@ export class TaskWaiter {
         .fulfil(key, request, signal, entry.elicits[0])
         .then(async (response) => {
           if (signal.aborted || !Object.hasOwn(entry.inputs, key)) return
-          // The handler has answered: a snapshot that no longer lists the key (typically the
-          // server accepting this very answer) must not abort it as withdrawn.
           if (entry.inFlight.get(key) === own) entry.inFlight.delete(key)
           try {
             await this.#params.request('tasks/update', {

@@ -16,7 +16,6 @@ import { ROOT_CONTEXT, type SpanContext } from '@opentelemetry/api'
 
 import type { ContextTransport } from './types.js'
 
-/** The protocol revision is unresolved (and the getter throws) while an `'auto'` probe is pending. */
 export function currentProtocolVersion(client: ContextClient): string | undefined {
   try {
     return client.protocolVersion
@@ -35,9 +34,7 @@ export function networkInfo(transport: ContextTransport, url?: string): NetworkI
     info.serverAddress = parsed.hostname.replace(/^\[|\]$/g, '')
     info.serverPort =
       parsed.port === '' ? (parsed.protocol === 'https:' ? 443 : 80) : Number(parsed.port)
-  } catch {
-    // Unparseable URL: keep transport-level attributes only.
-  }
+  } catch {}
   return info
 }
 
@@ -49,22 +46,15 @@ export type StartContextSpanParams = {
   url?: string
   payloads?: PayloadCapture
   parentFrom?: TraceParentFrom
-  /** Set when the client replaces a lost one: links to its span and records the attempt. */
   reconnect?: { link?: SpanContext; attempt: number }
 }
 
 export type ContextSpan = {
   spanContext: SpanContext
-  /** Ends the span and records the session metric; only the first call acts. */
   settle: (reason: TerminationReason) => void
-  /** Listener for the client's `initialized` event; a no-op once settled. */
   onInitialized: (result: InitializeResult) => void
 }
 
-/**
- * Starts a client's `mcp.context` span and sets the client's tracing on it. The span is a trace
- * root, ended by `settle` with the session metric.
- */
 export function startContextSpan(params: StartContextSpanParams): ContextSpan {
   const { key, client, transport, httpTransport, url, reconnect } = params
   const network = networkInfo(transport, url)

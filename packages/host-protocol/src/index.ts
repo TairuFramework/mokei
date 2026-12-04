@@ -1,15 +1,3 @@
-/**
- * Mokei Host protocol.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/host-protocol
- * ```
- *
- * @module host-protocol
- */
-
 import type { AnyClientMessageOf, AnyServerMessageOf, ProtocolDefinition } from '@enkaku/protocol'
 import type { FromSchema, Schema } from '@sozai/schema'
 
@@ -299,7 +287,6 @@ const settledResultSchema = {
   additionalProperties: false,
 } as const satisfies Schema
 
-/** Every `type` the `events` stream can send. */
 export const HOST_EVENT_TYPES = hostEventSchema.anyOf.map(
   (variant) => variant.properties.type.const,
 ) as ReadonlyArray<HostEvent['type']>
@@ -307,7 +294,6 @@ export const HOST_EVENT_TYPES = hostEventSchema.anyOf.map(
 export const eventsParamSchema = {
   type: 'object',
   properties: {
-    /** Only send events of these types. Absent sends every event. */
     types: { type: 'array', items: { type: 'string' } },
   },
   additionalProperties: false,
@@ -350,8 +336,8 @@ export const protocol = {
       required: ['command'],
       additionalProperties: false,
     },
-    send: { type: 'object' }, // clientMessage
-    receive: { type: 'object' }, // serverMessage
+    send: { type: 'object' },
+    receive: { type: 'object' },
   },
   'flows.list': {
     type: 'request',

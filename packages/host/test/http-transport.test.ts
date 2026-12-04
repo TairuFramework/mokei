@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { ContextHost, DEFAULT_HTTP_TIMEOUT } from '../src/index.js'
 
-// Mock fetch globally
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
@@ -28,7 +27,6 @@ describe('HTTP Context Utilities', () => {
     test('adds basic auth header', () => {
       const auth: HTTPAuthOptions = { type: 'basic', username: 'user', password: 'pass' }
       const headers = buildHTTPHeaders({ auth })
-      // btoa('user:pass') = 'dXNlcjpwYXNz'
       expect(headers.Authorization).toBe('Basic dXNlcjpwYXNz')
     })
 
@@ -71,7 +69,6 @@ describe('ContextHost.addHTTPContext', () => {
   test('creates HTTP context', async () => {
     const host = new ContextHost()
 
-    // The client creation doesn't make any HTTP calls
     const client = await host.addHTTPContext({
       key: 'remote',
       url: 'https://mcp.example.com/api',
@@ -98,7 +95,6 @@ describe('ContextHost.addHTTPContext', () => {
   })
 
   test('removes HTTP context', async () => {
-    // Mock DELETE for session cleanup
     mockFetch.mockResolvedValue({
       ok: true,
       status: 200,

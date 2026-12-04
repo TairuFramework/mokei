@@ -44,7 +44,6 @@ export async function pruneRuns(params: {
           continue
         }
       }
-      // Keep the run until its cascade finishes so a later pass can resume it.
       if (run.traceID !== undefined) {
         const deleted = await traceStore.deleteTraces([run.traceID])
         counts.spans += deleted.spans

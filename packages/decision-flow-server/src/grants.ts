@@ -17,7 +17,6 @@ type Grant = {
   expiresAt: number
 }
 
-/** Issue and atomically consume short-lived approval grants. */
 export function createGrantStore(options: { now?: () => number; ttlMs?: number } = {}): GrantStore {
   const now = options.now ?? Date.now
   const ttlMs = options.ttlMs ?? 300_000

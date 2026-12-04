@@ -11,14 +11,12 @@ export class UnsupportedSchemaError extends Error {
 
 export type FieldValidation = { value?: unknown; error?: string; skip?: boolean }
 
-/** Converts an elicitation form schema into ordered form fields. */
 export function parseElicitationForm(schema: unknown): Array<ElicitFormField> {
   const result = elicitFormFields(schema)
   if (!result.ok) throw new UnsupportedSchemaError({ reason: result.reason })
   return result.fields
 }
 
-/** Validates raw text entered for a field. */
 export function validateFieldInput(field: ElicitFormField, raw: string): FieldValidation {
   const label = field.title ?? field.name
   if (raw === '') {

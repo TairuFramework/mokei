@@ -29,7 +29,6 @@ export function nestSpans(spans: Array<StoredSpan>): Array<SpanTreeNode> {
     }
   }
   for (const root of roots) visit(root)
-  // Flatten unreachable components so parent cycles cannot enter the tree.
   for (const node of nodes) {
     if (!seen.has(node)) roots.push(node)
   }

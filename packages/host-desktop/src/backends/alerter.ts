@@ -13,29 +13,14 @@ import {
   unexpectedExit,
 } from './types.js'
 
-/**
- * How long a notification stays clickable. alerter keeps running until the user interacts, and
- * removes the notification when it exits, so this bounds both: long enough to come back from a
- * short break and click it in Notification Center, short enough that idle notifications do not
- * pile up live processes.
- */
 export const ALERTER_NOTIFY_TIMEOUT_SECONDS = 600
-/** alerter prints nothing until interaction: still running after this long counts as delivered. */
 export const ALERTER_DELIVERY_MS = 1000
-/** Runner timeout margin over the native timeout, so the native timeout reports first. */
 const ALERTER_EXIT_GRACE_MS = 10_000
 
 const ALERTER_COMMA_REASON = 'alerter cannot show a choice label containing a comma'
 const ALERTER_DASH_REASON =
   'alerter cannot show a value starting with "-", which it could read as an option'
 
-/**
- * Whether alerter can show the request.
- *
- * - alerter takes `--actions` as a comma-separated list, so a label containing `,` cannot be shown.
- * - alerter has no `--` terminator, so an option value starting with `-` (title, text, reply
- *   default or the actions list) could be parsed as an option.
- */
 export function alerterCanShow(request: AskRequest): { ok: true } | { ok: false; reason: string } {
   const labels = (request.choices ?? []).map((choice) => choice.label)
   if (labels.some((label) => label.includes(','))) {
@@ -53,7 +38,6 @@ export function alerterCanShow(request: AskRequest): { ok: true } | { ok: false;
   return { ok: true }
 }
 
-/** Whether alerter can show the notification without reading a value as an option. */
 export function alerterCanNotify(
   request: NotifyRequest,
   group?: string,
@@ -85,7 +69,6 @@ export function buildAlerterNotifyArgs(
   return args
 }
 
-/** Whether the user clicked the notification body or its action button. */
 export function parseAlerterNotifyResult(result: RunResult): boolean {
   if (result.timedOut) {
     return false
@@ -99,7 +82,6 @@ export function parseAlerterNotifyResult(result: RunResult): boolean {
   } catch (cause) {
     throw new Error('alerter printed output that is not valid JSON', { cause })
   }
-  // `closed`, `timeout` and a replaced notification (reported as `closed`) are not clicks
   return output.activationType === 'contentsClicked' || output.activationType === 'actionClicked'
 }
 
@@ -120,14 +102,12 @@ async function notifyWithAlerter(
     },
   )
   const clicked = exit.then(parseAlerterNotifyResult)
-  // After delivery, a failure or kill only means the notification is gone
   void clicked
     .then((wasClicked) => {
       if (wasClicked) onClick?.()
     })
     .catch(() => {})
   try {
-    // An option error exits at once; a shown notification keeps alerter running
     await Promise.race([
       clicked.then(() => undefined),
       sleep(Math.min(ALERTER_DELIVERY_MS, timeoutMs), signal),

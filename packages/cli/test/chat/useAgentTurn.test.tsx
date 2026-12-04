@@ -122,8 +122,6 @@ describe('useAgentTurn', () => {
             timestamp: 1,
           } as never
         } else {
-          // `useAgentTurn` swallows errors thrown from the stream, so record the
-          // messages it passed in and assert on them once the turn has settled.
           secondTurnMessages.push(...(params.messages ?? []))
           yield { type: 'start', prompt: 'hi2', timestamp: 2 } as never
           yield {
@@ -199,7 +197,6 @@ describe('useAgentTurn', () => {
           toolCall: { id: '1', name: 'ns:tool', arguments: '{}' },
           timestamp: 1,
         } as never
-        // Hold the turn open so agentRef is still set when we cancel.
         await gate
       },
       cancelToolCall() {
@@ -212,7 +209,6 @@ describe('useAgentTurn', () => {
     let submitPromise!: Promise<void>
     await act(async () => {
       submitPromise = hook.current().submit('hi')
-      // Let the generator reach `await gate`.
       await new Promise((resolve) => setTimeout(resolve))
     })
 

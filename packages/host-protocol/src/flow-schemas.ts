@@ -1,6 +1,5 @@
 import type { FromSchema, Schema } from '@sozai/schema'
 
-// Every wire schema carries this definition so nested JSON references resolve at its root.
 export const jsonDefinitions = {
   json: {
     anyOf: [
@@ -14,7 +13,6 @@ export const jsonDefinitions = {
   } satisfies Schema,
 } as const
 
-// Widen recursive values for inference while retaining recursive validation on the wire.
 const jsonValueSchema: { $ref: string } = { $ref: '#/definitions/json' }
 export const jsonObjectSchema = {
   type: 'object',

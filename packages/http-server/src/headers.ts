@@ -9,12 +9,6 @@ const BASE64_SENTINEL_PREFIX = '=?base64?'
 const BASE64_SENTINEL_SUFFIX = '?='
 const BASE64_CANONICAL = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 
-/**
- * Decodes an `Mcp-Name` or `Mcp-Param-*` header value. A value wrapped in the
- * `=?base64?…?=` sentinel is decoded as UTF-8; any other value is returned as-is. Returns
- * `undefined` for a sentinel whose payload is not canonical Base64 or not valid UTF-8, which a
- * server must reject.
- */
 export function decodeHeaderValue(value: string): string | undefined {
   if (
     value.length < BASE64_SENTINEL_PREFIX.length + BASE64_SENTINEL_SUFFIX.length ||
@@ -52,19 +46,6 @@ function headerMismatch(id: string | number | null, header: string, detail: stri
   )
 }
 
-/**
- * SEP-2243 standard request headers for a `2026-07-28` POST, checked against the parsed body.
- * Returns the `400` (JSON-RPC `-32020`, `data.mismatch: { header, body }`) for the first failure,
- * or `null` when the headers agree with the body:
- *
- * - `MCP-Protocol-Version` must equal the body's `_meta` revision, and is required on requests;
- * - `Mcp-Method` must equal the body's `method`, and is required on requests;
- * - on a request whose method is in {@link MCP_NAME_HEADER_SOURCE} and whose body carries that
- *   field as a string, `Mcp-Name` is required and must decode to the same value.
- *
- * Notifications are checked only for disagreement, never for absence. `data.mismatch.header`
- * names the header (the client's stale-schema retry keys on `Mcp-Param-*` names there).
- */
 export function validateStandardHeaders(params: {
   request: Request
   body: Record<string, unknown>
@@ -147,7 +128,6 @@ export function validateStandardHeaders(params: {
   return null
 }
 
-/** Collected annotations per `inputSchema` object; tool definitions are usually long-lived. */
 const annotationCache = new WeakMap<object, Array<HeaderAnnotation> | null>()
 
 function annotationsFor(inputSchema: unknown): Array<HeaderAnnotation> | null {
@@ -155,8 +135,6 @@ function annotationsFor(inputSchema: unknown): Array<HeaderAnnotation> | null {
   let cached = annotationCache.get(inputSchema)
   if (cached === undefined) {
     const collected = collectHeaderAnnotations(inputSchema)
-    // A tool with invalid annotations has nothing to check against: SEP-2243 clients exclude
-    // such tools from their lists, so they never send headers for it.
     cached = collected.valid ? collected.annotations : null
     annotationCache.set(inputSchema, cached)
   }
@@ -174,16 +152,6 @@ function valueAtPath(root: unknown, path: Array<string>): unknown {
 
 const CANONICAL_DECIMAL = /^-?\d+(\.\d+)?$/
 
-/**
- * SEP-2243 `Mcp-Param-*` headers for a `2026-07-28` `tools/call`, checked against the arguments
- * of the tool's `x-mcp-header` annotations (`server.toolInputSchema`). Returns the `400`
- * (`-32020`, `data.mismatch.header` naming the `Mcp-Param-*` header) for the first header that
- * is missing, badly encoded or different from the body, or `null` when they all agree.
- *
- * An argument that is absent, `null` or not a primitive needs no header, and a header for it is
- * ignored. Numbers compare numerically (`42.0` equals `42`). Unknown tools, and tools whose
- * annotations are invalid, are not checked.
- */
 export function validateParamHeaders(params: {
   request: Request
   body: Record<string, unknown>

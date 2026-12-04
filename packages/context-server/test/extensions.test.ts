@@ -38,9 +38,7 @@ type Setup = {
   tasks?: boolean
   oauthClientCredentials?: boolean
   tool?: GenericToolDefinition
-  /** Replaces the default `[TEST_EXT]` declared by the server. */
   declared?: Array<ExtensionDefinition>
-  /** Replaces the default `[TEST_EXT, TASKS]` registry. */
   registry?: Array<ExtensionDefinition>
 }
 
@@ -175,7 +173,6 @@ describe('registry gating', () => {
 })
 
 describe('registry gating on 2025-11-25', () => {
-  // Claims a core 2025-11-25 method so the gate runs on the stateful revision.
   const CoreExt: ExtensionDefinition = {
     id: 'dev.mokei/core-ext',
     revision: '1',
@@ -203,7 +200,6 @@ describe('registry gating on 2025-11-25', () => {
   test('is refused when the client did not declare the extension', async () => {
     const request = setup({
       protocolVersions: ['2025-11-25'],
-      // A structural copy: the server matches the registry entry by id, not identity.
       declared: [{ ...CoreExt }],
       registry: [CoreExt],
     })
@@ -215,7 +211,6 @@ describe('registry gating on 2025-11-25', () => {
   test('succeeds when the client declared the extension', async () => {
     const request = setup({
       protocolVersions: ['2025-11-25'],
-      // A structural copy: the server matches the registry entry by id, not identity.
       declared: [{ ...CoreExt }],
       registry: [CoreExt],
     })

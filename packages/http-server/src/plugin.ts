@@ -10,11 +10,6 @@ export const MOKEI_MCP: PluginName<'mokei:mcp', MokeiMCP> = pluginName<MokeiMCP>
 
 export type MCPPluginParams = HTTPHandlerParams & {
   path?: string
-  /**
-   * Gates the route with the `OAUTH_RESOURCE` bearer middleware. `scopes` are required on every
-   * request; a tool's own `scopes` are checked per call, answering `403 insufficient_scope` with
-   * a challenge naming both sets.
-   */
   auth?: { scopes?: Array<string> }
 }
 

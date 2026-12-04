@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { LlamaProvider } from '../src/provider.js'
 
-// Mock node-llama-cpp
 const mockDispose = vi.fn().mockResolvedValue(undefined)
 const mockCreateContext = vi.fn().mockResolvedValue({
   dispose: mockDispose,
@@ -77,7 +76,6 @@ describe('LlamaProvider context management', () => {
 
     const _ctx1 = await provider.createContext({ model: 'test-model' })
     const _ctx2 = await provider.createContext({ model: 'test-model' })
-    // Two separate createContext calls
     expect(mockCreateContext).toHaveBeenCalledTimes(2)
   })
 
@@ -105,10 +103,8 @@ describe('LlamaProvider context management', () => {
       models: { 'test-model': { path: '/models/test.gguf' } },
     })
 
-    // Load a context to populate caches
     await provider.getContext('test-model')
 
-    // Dispose the provider
     await provider.dispose()
 
     expect(mockDispose).toHaveBeenCalled()

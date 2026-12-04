@@ -25,9 +25,7 @@ function transport() {
           init.signal?.addEventListener('abort', () => {
             try {
               controller.close()
-            } catch {
-              // A previous connection may already have ended.
-            }
+            } catch {}
           })
         },
       })

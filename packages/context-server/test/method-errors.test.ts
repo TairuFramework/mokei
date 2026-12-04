@@ -14,9 +14,6 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { ContextServer, createTool } from '../src/index.js'
 
-// Schema failures: bad envelope INVALID_REQUEST, unserved method METHOD_NOT_FOUND, else
-// INVALID_PARAMS.
-
 type ErrorBody = { error?: { code: number; message: string; data?: unknown } }
 
 const cleanup: Array<() => Promise<void>> = []
@@ -125,7 +122,6 @@ describe('2026-07-28', () => {
   })
 
   test('a served method failing its schema without protocol _meta is the envelope error', async () => {
-    // `#resolveProtocol` answers first, as for a valid request; HTTP maps this to `400`.
     const send = setup(['2026-07-28'])
     const response = await send({ method: 'tools/call', params: { arguments: {} } })
     expect(response.error).toMatchObject({
@@ -138,7 +134,6 @@ describe('2026-07-28', () => {
     ['an object', { injected: '<script>' }],
     ['a number', 7],
   ])('a non-string protocol version (%s) is not echoed back', async (_, version) => {
-    // Unvalidated `_meta`: a non-string value is not reflected back.
     const send = setup(['2026-07-28'])
     const response = await send({
       method: 'tools/call',

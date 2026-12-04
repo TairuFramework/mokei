@@ -19,7 +19,7 @@ describe.skipIf(!hasChatBackend)('CLI chat — context lifecycle', () => {
     expect(await driver.waitFor(UI.contextAdded, 15_000)).toBe(true)
     expect(await driver.waitFor(UI.toolSelect, 5_000)).toBe(true)
     expect(driver.screen()).toContain('fetch:get_markdown')
-    driver.write('\r') // keep all enabled
+    driver.write('\r')
     await driver.type('/context list')
     driver.write('\r')
     expect(await driver.waitFor('fetch', 5_000)).toBe(true)
@@ -30,7 +30,7 @@ describe.skipIf(!hasChatBackend)('CLI chat — context lifecycle', () => {
     await driver.type('/context remove fetch')
     driver.write('\r')
     expect(await driver.waitForConfirm()).toBe(true)
-    driver.approve() // y
+    driver.approve()
     expect(await driver.waitFor(UI.removed, 5_000)).toBe(true)
   }, 60_000)
 
@@ -39,7 +39,7 @@ describe.skipIf(!hasChatBackend)('CLI chat — context lifecycle', () => {
     await driver.type('/context remove fetch')
     driver.write('\r')
     expect(await driver.waitForConfirm()).toBe(true)
-    driver.esc() // cancel
+    driver.esc()
     expect(await driver.waitFor('remove cancelled', 5_000)).toBe(true)
     await driver.type('/context list')
     driver.write('\r')

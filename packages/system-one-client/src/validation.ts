@@ -59,8 +59,6 @@ function answerValidatorFor(question: Question) {
   }
 }
 
-// Fixed bounds (confidence, probabilities, noul, act_probability) live in the answer schemas.
-// These checks depend on the question: declared criteria and numeric legend bounds.
 function valueIssues(question: Question, answer: unknown, key: string): Array<ValidationIssue> {
   const result: Array<ValidationIssue> = []
   const value = answer as Record<string, unknown>

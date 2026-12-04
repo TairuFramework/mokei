@@ -110,7 +110,6 @@ async function initializeSession(handler: HTTPHandler): Promise<string> {
   if (sessionID == null) {
     throw new Error('No session ID in response')
   }
-  // Send `notifications/initialized`.
   await handler.handleRequest(initializedNotification(sessionID))
   return sessionID
 }
@@ -190,7 +189,6 @@ describe('createHTTPHandler', () => {
       const sessionID = await initializeSession(handler)
       const response = await handler.handleRequest(initializedNotification(sessionID))
 
-      // The notification after the first one should also return 202
       expect(response.status).toBe(202)
     } finally {
       handler.dispose()
@@ -340,10 +338,8 @@ describe('createHTTPHandler', () => {
       const text = await response.text()
       const events = parseSSEEvents(text)
 
-      // First event is priming, second contains the result
       expect(events.length).toBeGreaterThanOrEqual(2)
 
-      // Find the event with actual data (not the priming event)
       const dataEvent = events.find((e) => e.data !== '')
       expect(dataEvent).toBeDefined()
 
@@ -374,7 +370,6 @@ describe('createHTTPHandler', () => {
       expect(response.status).toBe(200)
       expect(response.headers.get('Content-Type')).toBe('text/event-stream')
 
-      // The response body is a stream; we can verify it started
       expect(response.body).toBeTruthy()
     } finally {
       handler.dispose()
@@ -434,7 +429,6 @@ describe('createHTTPHandler', () => {
       const deleteResponse = await handler.handleRequest(deleteRequest)
       expect(deleteResponse.status).toBe(204)
 
-      // Subsequent requests should return 404
       const postRequest = new Request('http://localhost/mcp', {
         method: 'POST',
         headers: {
@@ -458,7 +452,6 @@ describe('createHTTPHandler', () => {
     const handler = createHandler({ allowedOrigins: ['https://allowed.example.com'] })
 
     try {
-      // Initialize with the allowed origin so the session can be established.
       const initRes = await handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'POST',
@@ -484,7 +477,6 @@ describe('createHTTPHandler', () => {
         throw new Error('No session ID in response')
       }
 
-      // Send `notifications/initialized` with the allowed origin.
       await handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'POST',
@@ -533,8 +525,6 @@ describe('createHTTPHandler', () => {
     try {
       const sessionID = await initializeSession(handler)
 
-      // Make a tool call to generate events that get buffered in the getStream
-      // First, open a GET stream to capture server events
       const getRequest1 = new Request('http://localhost/mcp', {
         method: 'GET',
         headers: {
@@ -546,14 +536,11 @@ describe('createHTTPHandler', () => {
       const getResponse1 = await handler.handleRequest(getRequest1)
       expect(getResponse1.status).toBe(200)
 
-      // The GET stream should have a priming event
-      // Read a little from it to get the priming event ID
       expect(getResponse1.body).toBeTruthy()
       // biome-ignore lint/style/noNonNullAssertion: asserted above
       const reader = getResponse1.body!.getReader()
       const decoder = new TextDecoder()
 
-      // Read the priming event
       const { value: primingChunk } = await reader.read()
       const primingText = decoder.decode(primingChunk)
       const primingEvent = parseSSEEvents(primingText)
@@ -562,10 +549,8 @@ describe('createHTTPHandler', () => {
       const lastEventID = primingEvent[0]?.id
       expect(lastEventID).toBeTruthy()
 
-      // Cancel the reader to close the first GET stream
       await reader.cancel()
 
-      // Now open a new GET stream with Last-Event-ID for replay
       const getRequest2 = new Request('http://localhost/mcp', {
         method: 'GET',
         headers: {
@@ -579,7 +564,6 @@ describe('createHTTPHandler', () => {
       expect(getResponse2.status).toBe(200)
       expect(getResponse2.headers.get('Content-Type')).toBe('text/event-stream')
 
-      // The new stream should be valid
       expect(getResponse2.body).toBeTruthy()
     } finally {
       handler.dispose()
@@ -743,31 +727,23 @@ describe('createHTTPHandler', () => {
     try {
       const sessionID = await initializeSession(handler)
 
-      // Make a tool call -- the POST stream emits a priming event then the tool result
       const postResponse = await handler.handleRequest(toolCallRequest(sessionID, 'cross-stream'))
       expect(postResponse.status).toBe(200)
 
-      // Read the full POST stream body; it closes after the server writes the result
       const postText = await postResponse.text()
       const postEvents = parseSSEEvents(postText)
 
-      // Expect: priming event (empty data) + result event
       expect(postEvents.length).toBeGreaterThanOrEqual(2)
 
-      // The priming event id (format post-<requestID>-1) is used as Last-Event-ID
       const primingEventID = postEvents[0]?.id ?? ''
       expect(primingEventID).toMatch(/^post-/)
 
-      // The result event -- this is what we want to see replayed on the GET stream
       const resultEvent = postEvents.find((e) => e.data !== '')
       expect(resultEvent).toBeDefined()
       const resultData = resultEvent?.data ?? ''
       const resultEventID = resultEvent?.id ?? ''
       expect(resultEventID).toMatch(/^post-/)
 
-      // Open GET with Last-Event-ID set to the POST priming event id.
-      // After implementing, session.replayLog has [primingEvent, resultEvent] so
-      // eventsAfter(primingEventID) returns [resultEvent], which is replayed into the GET stream.
       const getResponse = await handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'GET',
@@ -784,11 +760,8 @@ describe('createHTTPHandler', () => {
       const getReader = getResponse.body!.getReader()
       const decoder = new TextDecoder()
 
-      // Read the GET stream's own priming event (always present, already enqueued)
       const { value: primingChunk } = await getReader.read()
 
-      // Open a second GET stream to force-close the first one; the reader will then
-      // drain remaining buffered chunks and reach done:true without hanging.
       await handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'GET',
@@ -799,8 +772,6 @@ describe('createHTTPHandler', () => {
         }),
       )
 
-      // Drain remaining chunks (replay events were already enqueued by handleGET before
-      // the Response was returned, so this loop completes as soon as the drain hits done)
       const chunks: Array<Uint8Array> = [primingChunk ?? new Uint8Array()]
       while (true) {
         const { value, done } = await getReader.read()
@@ -811,11 +782,8 @@ describe('createHTTPHandler', () => {
       const allGetText = chunks.map((c) => decoder.decode(c)).join('')
       const getEvents = parseSSEEvents(allGetText)
 
-      // The GET stream must contain an event whose data matches the POST-stream result
       const replayed = getEvents.find((e) => e.data === resultData)
       expect(replayed).toBeDefined()
-      // Replayed events preserve their original POST-stream id (not re-issued under
-      // the GET stream), so the client's resumption cursor stays consistent.
       expect(replayed?.id).toBe(resultEventID)
     } finally {
       handler.dispose()
@@ -828,18 +796,11 @@ describe('createHTTPHandler', () => {
     try {
       const sessionID = await initializeSession(handler)
 
-      // Buffer well over the SSE stream's backpressure high-water mark of replay events: each
-      // tool call records its result event (priming events are not logged), so 24 calls buffer
-      // 24 replay events -- comfortably past the ~17-frame in-flight budget the stream buffers
-      // before a write parks for a reader.
       for (let i = 0; i < 24; i++) {
         const res = await handler.handleRequest(toolCallRequest(sessionID, `evt-${i}`, i + 2))
-        await res.text() // drain so the events land in the replay log
+        await res.text()
       }
 
-      // Resume with an unknown Last-Event-ID: handleGET replays every buffered event. If it
-      // awaits those writes before returning the Response, the writes past the high-water mark
-      // park for a reader that cannot exist yet -- the request hangs forever.
       const getPromise = handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'GET',
@@ -850,7 +811,7 @@ describe('createHTTPHandler', () => {
           },
         }),
       )
-      getPromise.catch(() => {}) // keep a hang from surfacing as an unhandled rejection on dispose
+      getPromise.catch(() => {})
 
       const timeout = new Promise<'timeout'>((resolve) =>
         setTimeout(() => resolve('timeout'), 1000),
@@ -868,15 +829,12 @@ describe('createHTTPHandler', () => {
     try {
       const sessionID = await initializeSession(handler)
 
-      // Produce a POST stream event to populate the session replay log.
       const postResponse = await handler.handleRequest(toolCallRequest(sessionID, 'fallback'))
       expect(postResponse.status).toBe(200)
       const postEvents = parseSSEEvents(await postResponse.text())
       const resultData = postEvents.find((e) => e.data !== '')?.data ?? ''
       expect(resultData).not.toBe('')
 
-      // Open GET with an id that was never emitted (e.g. trimmed beyond the cap).
-      // The server must fall back to replaying all buffered events rather than nothing.
       const getResponse = await handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'GET',
@@ -894,7 +852,6 @@ describe('createHTTPHandler', () => {
       const decoder = new TextDecoder()
       const { value: primingChunk } = await getReader.read()
 
-      // Force-close the first GET stream so the reader drains to completion.
       await handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'GET',

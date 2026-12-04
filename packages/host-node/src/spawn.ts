@@ -28,9 +28,6 @@ export type SpawnedContext = {
   subprocess: Subprocess
 }
 
-// nano-spawn always merges the given env over `process.env` and has no opt-out. Setting every
-// parent-only key to `undefined` overrides the merge: Node omits undefined env values, so the
-// child gets exactly `env`.
 function exactEnv(
   env: Record<string, string | null | undefined>,
 ): Record<string, string | undefined> {
@@ -46,12 +43,8 @@ export async function spawnContextServer(
 ): Promise<SpawnedContext> {
   const subprocess = spawn(params.command, params.args ?? [], {
     stdio: ['pipe', 'pipe', params.stderr ?? 'ignore'],
-    // Omitted env inherits `process.env` (nano-spawn merges `{}` over it).
     env: params.env == null ? {} : exactEnv(params.env),
   })
-  // Guard the subprocess promise so an abnormal exit or spawn failure is never an
-  // unhandled rejection. Callers observe the real outcome via `subprocess` (see
-  // ContextHost.addLocalContext) or via the throw below on spawn failure.
   subprocess.catch(() => {})
 
   const childProcess = await subprocess.nodeChildProcess

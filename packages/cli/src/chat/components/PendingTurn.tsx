@@ -28,9 +28,7 @@ export function PendingTurn({
   const thinking = beforeText && turn.currentReasoning !== ''
   const waiting = beforeText && turn.currentReasoning === ''
   const calling = turn.state === 'calling-tool' && turn.activeToolCall != null
-  // Hook called unconditionally; the arg gates the interval (React hook rules).
   const now = useElapsed(waiting || thinking || calling)
-  // `now` lags until the interval's first tick, so a phase that just started can precede it.
   const since = (start: number) => Math.max(0, now - start)
   const elapsedMs = turn.streamStartedAt != null ? since(turn.streamStartedAt) : undefined
 

@@ -1,7 +1,6 @@
 import { Spinner } from '@inkjs/ui'
 import { Box, Text } from 'ink'
 
-/** Elapsed time after which a running tool is flagged as possibly stuck. */
 export const HANG_WARN_MS = 10000
 
 export type ToolCallStatusProps = {

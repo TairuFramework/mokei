@@ -43,20 +43,17 @@ export type LlamaProviderParams = {
   models?: Record<string, LlamaModelConfig>
 }
 
-/** Parameters for creating an inference context for a model. */
 export type CreateContextParams = {
   model: string
   contextSize?: number
 }
 
-/** Progress of a model download, as a fraction of its total size. */
 export type DownloadProgress = {
   downloaded: number
   total: number
   percent: number
 }
 
-/** Parameters for downloading a model and registering it under a name. */
 export type DownloadModelParams = {
   name: string
   uri: string
@@ -479,7 +476,6 @@ export class LlamaProvider extends Disposer implements ModelProvider<LlamaTypes>
     const history: Array<ChatHistoryItem> = []
     let prompt = ''
 
-    // Find the last user message index - it becomes the prompt
     let lastUserIdx = -1
     for (let i = messages.length - 1; i >= 0; i--) {
       const msg = messages[i]
@@ -525,7 +521,6 @@ export class LlamaProvider extends Disposer implements ModelProvider<LlamaTypes>
         }
         history.push({ type: 'model', response } as ChatHistoryItem)
       } else if (msg.source === 'client' && msg.role === 'tool') {
-        // Find the last model response in history and attach result to the matching function call
         for (let j = history.length - 1; j >= 0; j--) {
           const item = history[j] as { type: string; response?: Array<unknown> }
           if (item.type === 'model' && item.response != null) {

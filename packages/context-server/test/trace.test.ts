@@ -21,13 +21,10 @@ afterAll(() => {
   context.disable()
 })
 
-// ─── Test fixture ────────────────────────────────────────────────────────────
 const TRACE_ID = '0af7651916cd43dd8448eb211c80319c'
 const SPAN_ID = '00f067aa0ba902b7'
 const TRACE_FLAGS = 1
 const TRACEPARENT = formatTraceparent(TRACE_ID, SPAN_ID, TRACE_FLAGS)
-
-// ─── activeContextFromMeta ────────────────────────────────────────────────────
 
 describe('activeContextFromMeta', () => {
   test('returns undefined when meta is undefined', () => {
@@ -43,8 +40,6 @@ describe('activeContextFromMeta', () => {
     expect(ctx).toBeDefined()
   })
 })
-
-// ─── baggageEntriesFromMeta ───────────────────────────────────────────────────
 
 describe('baggageEntriesFromMeta', () => {
   test('returns [] when meta is undefined', () => {
@@ -64,8 +59,6 @@ describe('baggageEntriesFromMeta', () => {
     expect(entries).toEqual([{ key: 'userId', value: 'abc' }])
   })
 })
-
-// ─── withRequestMeta ──────────────────────────────────────────────────────────
 
 describe('withRequestMeta', () => {
   test('runs fn and returns its value when meta is undefined', () => {
@@ -90,8 +83,6 @@ describe('withRequestMeta', () => {
   })
 })
 
-// ─── Server-level: inbound trace propagation ─────────────────────────────────
-
 describe('ContextServer – inbound trace propagation', () => {
   test('tool handler observes active trace context from request _meta', async () => {
     const transports = new DirectTransports<ServerMessage, ClientMessage>()
@@ -107,8 +98,6 @@ describe('ContextServer – inbound trace propagation', () => {
           description: 'probe context',
           inputSchema: { type: 'object' },
           handler: async () => {
-            // Reads the OTel active context -- will only be defined if withRequestMeta
-            // correctly activated the remote span context on the way in.
             observedTraceID = getActiveTraceContext()?.traceID
             return { content: [{ type: 'text', text: 'ok' }] }
           },
@@ -127,7 +116,6 @@ describe('ContextServer – inbound trace propagation', () => {
       },
     } as ClientRequest)
 
-    // Wait for the tools/call response to ensure the handler has completed.
     await transports.client.read()
 
     expect(observedTraceID).toBe(TRACE_ID)

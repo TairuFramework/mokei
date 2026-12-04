@@ -209,7 +209,6 @@ describe('constraints via toValue', () => {
   })
 
   test('minLength / maxLength count code points, not UTF-16 units', () => {
-    // One astral emoji is two UTF-16 units but one code point
     expect(bad({ type: 'string', maxLength: 1 }, '\u{1F600}')).toBeNull()
     expect(bad({ type: 'string', minLength: 2 }, '\u{1F600}')).toBe('must be at least 2 characters')
     expect(bad({ type: 'string', minLength: 2 }, 'a\u{1F600}')).toBeNull()

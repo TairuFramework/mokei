@@ -12,10 +12,6 @@ import { DEFAULT_BASE_URL, DEFAULT_TIMEOUT, type OllamaConfiguration } from './c
 import { toOllamaError } from './errors.js'
 import type { Message, Model, Tool } from './types.js'
 
-/**
- * Retry for idempotent requests (embeddings, model listing); chat and generate are retried by
- * the caller. `request.retry` overrides it.
- */
 export const IDEMPOTENT_RETRY: RetryOptions = {
   limit: 2,
   methods: ['get', 'post'],
@@ -62,7 +58,7 @@ export type GenerateParams = RequestParams & {
   prompt: string
   suffix?: string
   images?: Array<string>
-  format?: 'json' | Record<string, unknown> // JSON schema
+  format?: 'json' | Record<string, unknown>
   options?: Record<string, unknown>
   system?: string
   template?: string
@@ -85,8 +81,8 @@ export type ChatParams = RequestParams & {
   model: string
   messages: Array<Message>
   stream?: boolean
-  format?: 'json' | Record<string, unknown> // JSON schema
-  keep_alive?: string // duration
+  format?: 'json' | Record<string, unknown>
+  keep_alive?: string
   tools?: Array<Tool>
   think?: boolean
   options?: Record<string, unknown>
@@ -116,7 +112,6 @@ export type ChatResponseFinal = {
 export type ChatResponse = ChatResponseStreaming | ChatResponseFinal
 
 export type OllamaClientParams = OllamaConfiguration & {
-  /** Fetch implementation for every request, e.g. one that rejects redirects. Defaults to the global fetch. */
   fetch?: typeof fetch
 }
 

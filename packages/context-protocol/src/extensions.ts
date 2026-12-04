@@ -10,12 +10,7 @@ export type ExtensionDefinition = {
   protocolVersions: ReadonlySet<ProtocolVersion>
   clientMethods: ReadonlySet<string>
   serverMethods: ReadonlySet<string>
-  /**
-   * `'none'`: a client need not declare the extension to call its methods. Absent means
-   * `'required'`.
-   */
   clientDeclaration?: 'required' | 'none'
-  /** `subscriptions/listen` filter keys the extension adds; echoed only by a server serving it. */
   listenFilterKeys?: ReadonlySet<string>
 }
 
@@ -73,7 +68,6 @@ export function extensionForServerMethod(
   return registry.find((definition) => definition.serverMethods.has(method))
 }
 
-/** The peer's settings for the extension, or `null` when not declared or revision differs. */
 export function readExtension(
   capabilities: ExtensionCapabilities | undefined,
   definition: ExtensionDefinition,
@@ -83,7 +77,6 @@ export function readExtension(
   return settings.revision === definition.revision ? settings : null
 }
 
-/** The settings object to advertise, with `revision` added when the definition has one. */
 export function declareExtension(
   definition: ExtensionDefinition,
   settings?: Record<string, unknown>,
@@ -93,7 +86,6 @@ export function declareExtension(
     : { ...settings, revision: definition.revision }
 }
 
-/** Extensions to advertise for a protocol revision, `undefined` when none apply. */
 export function extensionsFor(
   enabled: ReadonlyMap<ExtensionDefinition, Record<string, unknown>>,
   protocol: ProtocolVersion,
@@ -107,7 +99,6 @@ export function extensionsFor(
   return Object.keys(result).length === 0 ? undefined : result
 }
 
-/** `RPCError` params for a client missing a required extension. */
 export function missingExtensionErrorParams(definition: ExtensionDefinition): {
   code: number
   message: string

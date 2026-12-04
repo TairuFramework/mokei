@@ -5,10 +5,6 @@ import { act, createElement, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, type Mock, test, vi } from 'vitest'
 
-// `@mokei/host-node`'s barrel re-exports `daemon.js`, whose top-level `fileURLToPath(new
-// URL('./server.js', import.meta.url))` throws under the jsdom pool (`import.meta.url` there
-// isn't a `file:` URL). Mocked here since this suite only exercises the slash-command parsing
-// that composes `createNodeOAuthMiddleware`, not the middleware itself.
 vi.mock('@mokei/host-node', () => ({
   createNodeOAuthMiddleware: vi.fn(() => (next: unknown) => next),
 }))
@@ -127,11 +123,6 @@ describe('useSlashCommands — /context add', () => {
     })
   })
 
-  // Killing mutation: dropping the `= 'auto'` initializer in `useSlashCommands.ts`, which
-  // leaves `protocolVersion` `undefined` and defers to whatever the host defaults to. That is
-  // `'auto'` today, so the mutation is currently silent on the wire -- this pins the CLI's own
-  // contract instead, since `/context add` is the primary attach path for `2025-11-25`-only
-  // servers. `mokei inspect` passes `'auto'` to `.option()` for the same reason.
   test("defaults to 'auto' when no flag is given, rather than falling through to the host", async () => {
     const { dispatch, addContext } = harness()
     await dispatch('/context add db sqlite-server')

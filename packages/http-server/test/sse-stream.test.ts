@@ -38,8 +38,6 @@ describe('createSSEStream', () => {
     }
     await tick()
 
-    // With backpressure, only a bounded prefix resolves while nothing is read;
-    // the rest park until the reader drains. Without it, all 500 resolve at once.
     expect(resolved).toBeGreaterThan(0)
     expect(resolved).toBeLessThan(500)
   })
@@ -52,9 +50,6 @@ describe('createSSEStream', () => {
     await writer.write('id: 1\ndata: a\n\n')
     await reader.cancel()
 
-    // A client disconnect cancels the readable. A retained writer (a session GET stream, a
-    // pending POST stream) may still be written to afterwards; that write must be a no-op, not a
-    // rejection that errors the server's outbound transport and skips stream cleanup.
     await expect(writer.write('id: 2\ndata: b\n\n')).resolves.toBeUndefined()
   })
 
@@ -62,16 +57,13 @@ describe('createSSEStream', () => {
     const { readable, writable, release } = createSSEStream()
     const writer = new SSEWriter({ writable, streamID: 'teardown', replayBufferSize: 100, release })
 
-    // Never read `readable`. Push far more than the high-water mark so a sink write parks.
     const writes: Array<Promise<void>> = []
     for (let i = 0; i < 40; i++) {
       writes.push(writer.writeRawEvent({ id: `e${i}`, data: `${i}` }))
     }
     await tick()
-    void readable // held only so the pair is not GC-eligible mid-test
+    void readable
 
-    // Teardown (session deleted / handler disposed / replacement GET) must not hang behind the
-    // parked write, which no reader pull or cancel will ever wake.
     writer.close()
 
     const timeout = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 500))

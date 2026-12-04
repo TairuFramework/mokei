@@ -20,10 +20,6 @@ import {
   UnknownToolError,
 } from '../src/index.js'
 
-/**
- * Creates a mock StreamChatRequest that combines AbortController and Promise.
- * We need a `then` method to implement PromiseLike for the mock.
- */
 class MockStreamChatRequest<T> implements PromiseLike<T> {
   #abortController = new AbortController()
   #promise: Promise<T>
@@ -59,10 +55,7 @@ class MockStreamChatRequest<T> implements PromiseLike<T> {
   }
 }
 
-// Mock provider types
-/** Raw tool call payload of the mock provider */
 type MockToolCall = { id: string; name: string }
-/** Raw tool payload of the mock provider, as returned by `toolFromMCP()` */
 type MockTool = { name: string; description: string }
 
 type MockProviderTypes = {
@@ -75,7 +68,6 @@ type MockProviderTypes = {
 
 type MockStreamChatParams = StreamChatParams<unknown, MockToolCall, MockTool>
 
-// Create a mock provider that returns specified responses
 function createMockProvider(
   responses: Array<{
     text?: string
@@ -162,19 +154,14 @@ function createMockProvider(
   }
 }
 
-// Create a Session with a mock context for testing
 async function createMockSessionWithTools(
   tools: Array<{ name: string; description: string; result: CallToolResult; delayMs?: number }>,
   providers?: Record<string, ModelProvider<MockProviderTypes>>,
 ): Promise<Session<MockProviderTypes>> {
   const session = new Session<MockProviderTypes>({ providers })
 
-  // Create a mock server transport pair
   const transports = new DirectTransports<ServerMessage, ClientMessage>()
 
-  // A mock server that dispatches on method rather than on message order, so it serves both
-  // `2025-11-25` (`initialize` handshake) and `2026-07-28` (`server/discover` probe, no
-  // handshake) and stays correct whatever revision the host's client speaks.
   const serverLoop = async () => {
     const transport = transports.server
     const serverInfo = { name: 'MockServer', version: '1.0.0' }
@@ -184,11 +171,6 @@ async function createMockSessionWithTools(
       inputSchema: { type: 'object' },
     }))
 
-    // Mirrors `PROTOCOL.wrapResult` for whichever revision the client turns out to speak:
-    // identity on `2025-11-25`, and on `2026-07-28` a `resultType` plus `_meta` serverInfo
-    // stamped onto *every* result, not just the `server/discover` one. The first message the
-    // client sends settles it -- `initialize` means `2025-11-25`, `server/discover` means
-    // `2026-07-28` -- exactly as a real server's per-connection protocol does.
     let wrapResult = (value: Record<string, unknown>): Record<string, unknown> => value
     const wrapForCurrentRevision = (value: Record<string, unknown>): Record<string, unknown> => ({
       ...value,
@@ -210,7 +192,6 @@ async function createMockSessionWithTools(
       const request = req.value as { id: number; method: string; params?: { name: string } }
       switch (request.method) {
         case 'initialize':
-          // `2025-11-25` wraps nothing, so `wrapResult` stays the identity it starts as.
           respond(request.id, {
             capabilities: { tools: {} },
             protocolVersion: '2025-11-25',
@@ -224,7 +205,6 @@ async function createMockSessionWithTools(
             supportedVersions: ['2026-07-28', '2025-11-25'],
           })
           break
-        // Sent only under `2025-11-25`; it carries no id and expects no reply.
         case 'notifications/initialized':
           break
         case 'tools/list':
@@ -243,16 +223,12 @@ async function createMockSessionWithTools(
             const timer = setTimeout(() => {
               respond(request.id, toolResult)
             }, tool.delayMs)
-            // Allow the process to exit even if a stalled response is still pending.
             ;(timer as { unref?: () => void }).unref?.()
           } else {
             respond(request.id, toolResult)
           }
           break
         }
-        // Without this, an unhandled method gets no reply at all and the client hangs to the
-        // suite timeout. A real JSON-RPC error turns any future desync -- a revision that adds
-        // a method, say -- into an immediate, legible failure instead of a mystery timeout.
         default:
           transport.write({
             jsonrpc: '2.0',
@@ -264,16 +240,13 @@ async function createMockSessionWithTools(
     }
   }
 
-  // Start server in background
   serverLoop().catch(() => {})
 
-  // Add the context using session's contextHost
   session.contextHost.createContext({
     key: 'mock',
     transport: transports.client,
   })
 
-  // Initialize and setup
   await session.contextHost.setup({ key: 'mock' })
 
   return session
@@ -345,7 +318,6 @@ describe('AgentSession', () => {
     })
 
     test('respects maxIterations limit', async () => {
-      // Provider always returns tool calls
       const toolCall: FunctionToolCall<MockToolCall> = {
         id: 'call-1',
         name: 'mock:test-tool',
@@ -430,7 +402,6 @@ describe('AgentSession', () => {
       expect(eventTypes).toContain('iteration-complete')
       expect(eventTypes).toContain('complete')
 
-      // Check order
       const startIndex = eventTypes.indexOf('start')
       const iterStartIndex = eventTypes.indexOf('iteration-start')
       const completeIndex = eventTypes.indexOf('complete')
@@ -478,7 +449,6 @@ describe('AgentSession', () => {
       const reasoningComplete = events.find((e) => e.type === 'reasoning-complete')
       expect(reasoningDelta).toMatchObject({ reasoning: 'Let me think.' })
       expect(reasoningComplete).toMatchObject({ reasoning: 'Let me think.' })
-      // reasoning-complete comes before text-complete
       const types = events.map((e) => e.type)
       expect(types.indexOf('reasoning-complete')).toBeLessThan(types.indexOf('text-complete'))
     })
@@ -757,7 +727,6 @@ describe('AgentSession', () => {
   describe('real-world scenarios', () => {
     describe('multi-step task execution', () => {
       test('executes sequence of tool calls across iterations', async () => {
-        // Simulates: "Create a table, insert data, then query it"
         const createTableCall: FunctionToolCall<MockToolCall> = {
           id: 'call-1',
           name: 'mock:create_table',
@@ -828,14 +797,13 @@ describe('AgentSession', () => {
         expect(result.toolCalls[2]?.call?.name).toBe('mock:query')
         expect(result.toolCalls.every((tc) => tc.approved)).toBe(true)
         expect(result.finishReason).toBe('complete')
-        expect(result.inputTokens).toBe(115) // 20+30+25+40
-        expect(result.outputTokens).toBe(57) // 10+15+12+20
+        expect(result.inputTokens).toBe(115)
+        expect(result.outputTokens).toBe(57)
 
         await session.dispose()
       })
 
       test('handles multiple tool calls in single response', async () => {
-        // Model requests multiple tools at once (parallel tool calls)
         const tool1: FunctionToolCall<MockToolCall> = {
           id: 'call-1',
           name: 'mock:get_weather',
@@ -938,10 +906,9 @@ describe('AgentSession', () => {
       })
 
       test('records tool execution errors', async () => {
-        // Use a tool call with invalid context key to trigger an error
         const toolCall: FunctionToolCall<MockToolCall> = {
           id: 'call-1',
-          name: 'invalid_context:some_tool', // Invalid context key
+          name: 'invalid_context:some_tool',
           arguments: '{}',
           raw: { id: 'call-1', name: 'invalid_context:some_tool' },
         }
@@ -974,7 +941,6 @@ describe('AgentSession', () => {
           events.push(event)
         }
 
-        // Should have a tool-call-error event because context doesn't exist
         const errorEvent = events.find((e) => e.type === 'tool-call-error')
         expect(errorEvent).toBeDefined()
 
@@ -982,11 +948,9 @@ describe('AgentSession', () => {
       })
 
       test('captures a hallucinated tool name and feeds available tools back', async () => {
-        // The model drops the context namespace and calls a bare, unknown name
-        // (mirrors a weak model emitting `fetch` instead of `fetch:get_markdown`).
         const toolCall: FunctionToolCall<MockToolCall> = {
           id: 'call-1',
-          name: 'other_tool', // missing the `mock:` namespace -> unknown tool
+          name: 'other_tool',
           arguments: '{}',
           raw: { id: 'call-1', name: 'other_tool' },
         }
@@ -1019,17 +983,14 @@ describe('AgentSession', () => {
           events.push(event)
         }
 
-        // The unknown call is captured as an error, never executed.
         const errorEvent = events.find((e) => e.type === 'tool-call-error')
         expect(errorEvent?.type).toBe('tool-call-error')
         if (errorEvent?.type === 'tool-call-error') {
           expect(errorEvent.error).toBeInstanceOf(UnknownToolError)
-          // The error lists the real callable name so the model can self-correct.
           expect(errorEvent.error.message).toContain('mock:other_tool')
         }
         expect(events.some((e) => e.type === 'tool-call-start')).toBe(false)
 
-        // The turn recovers and completes rather than hanging or throwing.
         const complete = events.find((e) => e.type === 'complete')
         if (complete?.type !== 'complete') throw new Error('missing complete event')
         expect(complete.result.finishReason).toBe('complete')
@@ -1039,10 +1000,6 @@ describe('AgentSession', () => {
       })
 
       test('emits tool-call-pending before the approval decision resolves', async () => {
-        // Regression: the pending event must reach consumers *before* the
-        // approval await settles, so an interactive UI can render a prompt and
-        // the turn can be cancelled. Previously every approval event was
-        // buffered until after the decision, leaving the UI stuck.
         const toolCall: FunctionToolCall<MockToolCall> = {
           id: 'call-1',
           name: 'mock:other_tool',
@@ -1081,8 +1038,6 @@ describe('AgentSession', () => {
           for await (const event of agent.stream({ prompt: 'go' })) events.push(event)
         })()
 
-        // The pending event surfaces and the approval fn is invoked while the
-        // decision is still outstanding.
         await vi.waitFor(() => {
           expect(approvalFn).toHaveBeenCalled()
           expect(events.some((e) => e.type === 'tool-call-pending')).toBe(true)
@@ -1117,7 +1072,6 @@ describe('AgentSession', () => {
           { test: provider },
         )
 
-        // Approval that never resolves on its own -- only the abort ends it.
         const approvalFn = vi.fn(() => new Promise<boolean>(() => {}))
         const controller = new AbortController()
         const agent = new AgentSession({
@@ -1133,9 +1087,7 @@ describe('AgentSession', () => {
             for await (const event of agent.stream({ prompt: 'go', signal: controller.signal })) {
               events.push(event)
             }
-          } catch {
-            // Abort rethrows after the error event.
-          }
+          } catch {}
         })()
 
         await vi.waitFor(() =>
@@ -1165,11 +1117,9 @@ describe('AgentSession', () => {
 
         await agent.run({ prompt: 'Who are you?' })
 
-        // Verify streamChat was called with system message
         expect(provider.streamChat).toHaveBeenCalled()
         const callArgs = (provider.streamChat as Mock).mock.calls[0]?.[0]
 
-        // First call should have system prompt + user message
         expect(callArgs.messages.length).toBeGreaterThanOrEqual(2)
         expect(callArgs.messages[0]).toEqual({
           source: 'client',
@@ -1191,14 +1141,12 @@ describe('AgentSession', () => {
           session,
           provider,
           model: 'test-model',
-          // No systemPrompt
         })
 
         await agent.run({ prompt: 'Hello' })
 
         const callArgs = (provider.streamChat as Mock).mock.calls[0]?.[0]
 
-        // Should only have user message, no system message
         expect(callArgs.messages[0]).toEqual({
           source: 'client',
           role: 'user',
@@ -1241,8 +1189,8 @@ describe('AgentSession', () => {
 
         const result = await agent.run({ prompt: 'Search for something' })
 
-        expect(result.inputTokens).toBe(250) // 100 + 150
-        expect(result.outputTokens).toBe(125) // 50 + 75
+        expect(result.inputTokens).toBe(250)
+        expect(result.outputTokens).toBe(125)
 
         await session.dispose()
       })
@@ -1365,7 +1313,6 @@ describe('AgentSession', () => {
 
         await agent.run({ prompt: 'Use both tools' })
 
-        // First call should have fewer history events than second
         expect(iterations).toEqual([1, 2])
         const [firstLength, secondLength] = historyLengths
         if (firstLength == null || secondLength == null) {
@@ -1393,7 +1340,7 @@ describe('AgentSession', () => {
         const endTime = Date.now()
 
         expect(result.duration).toBeGreaterThanOrEqual(0)
-        expect(result.duration).toBeLessThanOrEqual(endTime - startTime + 100) // Small buffer for timing
+        expect(result.duration).toBeLessThanOrEqual(endTime - startTime + 100)
       })
     })
 
@@ -1420,7 +1367,6 @@ describe('AgentSession', () => {
           expect(event.timestamp).toBeLessThanOrEqual(endTime + 1)
         }
 
-        // Timestamps should be non-decreasing
         for (let i = 1; i < events.length; i++) {
           const current = events[i]
           const previous = events[i - 1]
@@ -1451,7 +1397,7 @@ describe('AgentSession', () => {
 
       test('handles no tools available', async () => {
         const provider = createMockProvider([{ text: 'I have no tools to use.' }])
-        const session = new Session({ providers: { test: provider } }) // No contexts added
+        const session = new Session({ providers: { test: provider } })
 
         const agent = new AgentSession({
           session,
@@ -1462,7 +1408,6 @@ describe('AgentSession', () => {
 
         const result = await agent.run({ prompt: 'Use a tool' })
 
-        // Should still complete successfully
         expect(result.finishReason).toBe('complete')
         expect(result.toolCalls).toHaveLength(0)
       })
@@ -1542,7 +1487,6 @@ describe('AgentSession', () => {
           { text: 'Final answer based on tool result' },
         ])
 
-        // Override streamChat to track message count
         const originalStreamChat = provider.streamChat
         provider.streamChat = vi.fn((params: MockStreamChatParams) => {
           messageCount = params.messages.length
@@ -1569,7 +1513,6 @@ describe('AgentSession', () => {
 
         await agent.run({ prompt: 'Get some info' })
 
-        // On second call, should have: user message, assistant (with tool call), tool result
         expect(messageCount).toBeGreaterThan(1)
 
         await session.dispose()
@@ -1596,11 +1539,6 @@ describe('AgentSession', () => {
               name: 'generate_image',
               description: 'Generate image',
               result: {
-                // `data` must be real base64 (`format: 'byte'` on `imageContent`,
-                // `packages/context-protocol/src/content.ts`): an arbitrary placeholder string
-                // validated only while `2026-07-28`'s `serverResult` union still had a bare, open
-                // `result` member to fall back on (closed in the defect-wave fix); a `2026-07-28`
-                // server response now goes through the tightened union for real.
                 content: [{ type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' }],
               },
             },
@@ -1708,8 +1646,8 @@ describe('AgentSession', () => {
         }>
 
         expect(iterCompletes).toHaveLength(2)
-        expect(iterCompletes[0]?.hasToolCalls).toBe(true) // First iteration had tool calls
-        expect(iterCompletes[1]?.hasToolCalls).toBe(false) // Second iteration completed
+        expect(iterCompletes[0]?.hasToolCalls).toBe(true)
+        expect(iterCompletes[1]?.hasToolCalls).toBe(false)
 
         await session.dispose()
       })
@@ -1777,7 +1715,6 @@ describe('AgentSession', () => {
         toolTimeout: 5000,
       })
 
-      // Cancel as soon as the tool-call-start event fires (synchronous emitter).
       agent.events.on('event', (e) => {
         if (e.type === 'tool-call-start') {
           agent.cancelToolCall()
@@ -1824,7 +1761,6 @@ describe('AgentSession', () => {
       })
       let started = 0
       agent.events.on('event', (e) => {
-        // Cancel once both calls are in flight, so the later start cannot win by default.
         if (e.type === 'tool-call-start' && ++started === 2) agent.cancelToolCall('call-1')
       })
 
@@ -1905,7 +1841,6 @@ describe('AgentSession', () => {
       })
 
       const controller = new AbortController()
-      // Abort the turn as soon as the tool-call-start event fires (synchronous emitter).
       agent.events.on('event', (e) => {
         if (e.type === 'tool-call-start') {
           controller.abort()
@@ -1985,10 +1920,6 @@ describe('AgentSession', () => {
   })
 
   describe('mid-stream abort (timeout while streaming)', () => {
-    // A provider whose stream keeps yielding chunks and never reacts to the
-    // abort signal -- mirrors a model (e.g. an ollama reasoning model) that keeps
-    // streaming after the turn signal aborts. The agent loop must stop consuming
-    // on its own rather than wait for the stream to end.
     function createIgnoringStreamProvider(
       chunkCount: number,
       delayMs: number,
@@ -2052,24 +1983,16 @@ describe('AgentSession', () => {
         for await (const event of agent.stream({ prompt: 'go' })) {
           events.push(event)
         }
-      } catch {
-        // The agent rethrows the abort after emitting the timeout event.
-      }
+      } catch {}
 
       const types = events.map((e) => e.type)
       const deltas = types.filter((t) => t === 'text-delta').length
 
       expect(types).toContain('timeout')
       expect(types).not.toContain('complete')
-      // Must have stopped well before draining all 100 chunks.
       expect(deltas).toBeLessThan(100)
     })
 
-    // A provider that emits a few chunks then stops yielding entirely -- the
-    // read parks forever (model hung mid-stream). Unlike the actively-streaming
-    // case above, the between-chunk abort check never runs because control never
-    // returns from `await chatTurn.next()`. The turn must race the pending read
-    // against the abort signal, otherwise aborting/timing out does nothing.
     function createStallingStreamProvider(emitCount: number): ModelProvider<MockProviderTypes> {
       return {
         listModels: vi.fn(async () => [{ id: 'test-model', raw: { id: 'test-model' } }]),
@@ -2083,7 +2006,6 @@ describe('AgentSession', () => {
                 i++
                 return
               }
-              // Park forever: never enqueue, never close, never reject.
               return new Promise<void>(() => {})
             },
           })
@@ -2129,9 +2051,7 @@ describe('AgentSession', () => {
         for await (const event of agent.stream({ prompt: 'go' })) {
           events.push(event)
         }
-      } catch {
-        // The agent rethrows the abort after emitting the timeout event.
-      }
+      } catch {}
 
       const types = events.map((e) => e.type)
       expect(types).toContain('timeout')
@@ -2149,7 +2069,6 @@ describe('AgentSession', () => {
         streamChat: vi.fn(() => {
           const stream = new ReadableStream<MessagePart<unknown, MockToolCall>>({
             pull(controller) {
-              // Emit text-deltas forever until cancelled.
               controller.enqueue({ type: 'text-delta', text: 'x', raw: {} })
             },
             cancel() {
@@ -2191,7 +2110,7 @@ describe('AgentSession', () => {
 
       for await (const event of agent.stream({ prompt: 'hi' })) {
         if (event.type === 'text-delta') {
-          break // abandon the generator mid-stream
+          break
         }
       }
 

@@ -1,17 +1,3 @@
-/**
- * Stdio entry point for the cancellation test, on `2026-07-28`.
- *
- * `hang` settles when its own handler `signal` aborts, or on its deadline, whichever comes
- * first; `started` reports whether it began, and `aborted` reports whether its `signal` fired.
- * Both are read back out of band because the RPC surface cannot show them: a cancelled call's
- * response is never written, so what the server did with the call is invisible to the client
- * that cancelled it.
- *
- * **The abort is now observable.** `ContextRPC`'s read loop no longer awaits each message's
- * handler before reading the next, so `notifications/cancelled` is read -- and the corresponding
- * handler's `signal` is aborted -- while `hang` is still pending, instead of only after it has
- * already settled on its deadline.
- */
 import { createTool } from '@mokei/context-server'
 import { serveProcess } from '@mokei/context-server-node'
 

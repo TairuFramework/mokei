@@ -27,10 +27,6 @@ function hang(init?: RequestInit): Promise<Response> {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * An MCP endpoint behind OAuth: 401 until `Bearer fresh`, then JSON-RPC answers. `token`
- * overrides the token endpoint (default: issues `fresh`).
- */
 type FetchStub = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
 function server(options: { token?: (init?: RequestInit) => Promise<Response> } = {}): FetchStub {

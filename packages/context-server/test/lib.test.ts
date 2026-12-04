@@ -288,8 +288,6 @@ describe('ContextServer', () => {
     }
     const controller = new AbortController()
 
-    // signal/timeout share one object with the request's params, so they must be stripped
-    // before the params are sent: the peer sees the elicitation and nothing else.
     const responsePromise = server.elicit({ ...params, signal: controller.signal, timeout: 30_000 })
     await expect(transports.client.read()).resolves.toEqual({
       done: false,
@@ -667,7 +665,6 @@ describe('ContextServer', () => {
       protocolVersion: LATEST_PROTOCOL_VERSION,
     }
 
-    // Server WITH a complete handler -- logging and completions must both appear
     const { transports: t1 } = createTestContext({
       protocolVersions: ['2025-11-25'],
       complete: async () => ({ completion: { values: [] } }),
@@ -685,7 +682,6 @@ describe('ContextServer', () => {
     expect(caps1.completions).toEqual({})
     await t1.dispose()
 
-    // Server WITHOUT a complete handler -- logging present, completions absent
     const { transports: t2 } = createTestContext({ protocolVersions: ['2025-11-25'] })
     t2.client.write({
       jsonrpc: '2.0' as const,
@@ -765,7 +761,6 @@ describe('ContextServer', () => {
         params: { name: 'work', arguments: {}, _meta: { progressToken: 'p1' } },
       } as ClientRequest)
 
-      // Progress notification arrives before the tools/call response
       const notif = await transports.client.read()
       expect(notif.value).toMatchObject({
         jsonrpc: '2.0',
@@ -921,9 +916,6 @@ describe('ContextServer', () => {
       await transports.dispose()
     })
 
-    // An outputSchema violation is the server author's own contract breach, not a
-    // tool telling the model it failed, so it must cross the wire as a JSON-RPC
-    // INTERNAL_ERROR rather than be swallowed into an isError result.
     const countSchema = {
       type: 'object',
       properties: { count: { type: 'number' } },
@@ -1099,7 +1091,6 @@ describe('ContextServer', () => {
     })
 
     test('validates tool call inputs', async () => {
-      // Input-validation errors are reported as isError results (SEP-1303), not JSON-RPC errors.
       const { transports } = createTestContext({
         protocolVersions: ['2025-11-25'],
         tools: {
@@ -1179,9 +1170,6 @@ describe('ContextRPC configuration surfaced through ServerParams', () => {
     } as ClientRequest)
 
     await vi.waitFor(() => expect(started).toContain('slow'))
-    // With the cap at 1, `quick` cannot start until `slow` frees its slot -- the scheduler
-    // will not run it early no matter how long this assertion waits, so this is a real
-    // invariant rather than a timing race.
     expect(started).toEqual(['slow'])
 
     releaseSlow()
@@ -1192,10 +1180,6 @@ describe('ContextRPC configuration surfaced through ServerParams', () => {
 
   test('onError set via ServerParams receives a request handler failure', async () => {
     const onError = vi.fn()
-    // `completion/complete` is a real, schema-valid method on 2025-11-25 that this server was
-    // not configured to serve (no `complete` handler passed to createTestContext), so it
-    // reaches `#dispatchRequest`'s fallthrough `RPCError(METHOD_NOT_FOUND)` -- a genuine handler
-    // failure, which is what `RPCParams.onError` is documented to report.
     const { transports } = createTestContext({ protocolVersions: ['2025-11-25'], onError })
 
     transports.client.write({
@@ -1254,9 +1238,6 @@ describe('protocol version resolution', () => {
       {
         code: -32602,
         message: 'Missing "io.modelcontextprotocol/protocolVersion" in request _meta',
-        // Structured marker the HTTP transport keys its `400` classification off of
-        // (`packages/http-server/src/stateless.ts`, `isEnvelopeFailure`), rather than the
-        // message text.
         data: { [ENVELOPE_VIOLATION]: true },
       },
     )
@@ -1376,7 +1357,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
       method: 'tools/call',
       params: { name: 'noisy', arguments: {}, _meta: NEW_META },
     } as ClientRequest)
-    // With no logLevel opted in, the first message back is the result itself.
     const silent = await transports.client.read()
     expect((silent.value as { id: number }).id).toBe(1)
 
@@ -1390,11 +1370,9 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
         _meta: { ...NEW_META, 'io.modelcontextprotocol/logLevel': 'warning' },
       },
     } as ClientRequest)
-    // With logLevel opted in, the notification precedes the result.
     const notified = await transports.client.read()
     expect((notified.value as { method: string }).method).toBe('notifications/message')
 
-    // The tool call itself still completes normally after the notification.
     const completed = await transports.client.read()
     expect(completed.value).toMatchObject({
       id: 2,
@@ -1404,9 +1382,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
     await transports.dispose()
   })
 
-  // The refusal itself is derived from `serverMethods`, so it will fire for any future revision
-  // that also drops the server-initiated requests. The message has to name that revision rather
-  // than the one that happened to introduce the restriction.
   test('MRTRNotSupportedError names the revision it was raised for', () => {
     expect(
       new MRTRNotSupportedError({ method: 'sampling/createMessage', version: '2025-11-25' })
@@ -1414,8 +1389,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
     ).toContain('2025-11-25')
   })
 
-  // `ServerEvents.log` is an exported observability surface: a handler's log has to reach it on
-  // every revision, whether or not the request opted into wire delivery.
   test('2026-07-28 still emits the log event for handler logs', async () => {
     const { server, transports } = createTestContext({
       protocolVersions: ['2026-07-28'],
@@ -1439,10 +1412,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
     await transports.dispose()
   })
 
-  // The hazard the event emission opens up: on a server serving both revisions, a `2025-11-25`
-  // peer can have set a standing `#clientLoggingLevel`, so a per-request log that both emits the
-  // event and relies on a session-scoped bridge to write would put two identical
-  // `notifications/message` frames on the wire for one `client.log()` call.
   test('a dual-revision server writes one notification per handler log', async () => {
     const { transports } = createTestContext({
       protocolVersions: ['2026-07-28', '2025-11-25'],
@@ -1470,7 +1439,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
 
     const notified = await transports.client.read()
     expect(notified.value).toMatchObject({ method: 'notifications/message' })
-    // The next frame must be the result, not a second copy of the same log.
     const completed = await transports.client.read()
     expect(completed.value).toMatchObject({ id: 2 })
 
@@ -1489,7 +1457,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
       params: { name: 'asks', arguments: {}, _meta: NEW_META },
     } as ClientRequest)
     const response = await transports.client.read()
-    // A tool-execution failure is reported inside the result, not as a protocol error.
     const result = (
       response.value as { result: { isError: boolean; content: Array<{ text: string }> } }
     ).result
@@ -1633,7 +1600,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
   })
 
   test('answers -32021 when the client did not declare the capability the handler needs', async () => {
-    // `NEW_META` declares no client capabilities at all.
     await expectServerError(
       { protocolVersions: ['2026-07-28'], tools: { ask: samplingTool } },
       { method: 'tools/call', params: { _meta: NEW_META, name: 'ask', arguments: {} } },
@@ -1678,8 +1644,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
   })
 
   test('a requestState-only suspension clears the capability check with none declared', async () => {
-    // `NEW_META` declares no client capabilities at all -- this must never trip -32021 since the
-    // suspension names no embedded request (a load-shedding leg, SEP-2322).
     await expectServerResult(
       { protocolVersions: ['2026-07-28'], tools: { ask: stateOnlyTool } },
       { method: 'tools/call', params: { _meta: NEW_META, name: 'ask', arguments: {} } },
@@ -1691,10 +1655,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
     )
   })
 
-  // A stand-in for the HMAC-signed state a real deployment would use: `mint` appends a signature
-  // over the encoded payload; `verify` authenticates it and hands the handler back the *decoded
-  // payload object*, never the raw wire string. Deterministic and dependency-free, so the test
-  // stays a unit test while exercising the exact seam a signed-state integration relies on.
   const signPayload = (body: string): string =>
     `${[...body].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 1_000_003, 7)}`
   const signedHooks: RequestStateHooks = {
@@ -1722,7 +1682,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
           requestState: mintRequestState({ step: 7 }),
         })
       }
-      // On resume `requestState` is the object `verify` returned, not the wire string.
       const state = requestState as { step?: number } | undefined
       return { content: [{ type: 'text', text: `resumed at step ${state?.step}` }] }
     },
@@ -1748,7 +1707,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
     const suspended = await transports.client.read()
     const minted = (suspended.value as unknown as { result: { requestState: string } }).result
       .requestState
-    // The signature `mint` produced actually rode out on the wire, not the bare JSON.
     expect(minted).toBe(`{"step":7}.${signPayload('{"step":7}')}`)
 
     transports.client.write({
@@ -1779,9 +1737,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
       requestState: hooks,
       tools: { ask: signedTool },
     })
-    // Mutating the caller's object after construction must not reach the server: the guard that
-    // refused `verify`-without-`mint` reads the hooks once, so a `verify` slipped in here would
-    // otherwise start rejecting every resume on the wire.
     hooks.verify = () => {
       throw new Error('a mutated-in verify must never run')
     }
@@ -1813,7 +1768,6 @@ describe('request-scoped logging and MRTR-deferred client calls (2026-07-28)', (
       },
     } as ClientRequest)
     const resumed = await transports.client.read()
-    // The injected `verify` never ran, so the resume answers rather than failing with -32602.
     expect(resumed.value).toMatchObject({ id: 2, result: { resultType: 'complete' } })
     expect(resumed.value).not.toHaveProperty('error')
 
@@ -2170,8 +2124,6 @@ describe('tool outputSchema', () => {
     })
   })
 
-  // A suspension carries no `structuredContent` by construction -- it must never reach output-
-  // schema validation, which would otherwise reject it as a missing/invalid structured result.
   test('a handler suspension bypasses output validation entirely', async () => {
     const definition = createTool({
       description: 'counts',
@@ -2184,8 +2136,6 @@ describe('tool outputSchema', () => {
     })
     await expect(callHandler(definition)).resolves.toEqual({
       resultType: 'input_required',
-      // `callHandler`'s stub `mintRequestState` always returns `''` -- its identity is not
-      // this test's concern, only that the suspension carries it through untouched.
       requestState: '',
     })
   })

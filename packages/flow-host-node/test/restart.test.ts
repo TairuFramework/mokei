@@ -26,7 +26,6 @@ test('recovers waiting input from a reopened sqlite database', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'flow-restart-'))
   const path = join(directory, 'mokei.db')
   let database = await openMokeiDatabase({ path, stores: flowStoreDefinitions })
-  // Telemetry outlives the simulated restart, as the daemon's database does on disk.
   const telemetryDatabase = await openMokeiDatabase({ path: ':memory:' })
   const traceStore = createFlowTraceStore(telemetryDatabase)
   const telemetry = setupMokeiTelemetry({

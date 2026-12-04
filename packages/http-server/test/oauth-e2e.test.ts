@@ -12,14 +12,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { type ServeHTTPResult, serveHTTP } from '../src/serve.js'
 
-/**
- * In-process end-to-end interop: a real `@mokei/http-server` protected by `oauthResourcePlugin`,
- * driven by a real `@mokei/http-client` `HTTPTransport` carrying the OAuth `fetchMiddleware`,
- * against a minimal fake authorisation server. Proves the whole client<->server OAuth path works
- * together -- discovery, 401, authorise, token exchange, retry, and token reuse -- not just each
- * side's unit behaviour in isolation.
- */
-
 const SERVER_CONFIG: ServerConfig = {
   name: 'test',
   version: '1.0.0',
@@ -33,16 +25,6 @@ const SERVER_CONFIG: ServerConfig = {
   },
 }
 
-/**
- * `resource` and its metadata URL are configured before the server starts listening, but
- * `port: 0` only resolves an actual port once the socket is listening -- after the app (and its
- * auth config) already exists. Rather than a bind-then-rebind dance to learn the port first, both
- * sides simply agree on a port-less identifier for the resource; the fake-AS `fetch` shim below is
- * the one thing that ever dereferences a URL against the real socket, and it stamps in the real
- * port at that point. Neither the server's bearer gate nor the client's canonical-resource
- * comparison ever needs the port to be part of the string, so this is a legitimate identifier, not
- * a workaround for a mismatch.
- */
 const RESOURCE = 'http://127.0.0.1/mcp'
 
 const AS_ISSUER = 'https://as.example.test'
@@ -104,10 +86,6 @@ describe('OAuth client<->server interop', () => {
     let tokenCalls = 0
     const realFetch = globalThis.fetch.bind(globalThis)
 
-    // The fake authorisation server, plus a pass-through to the REAL running http-server for
-    // everything else (protected-resource metadata included -- the real server already serves
-    // that itself). The only rewrite this shim does is stamping the real, dynamically-assigned
-    // port onto a port-less 127.0.0.1 URL before it actually hits the network.
     const fakeFetch = async (url: string, init?: RequestInit): Promise<Response> => {
       if (url === AS_METADATA_URL) {
         return json({
@@ -137,7 +115,6 @@ describe('OAuth client<->server interop', () => {
       }),
     })
 
-    // First request: no stored token -> 401 -> discovery -> authorise -> token exchange -> retry.
     const initializeRequest = {
       jsonrpc: '2.0',
       id: 1,
@@ -164,7 +141,6 @@ describe('OAuth client<->server interop', () => {
     } as ClientMessage
     await transport.write(initializedNotification)
 
-    // Second request: the stored token is reused directly -- no second 401, no second authorise.
     const pingRequest = { jsonrpc: '2.0', id: 2, method: 'ping' } as ClientMessage
     await transport.write(pingRequest)
     const pingResult = await transport.read()
@@ -177,7 +153,6 @@ describe('OAuth client<->server interop', () => {
   })
 
   test('client steps up on 403 insufficient_scope and the tool call succeeds', async () => {
-    // Tokens are `tok:<comma-separated scopes>`, so the verifier grants whatever was requested.
     const scopedVerifier: OAuthTokenVerifier = {
       async verifyAccessToken(token) {
         if (!token.startsWith('tok:'))

@@ -12,15 +12,8 @@ export type WireMonitorStreamsParams = {
   injected?: ReadableStream<unknown>
 }
 
-/**
- * Wire the daemon socket and the HTTP server bridge together. Teardown is
- * abort-driven (never `.close()` on a writable locked by an active `pipeTo`),
- * and the combined promise carries its own rejection handler so a daemon
- * disconnect surfaces as a settled `done`, not an unhandled rejection.
- */
 export function wireMonitorStreams(params: WireMonitorStreamsParams): MonitorPipes {
   const controller = new AbortController()
-  // One writer per destination serialises daemon traffic and locally generated messages.
   const socketWriter = params.socketWritable.getWriter()
   const bridgeWriter = params.bridgeWritable.getWriter()
   let destinationCleanup: Promise<unknown> | undefined

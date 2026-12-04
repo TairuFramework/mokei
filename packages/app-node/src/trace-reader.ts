@@ -22,16 +22,11 @@ import type { LocalTraceRecorder } from './trace-recorder.js'
 export type TraceReader = {
   list(params: TracesListParams): Promise<TracesListResult>
   get(traceID: string): Promise<TracesGetResult | undefined>
-  /** One page of a trace's logs, newest first. */
   logs(params: TracesLogsParams): Promise<TracesLogsResult>
 }
 
 type StoredLogLike = Omit<TraceLog, 'logID'>
 
-/**
- * The log's own `dev.mokei/logID`, or a stable ID for a log recorded before the recorder stamped
- * one: its content hash and its occurrence among identical records.
- */
 function legacyAwareLogID(log: StoredLogLike, counts: Map<string, number>): string {
   const property = log.properties['dev.mokei/logID']
   if (typeof property === 'string') return property
@@ -87,7 +82,6 @@ export function createTraceReader(params: {
   provider: StoreProvider
   recorder: LocalTraceRecorder
   logLimit?: number
-  /** Most calls into a trace `get` returns (default 200). */
   callLimit?: number
 }): TraceReader {
   const { provider, recorder } = params
@@ -98,7 +92,6 @@ export function createTraceReader(params: {
   if (!Number.isInteger(callLimit) || callLimit < 0)
     throw new RangeError('Trace call limit must be a non-negative integer')
 
-  /** Calls into `traceID`, newest first: indexed ones merged with those still in the recorder. */
   async function readCalls(
     traceID: string,
   ): Promise<{ calls: Array<TraceCall>; callsTruncated: boolean }> {
@@ -108,7 +101,6 @@ export function createTraceReader(params: {
     const bySpanID = new Map<string, TraceCall>()
     for (const call of [...recorder.callsInto(traceID), ...stored]) {
       const previous = bySpanID.get(call.spanID)
-      // An ended record of the same call wins over an open one.
       if (previous == null || (previous.endTime == null && call.endTime != null)) {
         bySpanID.set(call.spanID, call)
       }
@@ -130,7 +122,6 @@ export function createTraceReader(params: {
         boundary = decodeTraceCursor(params.cursor)
       }
       const index = await getTraceIndexStore(provider)
-      // Extra rows replace stored matches invalidated by newer in-memory summaries.
       const [stored, counterparts] = await Promise.all([
         index.list({ ...params, limit: params.limit + snapshot.summaries.length + 1 }),
         Promise.all(snapshot.summaries.map((summary) => index.get(summary.traceID))),
@@ -189,7 +180,6 @@ export function createTraceReader(params: {
       const byLogID = new Map<string, TraceLog>(snapshot.logs.map((log) => [log.logID, log]))
       const legacyCounts = new Map<string, number>()
       for (const log of storedLogs) {
-        // Pre-recorder logs have no ID; preserve identical records with stable occurrence IDs.
         const logID = legacyAwareLogID(log, legacyCounts)
         byLogID.set(logID, { ...log, logID })
       }
@@ -221,7 +211,6 @@ export function createTraceReader(params: {
       )
       const legacyCounts = new Map<string, number>()
       const byLogID = new Map<string, TraceLog>()
-      // Logs not yet flushed are the newest, so they belong only to the first page.
       if (params.cursor == null) {
         for (const log of recorder.snapshot(params.traceID).logs) {
           if (params.spanID != null && log.spanID !== params.spanID) continue

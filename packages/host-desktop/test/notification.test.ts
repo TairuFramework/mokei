@@ -190,7 +190,6 @@ test('click, group and lifetime reach the backend, and dispose removes live noti
   expect(onClick).toHaveBeenCalledTimes(1)
   await notifier.dispose()
   expect(options?.lifetime?.aborted).toBe(true)
-  // A click racing disposal is not forwarded
   options?.onClick?.()
   expect(onClick).toHaveBeenCalledTimes(1)
 })
@@ -260,7 +259,6 @@ test('dispose waits for a delivered notification process to exit on an injected 
       name,
       notify: async (_request, options) => {
         lifetime = options.lifetime
-        // Like alerter: delivered now, the process exits some time after being killed
         const closed = new Promise<void>((resolve) => {
           exit = resolve
         })

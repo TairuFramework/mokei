@@ -10,7 +10,6 @@ import type { InboxSurface, PromptOutcome, SurfaceDelivery } from './surfaces.js
 export type FlowDesktopAdapter = {
   canPrompt(request: DesktopElicitRequest): boolean
   prompt(request: DesktopElicitRequest): Promise<ElicitResult>
-  /** Resolves once delivered; `onClick` may fire later, until `signal` aborts. */
   notify(message: string, options?: DesktopNotifyOptions): Promise<void>
   dispose(): Promise<void>
 }
@@ -79,7 +78,6 @@ export function createFlowDesktopController(params: {
     pruneSettled(id)
   }
   function keep(id: string, delivery: SurfaceDelivery, signal: AbortSignal): void {
-    // A surface can finish delivering after its attempt was cancelled.
     if (signal.aborted || settledIDs.has(id)) {
       delivery.close()
       return
@@ -134,7 +132,6 @@ export function createFlowDesktopController(params: {
     const item = params.host().inbox.get(id)
     if (item == null) throw new InboxItemNotFoundError({ itemID: id })
     const outcome = Promise.withResolvers<PromptOutcome>()
-    // Settlement must be observed before any surface gets a chance to deliver.
     owners.set(id, outcome)
     const stop = begin(id)
     const signal = AbortSignal.any([stop.signal, caller, disposal.signal])
@@ -156,7 +153,6 @@ export function createFlowDesktopController(params: {
           delivery.closed.then(() => false),
         ])
         if (settled || signal.aborted) return outcome.promise
-        // Target loss only advances to the next surface while the item is pending.
       }
       if (signal.aborted) return outcome.promise
       if (!pending(item, signal)) throw new InboxItemNotFoundError({ itemID: id })

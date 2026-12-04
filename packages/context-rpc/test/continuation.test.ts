@@ -9,7 +9,6 @@ describe('ContinuationStore', () => {
     store.register('t1', { exchangeID: 1, resolve, reject: () => {} })
     store.route('t1', { value: 'ok' })
     expect(resolve).toHaveBeenCalledWith('ok')
-    // token removed: a second route is a no-op
     store.route('t1', { value: 'again' })
     expect(resolve).toHaveBeenCalledTimes(1)
   })

@@ -5,13 +5,11 @@ import { onAbort } from '@sozai/async'
 import { type ContextClient, streamExchangeAccess } from './client.js'
 import type { ContextTypes, UnknownContextTypes } from './types.js'
 
-/** Default bound on the notifications an `openStream` consumer has not read yet. */
 const DEFAULT_MAX_BUFFERED_NOTIFICATIONS = 1000
 
 /** @internal */
 export type OpenStreamOptions = {
   signal?: AbortSignal
-  /** Max unread notifications before the request is cancelled with -32025; default 1000. */
   maxBufferedNotifications?: number
 }
 
@@ -21,11 +19,7 @@ export type OpenedStream<Result> = {
   result: Promise<Result>
 }
 
-/**
- * Sends a held streaming extension request; its notifications are exposed as a `ReadableStream`.
- *
- * @internal
- */
+/** @internal */
 export function openStream<Result = unknown, T extends ContextTypes = UnknownContextTypes>(
   client: ContextClient<T>,
   method: string,
@@ -51,9 +45,7 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
     try {
       if (error == null) sink?.close()
       else sink?.error(error)
-    } catch {
-      // Already closed or cancelled by the reader.
-    }
+    } catch {}
   }
 
   const notifications = new ReadableStream<ServerNotification>(
@@ -67,7 +59,6 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
         controller.abort(reason ?? new Error('Stream cancelled'))
       },
     },
-    // With a zero high-water mark, `desiredSize` is minus the unread count.
     { highWaterMark: 0 },
   )
 
@@ -100,13 +91,11 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
       return value as Result
     },
     (error: unknown) => {
-      // A failure before the exchange started never reaches `onSettle`.
       if (controller.signal.aborted) finish()
       else finish(error instanceof Error ? error : new Error(String(error)))
       throw error
     },
   )
-  // Avoid an unhandled rejection when only `notifications` is read.
   result.catch(() => {})
   return { notifications, result }
 }

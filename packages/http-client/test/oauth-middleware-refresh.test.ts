@@ -101,7 +101,6 @@ test('reads and writes the token store under the canonical resource key', async 
     }
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
-  // resource omitted: derived from the request URL, which carries a query the store key must not.
   const mw = createOAuthMiddleware({ clientID: 'c', handler, store, now: () => 999 })
   await mw(next)('https://mcp.example.com/mcp?x=1', { method: 'POST', body: '{}' })
   expect((await store.get(key(canonicalKey)))?.accessToken).toBe('new')
@@ -114,7 +113,6 @@ test('a 401 with a usable refresh token refreshes instead of calling authorize',
     accessToken: 'stale',
     tokenType: 'Bearer',
     refreshToken: 'r1',
-    // Not near expiry: the pre-emptive refresh block above must not be what does the refresh.
     expiresAt: 9_999_999_999,
     tokenEndpoint: 'https://as.example.com/token',
     issuer: 'https://as.example.com',
@@ -176,7 +174,6 @@ test('falls through to interactive authorize when the refresh exchange itself fa
         code_challenge_methods_supported: ['S256'],
       })
     if (url.endsWith('/token')) {
-      // The refresh exchange itself 401s: the handler must fall through to authorise.
       const body = String(init?.body ?? '')
       if (body.includes('grant_type=refresh_token')) {
         return new Response('invalid_grant', { status: 401 })
@@ -257,8 +254,6 @@ test('a failed pre-emptive refresh does not fail the outbound request', async ()
   expect((await store.get(key(resource)))?.accessToken).toBe('old')
 })
 
-// exchangeRefresh must validate the token-endpoint JSON before it's turned into StoredTokens,
-// so a malformed response can never be persisted as a poisoned credential.
 test('exchangeRefresh rejects a token response missing access_token', async () => {
   const fetchUnwrapped = async () =>
     new Response(JSON.stringify({ token_type: 'bearer' }), {
@@ -293,16 +288,12 @@ test('exchangeRefresh rejects a token response with a non-numeric expires_in', a
   ).rejects.toThrow(/expires_in/)
 })
 
-// an unbounded or SSE 401 body left open while the refresh/authorise recovery runs
-// (potentially an interactive, multi-minute flow) retains its socket for that whole time. The
-// middleware must cancel it up front, before starting recovery.
 test('the 401 response body is cancelled before the refresh retry starts', async () => {
   const store = createMemoryTokenStore()
   await store.set(key(resource), {
     accessToken: 'stale',
     tokenType: 'Bearer',
     refreshToken: 'r1',
-    // Not near expiry: only the 401 path (not the pre-emptive refresh block) exercises this.
     expiresAt: 9_999_999_999,
     tokenEndpoint: 'https://as.example.com/token',
     issuer: 'https://as.example.com',
@@ -346,7 +337,6 @@ test('a malformed token response during pre-emptive refresh is not persisted (fa
   let seenAuth: string | null = null
   const next = async (url: string, init?: RequestInit): Promise<Response> => {
     if (url.endsWith('/token')) {
-      // Malformed: no access_token.
       return new Response(JSON.stringify({ token_type: 'Bearer' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -419,8 +409,6 @@ test('a pre-emptive refresh rejected with invalid_grant clears the store and re-
   })
   const response = await mw(next)(resource, { method: 'POST', body: '{}' })
   expect(response.status).toBe(200)
-  // The dead refresh token is redeemed once, never sent again, and the stale access token is
-  // not attached to the first attempt.
   expect(refreshCalls).toBe(1)
   expect(storeAfterRefresh).toBeUndefined()
   expect(sentAuth).toEqual([null, 'Bearer fresh'])
@@ -466,7 +454,6 @@ test('a refresh that finds the token already replaced uses it and sends no token
     tokenEndpoint: 'https://as.example.com/token',
     issuer: 'https://as.example.com',
   }
-  // Another process rotates the token between this middleware's read and its locked update.
   const store: typeof base = {
     ...base,
     async update(k, fn) {

@@ -23,7 +23,6 @@ import {
   type Runner,
 } from '../src/index.js'
 
-// Real executables on a private PATH so detection finds the zenity and notify-send backends.
 const binDir = mkdtempSync(join(tmpdir(), 'mokei-host-desktop-task-'))
 for (const name of ['zenity', 'notify-send']) {
   const path = join(binDir, name)
@@ -50,7 +49,6 @@ const fakeRunner: Runner = {
   dispose: async () => {},
 }
 
-/** Dialogs never open in these tests; notifications resolve at once. */
 function createBackend(name: BackendName): DesktopBackend {
   return {
     name,
@@ -78,8 +76,6 @@ describe('decision-flow-style task through the inbox', () => {
 
   function setup(ttlMs?: number): void {
     manager = createTaskManager({ pollIntervalMs: 60_000, ttlMs })
-    // Waits need the live subscription: with a 60 s poll interval, polling alone would not see
-    // status changes.
     const config: AddDirectContextParams['config'] = {
       name: 'flow-server',
       version: '1.0.0',
@@ -240,7 +236,6 @@ describe('decision-flow-style task through the inbox', () => {
   })
 
   test('a task TTL expiry without a status event removes the entry after the wait fails', async () => {
-    // Faked clock and sweep interval make the expiry deterministic; everything else stays real
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
     })

@@ -106,9 +106,6 @@ describe('connection loss detection', () => {
       })
 
     test('abort', async () => {
-      // write() serializes sends, so a cancellation cannot overtake a pending POST. The abort is
-      // driven where a caller's signal really reaches the raw fetch: a middleware that swaps in
-      // its own controller and aborts it while the request is pending.
       const callerAbort = new AbortController()
       const middleware: FetchMiddleware = (next) => (url, init) => {
         setTimeout(() => callerAbort.abort(), 5)
@@ -335,7 +332,6 @@ describe('connection loss detection', () => {
     await frame()
     expect(events).toHaveLength(1)
 
-    // A success between failures resets the count.
     const second = setup(async () => (mode === 'fail' ? reject() : ok(3)))
     await second.send(1, 'subscriptions/listen')
     await second.frame()
@@ -348,7 +344,6 @@ describe('connection loss detection', () => {
     expect(second.events).toEqual([])
     await second.transport.dispose()
 
-    // Any other method reports on the first failure.
     const other = setup(reject)
     await other.send(1, 'tools/list')
     await other.frame()

@@ -67,7 +67,6 @@ test('a spawned proxied context yields a context trace with paired request spans
     try {
       const context = await proxy.spawn({ key: 'echo', ...fixture.sibling })
       await context.callTool({ name: 'echo', arguments: { value: 'trace me' } })
-      // `notify` is typed to the client's declared notifications; `cancelled` exists in both revisions.
       const notify = context.notify.bind(context) as (
         event: string,
         params: object,

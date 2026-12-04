@@ -2,7 +2,6 @@ import type { RunRecord, RunState } from './types.js'
 
 export type { RunRecord } from './types.js'
 
-/** Callers must treat denied, completed, failed and cancelled run records as immutable. */
 export type RunStore = {
   create(record: RunRecord): Promise<void>
   get(runID: string): Promise<RunRecord | undefined>

@@ -139,16 +139,8 @@ describe('Session.addHTTPContext', () => {
 
   test('removes the context it just registered when setup() rejects (no signal)', async () => {
     session = new Session()
-    // addHTTPContext resolves (the context is registered), then setup() fails. The fix must
-    // remove the context THIS call registered so a retry does not hit "already exists" and the
-    // transport is not orphaned. Spy `remove` call-through and assert it ran for the key: the
-    // pre-fix `#setupHTTPContext` had no try/catch and never called `remove` here, so this
-    // assertion fails on the regression and passes on the fix.
     const client = {}
     vi.spyOn(session.contextHost, 'addHTTPContext').mockResolvedValue(client as never)
-    // I1: cleanup is identity-aware -- it only removes when the context currently registered
-    // under the key is still the one this call created. `getContext` isn't backed by a real
-    // registration here (addHTTPContext is mocked), so spy it to report the same client back.
     vi.spyOn(session.contextHost, 'getContext').mockReturnValue({ client } as never)
     vi.spyOn(session.contextHost, 'setup').mockRejectedValue(new Error('setup failed'))
     const removeSpy = vi.spyOn(session.contextHost, 'remove')
@@ -166,12 +158,10 @@ describe('Session.addHTTPContext', () => {
     const addHTTPContextSpy = vi.spyOn(session.contextHost, 'addHTTPContext')
     const setupSpy = vi.spyOn(session.contextHost, 'setup')
 
-    // Register the pre-existing context under key 'dup'.
     addHTTPContextSpy.mockResolvedValueOnce({} as never)
     setupSpy.mockResolvedValueOnce([])
     await session.addHTTPContext({ key: 'dup', url: 'https://x/mcp' })
 
-    // Now simulate a duplicate add: the host rejects because 'dup' already exists.
     addHTTPContextSpy.mockRejectedValueOnce(new Error('Context dup already exists'))
     const removeSpy = vi.spyOn(session.contextHost, 'remove')
 
@@ -190,9 +180,6 @@ describe('Session.addHTTPContext', () => {
     session = new Session()
     const clientA = { id: 'A' }
     const clientB = { id: 'B' }
-    // This call's addHTTPContext resolves with client A, then setup() fails. Meanwhile (in the
-    // fiction this simulates) the caller removed key 'k' and re-added it with a different
-    // client, B -- so by the time our catch runs, `getContext('k')` reports B, not A.
     vi.spyOn(session.contextHost, 'addHTTPContext').mockResolvedValue(clientA as never)
     vi.spyOn(session.contextHost, 'getContext')
       .mockReturnValueOnce({ client: clientA } as never)

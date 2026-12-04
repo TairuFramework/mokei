@@ -11,8 +11,6 @@ import {
 
 type ErrorFrame = { id?: string | number; error?: { code?: number; message?: string } }
 
-// --- Test helpers ---
-
 function jsonResponse(body: unknown, headers?: Record<string, string>): Response {
   const responseHeaders = new Headers({
     'Content-Type': 'application/json',
@@ -58,15 +56,8 @@ function errorResponse(status: number, text: string): Response {
   return new Response(text, { status })
 }
 
-// --- Fixtures ---
-
 const TEST_URL = 'http://localhost:3000/mcp'
 
-// The shared handshake fixtures name `2025-11-25` explicitly rather than tracking
-// `LATEST_PROTOCOL_VERSION`. Sessions, the GET notification stream and the terminating DELETE
-// all belong to the revision that keeps the `initialize`/`initialized` handshake, so a suite
-// that negotiates the latest revision and then exercises them would encode a connection no
-// server can serve.
 const initializeRequest: ClientMessage = {
   jsonrpc: '2.0',
   id: 1,
@@ -105,7 +96,6 @@ const pingResult: ServerMessage = {
   result: {},
 } as ServerMessage
 
-/** Protocol `_meta` a `2026-07-28` client puts on every request. */
 const requestMeta20260728 = {
   'io.modelcontextprotocol/protocolVersion': '2026-07-28',
   'io.modelcontextprotocol/clientCapabilities': {},
@@ -130,8 +120,6 @@ const progressNotification: ClientMessage = {
   },
 } as ClientMessage
 
-// --- Fetch call helpers ---
-
 type FetchCall = [
   string,
   { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
@@ -148,8 +136,6 @@ function getCallByMethod(calls: Array<Array<unknown>>, method: string): FetchCal
   }
   return call
 }
-
-// --- Tests ---
 
 describe('HTTPTransport', () => {
   let fetchMock: Mock
@@ -236,8 +222,6 @@ describe('HTTPTransport', () => {
 
   describe('negotiated MCP-Protocol-Version header', () => {
     test('after initialize, requests send the negotiated MCP-Protocol-Version', async () => {
-      // A version no fixture and no constant in this file mentions, so the header can only
-      // have come from the initialize response.
       const negotiatedVersion = '2024-11-05'
       const negotiatedInitResult: ServerMessage = {
         jsonrpc: '2.0',
@@ -256,13 +240,10 @@ describe('HTTPTransport', () => {
 
       const transport = new HTTPTransport({ url: TEST_URL })
 
-      // The initialize POST carries no version: nothing has told the transport which
-      // revision it speaks yet, and the request itself does not declare one.
       await transport.write(initializeRequest)
       await transport.read()
       expect(fetchMock.mock.calls[0]?.[1]?.headers?.['MCP-Protocol-Version']).toBeUndefined()
 
-      // A subsequent request must use the negotiated version captured from the initialize response
       await transport.write(pingRequest)
       expect(fetchMock.mock.calls[1]?.[1]?.headers?.['MCP-Protocol-Version']).toBe(
         negotiatedVersion,
@@ -307,8 +288,6 @@ describe('HTTPTransport', () => {
     })
 
     test('the request _meta wins over the negotiated version', async () => {
-      // A single transport may carry both revisions. The version a message declares must
-      // describe that message, never the last handshake the transport happened to see.
       fetchMock.mockResolvedValueOnce(
         jsonResponse({
           jsonrpc: '2.0',
@@ -333,8 +312,6 @@ describe('HTTPTransport', () => {
     })
 
     test('no session header is sent on a 2026-07-28 request', async () => {
-      // The server hands back a session id anyway; the transport must not echo it on a
-      // request that declares a revision without sessions.
       fetchMock.mockResolvedValueOnce(
         jsonResponse(pingResult, { 'Mcp-Session-Id': 'leaked-session' }),
       )
@@ -380,10 +357,6 @@ describe('HTTPTransport', () => {
     })
 
     test('never opens a GET stream or sends Last-Event-ID on 2026-07-28', async () => {
-      // The first response is an SSE stream carrying an event id, so the transport really
-      // does hold a `#lastEventID` by the time the later requests go out. Without it the
-      // `Last-Event-ID` assertion below would be vacuous: there would be nothing to resume
-      // from, and any resumption code added to the POST path would still find nothing to send.
       fetchMock.mockImplementationOnce(async () =>
         sseResponse([{ data: JSON.stringify(pingResult), id: 'evt-1' }]),
       )
@@ -391,19 +364,13 @@ describe('HTTPTransport', () => {
 
       const transport = new HTTPTransport({ url: TEST_URL })
       await transport.write(request20260728(1))
-      // Reading the streamed message proves the SSE handler ran, which is what records the
-      // event id -- it does so before enqueuing.
       await transport.read()
       expect(transport.lastEventID).toBe('evt-1')
       for (const id of [2, 3]) {
         await transport.write(request20260728(id))
       }
 
-      // The GET reconnect loop and `Last-Event-ID` resumption belong to a session, which
-      // this revision never has. Nothing should have opened one.
       const calls = fetchMock.mock.calls as Array<FetchCall>
-      // `every` is vacuously true over an empty list; pin the count so a transport that
-      // stopped sending altogether cannot pass.
       expect(calls.length).toBe(3)
       expect(calls.every((call) => call[1].method === 'POST')).toBe(true)
       expect(calls.every((call) => call?.[1]?.headers?.['Last-Event-ID'] == null)).toBe(true)
@@ -428,11 +395,9 @@ describe('HTTPTransport', () => {
 
   describe('202 Accepted response', () => {
     test('does not enqueue anything for 202 responses', async () => {
-      // First send initialize to set things up
       fetchMock.mockResolvedValueOnce(
         jsonResponse(initializeResult, { 'Mcp-Session-Id': 'session-1' }),
       )
-      // Then send a notification that returns 202
       fetchMock.mockResolvedValueOnce(acceptedResponse())
 
       const transport = new HTTPTransport({ url: TEST_URL })
@@ -440,10 +405,8 @@ describe('HTTPTransport', () => {
       const { value } = await transport.read()
       expect(value).toEqual(initializeResult)
 
-      // Write a notification - should get 202 back, no enqueue
       await transport.write(progressNotification)
 
-      // Verify no additional message was enqueued by writing another request
       fetchMock.mockResolvedValueOnce(jsonResponse(pingResult))
       await transport.write(pingRequest)
       const { value: value2 } = await transport.read()
@@ -455,13 +418,10 @@ describe('HTTPTransport', () => {
 
   describe('HTTP error handling', () => {
     test('routes an HTTP error to an error frame without killing the transport', async () => {
-      // The failed POST must reject only its own request, not poison the writable
-      // stream -- a subsequent request must still succeed.
       fetchMock.mockResolvedValueOnce(errorResponse(500, 'Internal Server Error'))
       fetchMock.mockResolvedValueOnce(jsonResponse(pingResult))
 
       const transport = new HTTPTransport({ url: TEST_URL })
-      // write() resolves now; the failure surfaces as a correlated error frame.
       await transport.write(initializeRequest)
 
       const { value } = await transport.read()
@@ -469,7 +429,6 @@ describe('HTTPTransport', () => {
       expect(frame.id).toBe(1)
       expect(frame.error?.message).toContain('HTTP 500')
 
-      // Transport is still usable.
       await transport.write(pingRequest)
       const { value: value2 } = await transport.read()
       expect(value2).toEqual(pingResult)
@@ -489,7 +448,6 @@ describe('HTTPTransport', () => {
       expect(frame.id).toBe(1)
       expect(frame.error?.message).toContain('ECONNREFUSED')
 
-      // Stream survived the rejected send.
       await transport.write(pingRequest)
       const { value: value2 } = await transport.read()
       expect(value2).toEqual(pingResult)
@@ -512,11 +470,9 @@ describe('HTTPTransport', () => {
     })
 
     test('404 with an active session clears it and emits a session-expired error frame', async () => {
-      // Arrange: initialize so #sessionID is set
       fetchMock.mockResolvedValueOnce(
         jsonResponse(initializeResult, { 'Mcp-Session-Id': 'session-expired' }),
       )
-      // Next POST returns 404 (session gone on server)
       fetchMock.mockResolvedValueOnce(errorResponse(404, 'Session not found'))
 
       const transport = new HTTPTransport({ url: TEST_URL })
@@ -524,14 +480,12 @@ describe('HTTPTransport', () => {
       await transport.read()
       expect(transport.sessionID).toBe('session-expired')
 
-      // The post-init request is rejected via a coded error frame, not a thrown write.
       await transport.write(pingRequest)
       const { value } = await transport.read()
       const frame = value as ErrorFrame
       expect(frame.id).toBe(2)
       expect(frame.error?.code).toBe(SESSION_EXPIRED_CODE)
       expect(isSessionExpiredCode(frame.error?.code)).toBe(true)
-      // And: transport.sessionID is now null
       expect(transport.sessionID).toBeNull()
 
       await transport.dispose()
@@ -569,7 +523,6 @@ describe('HTTPTransport', () => {
       expect(frame.error?.message).toBe('Unsupported protocol version')
       expect(frame.error?.data?.supported).toEqual(['2025-11-25'])
 
-      // The carried error rejects only its own request; the transport stays usable.
       await transport.write(pingRequest)
       const { value: value2 } = await transport.read()
       expect(value2).toEqual(pingResult)
@@ -577,14 +530,6 @@ describe('HTTPTransport', () => {
       await transport.dispose()
     })
 
-    // `error.data` is whatever the answering server chose to put there -- the SDK types it as
-    // `unknown` and JSON-RPC constrains it not at all. `parseJSONRPCError` must therefore accept
-    // every shape the RPC layer's inbound validator does, or the frame is *dropped* there rather
-    // than rejected and the caller of a `2026-07-28` `tools/call` waits forever, because nothing
-    // times an ordinary request out. This half asserts the transport passes the frame through
-    // verbatim; that the validator admits the same shapes is asserted in
-    // `packages/context-protocol/test/lib.test.ts`, and that the pair does not strand a caller
-    // in `packages/context-client/test/lib.test.ts`.
     test.each([
       ['a string', 'only 2025-11-25'],
       ['null', null],
@@ -613,8 +558,6 @@ describe('HTTPTransport', () => {
     })
 
     test('a 400 with an unparseable body still fails the request', async () => {
-      // Several of a server's `400` bodies are plain text, not JSON. Parsing must not throw
-      // and must not leave the request hanging.
       fetchMock.mockResolvedValueOnce(errorResponse(400, 'Mcp-Session-Id header required'))
       fetchMock.mockResolvedValueOnce(jsonResponse(pingResult))
 
@@ -636,8 +579,6 @@ describe('HTTPTransport', () => {
     })
 
     test('a 400 naming a different request is not routed to this one', async () => {
-      // Passing through an error frame whose id belongs to another request would reject the
-      // wrong caller and leave this one waiting forever.
       fetchMock.mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -661,10 +602,6 @@ describe('HTTPTransport', () => {
       await transport.dispose()
     })
 
-    // A frame the RPC layer's inbound validator would reject is dropped there, not rejected,
-    // and no timeout covers an ordinary request -- so enqueuing one strands its caller. Each of
-    // these bodies is a valid-looking error frame missing exactly one member that validator
-    // requires, and each must come back as the synthesized fallback instead.
     test('a 400 whose error carries no code falls back', async () => {
       fetchMock.mockResolvedValueOnce(
         new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { message: 'x' } }), {
@@ -755,13 +692,11 @@ describe('HTTPTransport', () => {
 
       const transport = new HTTPTransport({ url: TEST_URL })
 
-      // First request - no session ID yet
       await transport.write(initializeRequest)
       const firstCall = fetchMock.mock.calls[0]
       expect(firstCall?.[1]?.headers?.['Mcp-Session-Id']).toBeUndefined()
       expect(transport.sessionID).toBe('session-abc')
 
-      // Second request - should include session ID
       await transport.write(pingRequest)
       const secondCall = fetchMock.mock.calls[1]
       expect(secondCall?.[1]?.headers?.['Mcp-Session-Id']).toBe('session-abc')
@@ -775,7 +710,6 @@ describe('HTTPTransport', () => {
       fetchMock.mockResolvedValueOnce(
         jsonResponse(initializeResult, { 'Mcp-Session-Id': 'session-del' }),
       )
-      // DELETE response
       fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
 
       const transport = new HTTPTransport({ url: TEST_URL })
@@ -784,7 +718,6 @@ describe('HTTPTransport', () => {
 
       await transport.dispose()
 
-      // Find the DELETE call
       const deleteCall = getCallByMethod(fetchMock.mock.calls, 'DELETE')
       expect(deleteCall[0]).toBe(TEST_URL)
       expect(deleteCall[1].method).toBe('DELETE')
@@ -815,7 +748,6 @@ describe('HTTPTransport', () => {
 
       await transport.dispose()
 
-      // Only the POST call, no DELETE
       const deleteCall = findCallByMethod(fetchMock.mock.calls, 'DELETE')
       expect(deleteCall).toBeUndefined()
     })
@@ -845,7 +777,6 @@ describe('HTTPTransport', () => {
     test('skips empty data in SSE events', async () => {
       const msg1: ServerMessage = { jsonrpc: '2.0', id: 10, result: {} } as ServerMessage
 
-      // Create SSE with an empty data event mixed in
       const body = `data: \n\ndata: ${JSON.stringify(msg1)}\n\n`
       const response = new Response(body, {
         status: 200,
@@ -877,7 +808,6 @@ describe('HTTPTransport', () => {
       transport.streamEvents.on('closed', closed)
 
       await transport.write(request20260728(7))
-      // The notification itself, correlated to nothing since it carries no matching id.
       await transport.read()
 
       await vi.waitFor(() => {
@@ -896,10 +826,8 @@ describe('HTTPTransport', () => {
       transport.streamEvents.on('closed', closed)
 
       await transport.write(request20260728(7))
-      // The terminal response itself.
       await transport.read()
 
-      // Give the backgrounded SSE consumption a chance to finish (and, incorrectly, emit).
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(closed).not.toHaveBeenCalled()
 
@@ -920,7 +848,6 @@ describe('HTTPTransport', () => {
           headers: new Headers({ 'Content-Type': 'text/event-stream' }),
         }),
       )
-      // The cancellation notification's own POST.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
 
       const closed = vi.fn()
@@ -933,7 +860,6 @@ describe('HTTPTransport', () => {
         params: { requestId: 7, _meta: { ...requestMeta20260728 } },
       } as ClientMessage)
 
-      // A real server closes the connection once it reads the disconnect this cancel caused.
       sseController.close()
 
       await new Promise((resolve) => setTimeout(resolve, 50))
@@ -963,7 +889,6 @@ describe('HTTPTransport', () => {
       await transport.write(request20260728(7))
       await transport.dispose()
 
-      // Simulate the peer observing dispose's abort and closing its side of the connection.
       sseController.close()
 
       await new Promise((resolve) => setTimeout(resolve, 50))
@@ -973,7 +898,6 @@ describe('HTTPTransport', () => {
 
   describe('SSE response does not serialize outgoing traffic', () => {
     test('a still-streaming SSE response does not block subsequent sends', async () => {
-      // First POST returns a long-lived SSE stream that never completes on its own.
       let sseController!: ReadableStreamDefaultController<Uint8Array>
       const sseBody = new ReadableStream<Uint8Array>({
         start(c) {
@@ -986,13 +910,10 @@ describe('HTTPTransport', () => {
           headers: { 'Content-Type': 'text/event-stream' },
         }),
       )
-      // Second POST: a 202 for the follow-up cancellation notification.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
 
       const transport = new HTTPTransport({ url: TEST_URL })
 
-      // A streamed tools/call. With the old await-in-sink behaviour this write would
-      // not resolve until the SSE stream closed.
       await transport.write({
         jsonrpc: '2.0',
         id: 7,
@@ -1000,7 +921,6 @@ describe('HTTPTransport', () => {
         params: { name: 'x' },
       } as ClientMessage)
 
-      // The cancellation must go out even though the SSE stream is still open.
       await transport.write({
         jsonrpc: '2.0',
         method: 'notifications/cancelled',
@@ -1017,7 +937,6 @@ describe('HTTPTransport', () => {
   describe('cancellation aborts an in-flight fetch', () => {
     test('a cancellation aborts the in-flight fetch on a stateless revision', async () => {
       const transport = new HTTPTransport({ url: TEST_URL })
-      // An SSE body that never ends, so the exchange is still open when the cancel arrives.
       const stream = new ReadableStream<Uint8Array>({ start() {} })
       fetchMock.mockResolvedValue(
         new Response(stream, {
@@ -1085,7 +1004,6 @@ describe('HTTPTransport', () => {
           headers: new Headers({ 'Content-Type': 'text/event-stream' }),
         }),
       )
-      // The cancellation notification's own POST.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
 
       await transport.write(request20260728(7))
@@ -1121,7 +1039,6 @@ describe('HTTPTransport', () => {
           headers: new Headers({ 'Content-Type': 'text/event-stream' }),
         }),
       )
-      // Every notifications/cancelled POST below, including the polled retries.
       fetchMock.mockResolvedValue(acceptedResponse())
 
       await transport.write(request20260728(7))
@@ -1131,23 +1048,11 @@ describe('HTTPTransport', () => {
         method: 'notifications/cancelled',
         params: { requestId: 7, _meta: { ...requestMeta20260728 } },
       } as ClientMessage)
-      // The base fetch links its own timeout signal to the exchange's, so one cancellation
-      // aborts two controllers; what matters is that the fetch saw it.
       expect(abortSpy).toHaveBeenCalled()
       expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
 
-      // A real server closes the connection once it reads the disconnect. Simulate that so the
-      // backgrounded SSE consumption settles and reclaims its tracking entry via the same path
-      // a normal stream end takes.
       sseController.close()
 
-      // Once reclaimed, a second cancellation naming the same id finds nothing to abort and is
-      // a no-op. The reclaim runs on the backgrounded consumption promise, not synchronously
-      // with the close() above, so poll for it: each retry resends the cancellation and
-      // compares the call count against the previous attempt. A reclaimed entry stops growing
-      // the count after at most one race against the in-flight reclaim; a leaked entry (the
-      // regression this guards) calls abort() again on every single retry and never stabilizes,
-      // so vi.waitFor times out instead of falsely passing.
       let previousCount = abortSpy.mock.calls.length
       await vi.waitFor(async () => {
         await transport.write({
@@ -1165,9 +1070,6 @@ describe('HTTPTransport', () => {
     })
 
     test('an outgoing response does not clobber a pending request sharing its id', async () => {
-      // Both the client's own request ids and a server-initiated request's ids start at 0, so
-      // a client *response* to server request 0 must not register (or clear) the exchange
-      // tracking entry for the client's own pending request 0.
       const transport = new HTTPTransport({ url: TEST_URL })
       const stream = new ReadableStream<Uint8Array>({ start() {} })
       fetchMock.mockResolvedValueOnce(
@@ -1176,16 +1078,12 @@ describe('HTTPTransport', () => {
           headers: new Headers({ 'Content-Type': 'text/event-stream' }),
         }),
       )
-      // The outgoing response's own POST -- a 202 with no body, like a real server's ack.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
-      // The cancellation notification's own POST.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
 
       await transport.write(request20260728(0))
       const requestPost = fetchMock.mock.calls[0] as FetchCall
 
-      // The client answering a server-initiated request that happens to reuse id 0, from the
-      // server's own id space.
       await transport.write({ jsonrpc: '2.0', id: 0, result: {} } as ClientMessage)
 
       await transport.write({
@@ -1204,9 +1102,6 @@ describe('HTTPTransport', () => {
     test('a server-initiated request whose id collides with a pending client request leaves that request cancellable', async () => {
       const transport = new HTTPTransport({ url: TEST_URL })
 
-      // The client's own pending request (id 0), answered on a still-open SSE stream so the
-      // exchange stays tracked while the server pushes its own request on the same stream --
-      // both id spaces start at 0, so this collision is the realistic case.
       const encoder = new TextEncoder()
       let sseController!: ReadableStreamDefaultController<Uint8Array>
       const stream = new ReadableStream<Uint8Array>({
@@ -1220,15 +1115,12 @@ describe('HTTPTransport', () => {
           headers: new Headers({ 'Content-Type': 'text/event-stream' }),
         }),
       )
-      // The cancellation notification's own POST.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
 
       await transport.write(request20260728(0))
       const post = getCallByMethod(fetchMock.mock.calls, 'POST')
       expect(post?.[1]?.signal?.aborted).toBe(false)
 
-      // A server-initiated request reusing id 0, from the server's own id space, arrives on
-      // the same stream before the client's own request has a response.
       const serverRequest: ServerMessage = {
         jsonrpc: '2.0',
         id: 0,
@@ -1237,12 +1129,9 @@ describe('HTTPTransport', () => {
       } as ServerMessage
       sseController.enqueue(encoder.encode(`data: ${JSON.stringify(serverRequest)}\n\n`))
 
-      // Read it off the transport, proving #handleIncoming processed it.
       const { value } = await transport.read()
       expect(value).toEqual(serverRequest)
 
-      // The client's own pending request 0 must still be cancellable: the collision above
-      // must not have cleared its exchange-tracking entry.
       await transport.write({
         jsonrpc: '2.0',
         method: 'notifications/cancelled',
@@ -1280,8 +1169,6 @@ describe('HTTPTransport', () => {
     test('dispose aborts an in-flight outgoing notification POST', async () => {
       const transport = new HTTPTransport({ url: TEST_URL })
 
-      // The notification's POST hangs until its signal aborts, so it is still in flight when
-      // dispose() runs -- like the connect-timeout test's abort-on-signal fetch mock.
       fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => {
         return new Promise((_resolve, reject) => {
           init.signal?.addEventListener('abort', () => {
@@ -1307,14 +1194,11 @@ describe('HTTPTransport', () => {
     test('dispose only aborts still-open untracked exchanges, not ones that already settled', async () => {
       const transport = new HTTPTransport({ url: TEST_URL })
 
-      // Two notifications complete normally: their untracked-controller bookkeeping must be
-      // reclaimed on completion, same as a tracked exchange reclaims its entry.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
       fetchMock.mockResolvedValueOnce(acceptedResponse())
       await transport.write(progressNotification)
       await transport.write(progressNotification)
 
-      // A third notification's POST hangs, still in flight when dispose runs.
       fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => {
         return new Promise((_resolve, reject) => {
           init.signal?.addEventListener('abort', () => {
@@ -1333,12 +1217,7 @@ describe('HTTPTransport', () => {
 
       await transport.dispose()
 
-      // The still-open exchange is aborted...
       expect(thirdPost?.[1]?.signal?.aborted).toBe(true)
-      // ...but the two that already completed are not touched a second time. If their
-      // untracked controllers had leaked into the set instead of being reclaimed on
-      // completion, dispose's loop would call abort() on them too, flipping these back to
-      // true -- proof the set does not grow for the life of the transport.
       expect(firstPost?.[1]?.signal?.aborted).toBe(false)
       expect(secondPost?.[1]?.signal?.aborted).toBe(false)
       await writePromise
@@ -1349,7 +1228,6 @@ describe('HTTPTransport', () => {
     test('a connection that never returns headers fails with a timeout error frame', async () => {
       vi.useFakeTimers()
       try {
-        // fetch rejects when the AbortController fires (mimicking a real abort).
         fetchMock.mockImplementationOnce((_url, init: RequestInit) => {
           return new Promise((_resolve, reject) => {
             init.signal?.addEventListener('abort', () => {
@@ -1433,8 +1311,6 @@ describe('HTTPTransport', () => {
   })
 
   test('POST derives Mcp-Name from each method’s own source field', async () => {
-    // `resources/read` names its subject in `uri`, not `name`. A client reading `params.name`
-    // for every method sends no header at all here, which a conformant peer rejects outright.
     const cases: Array<{ method: string; params: Record<string, unknown>; expected: string }> = [
       { method: 'prompts/get', params: { name: 'greet' }, expected: 'greet' },
       { method: 'resources/read', params: { uri: 'test://greeting' }, expected: 'test://greeting' },
@@ -1455,12 +1331,6 @@ describe('HTTPTransport', () => {
   })
 
   test('POST Base64-wraps an Mcp-Name a header value cannot carry raw', async () => {
-    // A resource URI is unconstrained text, but an HTTP header value is a ByteString: assigning
-    // one raw makes the `new Headers()` that `fetch` builds internally throw, and the read comes
-    // back as an opaque send failure instead of the resource. `fetchMock` never constructs a
-    // `Headers`, so this test builds one itself -- without that, an ASCII-only fixture and a
-    // mocked `fetch` between them can assert the header's *value* while never exercising the one
-    // constraint that makes the raw form illegal.
     const uri = 'file:///Users/paul/文档/notes.md'
     const contents = [{ uri, mimeType: 'text/plain', text: 'notes' }]
     fetchMock.mockResolvedValueOnce(jsonResponse({ jsonrpc: '2.0', id: 1, result: { contents } }))
@@ -1476,13 +1346,9 @@ describe('HTTPTransport', () => {
     const [, init] = getCallByMethod(fetchMock.mock.calls, 'POST')
     const headerValue = new Headers(init.headers).get('Mcp-Name') as string
     expect(headerValue).toMatch(/^=\?base64\?.+\?=$/)
-    // What a conformant peer compares against `params.uri` is the *decoded* value, so the round
-    // trip is the assertion that matters, not the wrapper's shape alone. Decoded the way the
-    // SDK's own `decodeMcpParamValue` does: Base64 to bytes, bytes to UTF-8.
     const bytes = Uint8Array.from(atob(headerValue.slice(9, -2)), (char) => char.charCodeAt(0))
     expect(new TextDecoder().decode(bytes)).toBe(uri)
 
-    // And the read itself succeeds rather than failing inside the send.
     const { value } = await transport.read()
     expect(value).toEqual({ jsonrpc: '2.0', id: 1, result: { contents } })
 
@@ -1490,9 +1356,6 @@ describe('HTTPTransport', () => {
   })
 
   test('POST omits Mcp-Name for a method that does not require it', async () => {
-    // Only the three methods the specification lists carry the header. A `name` in the params
-    // of any other method is an ordinary argument and must not be mirrored into a header a
-    // peer would then cross-check.
     fetchMock.mockResolvedValueOnce(jsonResponse({ jsonrpc: '2.0', id: 1, result: { tools: [] } }))
     const transport = new HTTPTransport({ url: TEST_URL })
     await transport.write({
@@ -1556,7 +1419,6 @@ describe('HTTPTransport', () => {
     })
 
     test('a header-encoding failure surfaces as an error frame without killing the transport', async () => {
-      // Cache a schema with an integer-annotated x-mcp-header param.
       fetchMock.mockResolvedValueOnce(
         jsonResponse(
           listResult([
@@ -1570,15 +1432,12 @@ describe('HTTPTransport', () => {
           ]),
         ),
       )
-      // A subsequent good request proves the writable stream survived the throw.
       fetchMock.mockResolvedValueOnce(jsonResponse(pingResult))
 
       const transport = new HTTPTransport({ url: TEST_URL })
       await transport.write(listRequest)
       await transport.read()
 
-      // A non-integer value for the integer param makes encodeHeaderValue throw -- before
-      // fetch, in the header-building block. It must not escape the sink.
       await transport.write({
         jsonrpc: '2.0',
         id: 8,
@@ -1591,7 +1450,6 @@ describe('HTTPTransport', () => {
       expect(frame.id).toBe(8)
       expect(frame.error?.message).toContain('headers')
 
-      // The failed call never reached fetch; the transport is still usable.
       await transport.write(pingRequest)
       const { value: value2 } = await transport.read()
       expect(value2).toEqual(pingResult)
@@ -1678,7 +1536,6 @@ describe('HTTPTransport', () => {
       }
     }
 
-    /** The peer's `-32020`, shaped as SDK 2.0.0's `paramHeaderMismatchRejection` builds it. */
     function mismatchResponse(id: number, header: string, data?: unknown): Response {
       return errorResponse(
         400,
@@ -1702,14 +1559,9 @@ describe('HTTPTransport', () => {
     }
 
     test('refreshes the annotations and retries a tools/call the peer rejected', async () => {
-      // The client's first list carries no annotation, so the call goes out bare...
       fetchMock.mockResolvedValueOnce(jsonResponse(listResult([searchTool(false)])))
-      // ...and the peer, whose schema now declares one, rejects it.
       fetchMock.mockResolvedValueOnce(mismatchResponse(6, 'Mcp-Param-Region'))
-      // The transport's own tools/list sees the annotation. Its request id is internal and the
-      // response is read from the fetch rather than enqueued, so the id here is not correlated.
       fetchMock.mockResolvedValueOnce(jsonResponse(listResult([searchTool(true)])))
-      // The retry carries the header and succeeds.
       fetchMock.mockResolvedValueOnce(
         jsonResponse({ jsonrpc: '2.0', id: 6, result: { content: [] } }),
       )
@@ -1735,8 +1587,6 @@ describe('HTTPTransport', () => {
     test('reads a refresh answered over SSE, as a stateless mokei server answers', async () => {
       fetchMock.mockResolvedValueOnce(jsonResponse(listResult([searchTool(false)])))
       fetchMock.mockResolvedValueOnce(mismatchResponse(6, 'Mcp-Param-Region'))
-      // The refresh answer is on an SSE stream, after a priming frame and an unrelated message,
-      // and is matched by the internal request id the transport chose.
       fetchMock.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
         const { id } = JSON.parse(String(init?.body)) as { id: string }
         return sseResponse([
@@ -1799,8 +1649,6 @@ describe('HTTPTransport', () => {
     })
 
     test('passes a -32020 through when the disagreeing header is not an Mcp-Param-*', async () => {
-      // The inbound classifier's standard-header cross-check uses the same code. No schema
-      // refresh can affect it, so it must not cost a tools/list.
       fetchMock.mockResolvedValueOnce(jsonResponse(listResult([searchTool(true)])))
       fetchMock.mockResolvedValueOnce(mismatchResponse(6, 'Mcp-Name'))
 
@@ -1817,8 +1665,6 @@ describe('HTTPTransport', () => {
     })
 
     test('passes a -32020 through when error.data carries no mismatch', async () => {
-      // JSON-RPC leaves `data` entirely to the server, so an absent or differently-shaped one
-      // must fail the gate rather than throw or trigger a blind refresh.
       fetchMock.mockResolvedValueOnce(jsonResponse(listResult([searchTool(true)])))
       fetchMock.mockResolvedValueOnce(mismatchResponse(6, '', { detail: 'no mismatch key' }))
 
@@ -1855,8 +1701,6 @@ describe('HTTPTransport', () => {
     test('surfaces the original error when the refresh fails', async () => {
       fetchMock.mockResolvedValueOnce(jsonResponse(listResult([searchTool(false)])))
       fetchMock.mockResolvedValueOnce(mismatchResponse(6, 'Mcp-Param-Region'))
-      // A refresh that answers HTML, or anything but a JSON tools/list result, is a failed
-      // refresh -- not an error the caller ever hears about.
       fetchMock.mockResolvedValueOnce(errorResponse(500, '<html>gateway</html>'))
 
       const transport = new HTTPTransport({ url: TEST_URL })
@@ -1874,8 +1718,6 @@ describe('HTTPTransport', () => {
     })
 
     test('skips the retry when the refreshed annotations produce the same headers', async () => {
-      // Already annotated, and the refresh says the same. The retry would send byte-identical
-      // headers and fail identically, so it is not worth a round trip.
       fetchMock.mockResolvedValueOnce(jsonResponse(listResult([searchTool(true)])))
       fetchMock.mockResolvedValueOnce(mismatchResponse(6, 'Mcp-Param-Region'))
       fetchMock.mockResolvedValueOnce(jsonResponse(listResult([searchTool(true)])))
@@ -1893,12 +1735,6 @@ describe('HTTPTransport', () => {
     })
 
     test('carries the revision envelope through the refresh', async () => {
-      // A `2026-07-28` request has no `initialize` handshake to seed `#protocolVersion` from --
-      // the refresh must derive its revision from the message's own `_meta`, same as an
-      // ordinary send, or its own envelope goes out revision-less. And the envelope is more than
-      // the version: `2026-07-28` also requires client capabilities, which only the layer above
-      // the transport knows, so the refresh must copy the originating request's own `_meta`
-      // rather than rebuild it -- a conformant peer rejects an envelope missing either key.
       const requestMeta = {
         [META_PROTOCOL_VERSION]: '2026-07-28',
         'io.modelcontextprotocol/clientCapabilities': {},
@@ -1940,9 +1776,6 @@ describe('HTTPTransport', () => {
     })
 
     test('a re-encode that throws during the retry decision surfaces the original error', async () => {
-      // The peer's schema, once refreshed, types the param as an integer this call's argument
-      // cannot satisfy -- the retry's own re-encode throws, and that must not become the
-      // caller's error in place of the peer's `-32020`.
       function integerSearchTool(): unknown {
         return {
           name: 'search',
@@ -1977,14 +1810,9 @@ describe('HTTPTransport', () => {
     })
 
     test('schema refresh aborts on refreshTimeout, not the full request timeout', async () => {
-      // The refresh must own a shorter budget than the caller's `timeout`, or a firing
-      // stale-schema retry chains three full request-timeout budgets (original POST + this
-      // refresh + re-send). Advancing fake timers only to `DEFAULT_HTTP_REFRESH_TIMEOUT` -- well
-      // short of `timeout: 30_000` below -- must already be enough to abort the refresh fetch.
       vi.useFakeTimers()
       try {
         fetchMock.mockResolvedValueOnce(mismatchResponse(6, 'Mcp-Param-Region'))
-        // The internal tools/list refresh: hangs until its own signal aborts.
         fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => {
           return new Promise((_resolve, reject) => {
             init.signal?.addEventListener('abort', () => {
@@ -2026,8 +1854,6 @@ describe('HTTPTransport', () => {
           { status: 400, headers: { 'Content-Type': 'application/json' } },
         )
         fetchMock.mockResolvedValueOnce(mismatch)
-        // The refresh: headers arrive at once, the SSE body never sends the response event, and
-        // the stream errors only when its request signal aborts (as a real fetch body does).
         fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => {
           const body = new ReadableStream<Uint8Array>({
             start(controller) {
@@ -2067,13 +1893,10 @@ describe('HTTPTransport', () => {
 
   describe('GET stream for server-initiated messages', () => {
     test('opens GET stream after initialized notification when session exists', async () => {
-      // Initialize response with session ID
       fetchMock.mockResolvedValueOnce(
         jsonResponse(initializeResult, { 'Mcp-Session-Id': 'session-get' }),
       )
-      // `notifications/initialized` gets 202.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
-      // The GET stream response
       const serverNotification: ServerMessage = {
         jsonrpc: '2.0',
         method: 'notifications/tools/list_changed',
@@ -2082,19 +1905,15 @@ describe('HTTPTransport', () => {
 
       const transport = new HTTPTransport({ url: TEST_URL })
 
-      // Initialize the session.
       await transport.write(initializeRequest)
       await transport.read()
 
-      // `notifications/initialized` triggers the GET stream.
       await transport.write(initializedNotification)
 
-      // Allow the GET stream to be opened (async)
       await vi.waitFor(() => {
         expect(findCallByMethod(fetchMock.mock.calls, 'GET')).toBeDefined()
       })
 
-      // Read the server-initiated notification from the GET stream
       const { value } = await transport.read()
       expect(value).toEqual(serverNotification)
 
@@ -2129,15 +1948,12 @@ describe('HTTPTransport', () => {
     test('GET stream includes Last-Event-ID when available', async () => {
       const msg: ServerMessage = { jsonrpc: '2.0', id: 10, result: {} } as ServerMessage
 
-      // Initialize with SSE response that sets lastEventId
       fetchMock.mockResolvedValueOnce(
         sseResponse([{ data: JSON.stringify(msg), id: 'evt-99' }], {
           'Mcp-Session-Id': 'session-lei',
         }),
       )
-      // `notifications/initialized` gets 202.
       fetchMock.mockResolvedValueOnce(acceptedResponse())
-      // The GET stream
       fetchMock.mockResolvedValueOnce(sseResponse([]))
 
       const transport = new HTTPTransport({ url: TEST_URL })
@@ -2162,10 +1978,8 @@ describe('HTTPTransport', () => {
       )
       fetchMock.mockResolvedValueOnce(acceptedResponse())
 
-      // Create a long-lived SSE stream using a never-resolving readable
       const getResponse = new Response(
         new ReadableStream({
-          // Intentionally never push data - simulates a long-lived connection
           start() {},
         }),
         {
@@ -2184,7 +1998,6 @@ describe('HTTPTransport', () => {
         expect(findCallByMethod(fetchMock.mock.calls, 'GET')).toBeDefined()
       })
 
-      // Verify an AbortSignal was passed to the GET request
       const getCall = getCallByMethod(fetchMock.mock.calls, 'GET')
       const signal = getCall?.[1]?.signal
       expect(signal).toBeInstanceOf(AbortSignal)
@@ -2205,13 +2018,10 @@ describe('HTTPTransport', () => {
         jsonResponse(initializeResult, { 'Mcp-Session-Id': 'session-rc' }),
       )
       fetchMock.mockResolvedValueOnce(acceptedResponse())
-      // First GET: a finite stream with a small retry hint, then it ends.
       fetchMock.mockResolvedValueOnce(
         sseResponse([{ data: JSON.stringify(notif), id: 'e1', retry: 5 }]),
       )
-      // Second GET (after reconnect): ends as well.
       fetchMock.mockResolvedValueOnce(sseResponse([{ data: JSON.stringify(notif), id: 'e2' }]))
-      // Any further GETs park on a never-ending stream so the loop stops spinning.
       fetchMock.mockResolvedValue(
         new Response(
           new ReadableStream({
@@ -2226,7 +2036,6 @@ describe('HTTPTransport', () => {
       await transport.read()
       await transport.write(initializedNotification)
 
-      // The loop should reconnect on its own after the first stream ends.
       await vi.waitFor(() => {
         const gets = fetchMock.mock.calls.filter((c) => (c[1] as RequestInit).method === 'GET')
         expect(gets.length).toBeGreaterThanOrEqual(2)
@@ -2254,7 +2063,6 @@ describe('HTTPTransport', () => {
         expect(findCallByMethod(fetchMock.mock.calls, 'GET')).toBeDefined()
       })
 
-      // Give the loop room to (not) reconnect, then assert it stopped at one GET.
       await new Promise((r) => setTimeout(r, 50))
       const gets = fetchMock.mock.calls.filter((c) => (c[1] as RequestInit).method === 'GET')
       expect(gets.length).toBe(1)

@@ -45,9 +45,6 @@ import type { ProtocolDefinition, RequestMetaInfo } from './types.js'
 
 export const PROTOCOL_VERSION = '2025-11-25'
 
-// Client messages from https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.ts#L1066
-
-/** Requests a client may send in this revision. */
 export const clientRequest = {
   anyOf: [
     pingRequest,
@@ -67,7 +64,6 @@ export const clientRequest = {
 } as const satisfies Schema
 export type ClientRequest = FromSchema<typeof clientRequest>
 
-/** Notifications a client may send in this revision. */
 export const clientNotification = {
   anyOf: [
     cancelledNotification,
@@ -99,19 +95,11 @@ export const clientMessage = {
 } as const satisfies Schema
 export type ClientMessage = FromSchema<typeof clientMessage>
 
-// Server messages from https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.ts#L1089
-
-/** Requests a server may send in this revision. */
 export const serverRequest = {
   anyOf: [pingRequest, createMessageRequest, listRootsRequest, elicitRequest],
 } as const satisfies Schema
 export type ServerRequest = FromSchema<typeof serverRequest>
 
-/**
- * Notifications a server may send in this revision. Includes `elicitation/complete`, the tail
- * end of an `elicitation/create` request -- which a `2025-11-25` server can send but a
- * `2026-07-28` one cannot, so that revision's own union omits it.
- */
 export const serverNotification = {
   anyOf: [
     cancelledNotification,
@@ -126,7 +114,6 @@ export const serverNotification = {
 } as const satisfies Schema
 export type ServerNotification = FromSchema<typeof serverNotification>
 
-/** Results a server may return in this revision. */
 export const serverResult = {
   anyOf: [
     emptyResult,

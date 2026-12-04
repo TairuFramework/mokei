@@ -218,8 +218,6 @@ describe('AgentSession elicitation ownership', () => {
       emitted.push(event)
     })
 
-    // The server's elicit call rejects with the reverse RPC error, which the tool reports as a
-    // JSON-RPC error rather than an `isError` result.
     await expect(ask('callback error')).rejects.toMatchObject({ message: 'callback failed' })
     const paired = elicitationEvents(emitted)
     expect(paired.map((event) => event.type)).toEqual(['elicitation-request', 'elicitation-error'])

@@ -20,7 +20,7 @@ describe('resolveSamplingParams', () => {
     )
     expect(result.temperature).toBe(0.2)
     expect(result.topP).toBe(0.9)
-    expect(result.maxTokens).toBe(4096) // default kept when per-request unset
+    expect(result.maxTokens).toBe(4096)
   })
 
   test('passes providerOptions through untouched (provider spreads it last)', () => {

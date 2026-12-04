@@ -2,7 +2,6 @@ import type { Schema } from '@sozai/schema'
 
 import { metadata } from './rpc.js'
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1661
 export const role = {
   description: 'The sender or recipient of messages and data in a conversation.',
   enum: ['assistant', 'user'],
@@ -31,7 +30,6 @@ export const annotations = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1911
 export const textContent = {
   description: 'Text provided to or from an LLM.',
   properties: {
@@ -50,7 +48,6 @@ export const textContent = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L540
 export const imageContent = {
   description: 'An image provided to or from an LLM.',
   properties: {
@@ -99,7 +96,6 @@ export const audioContent = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1947
 export const textResourceContents = {
   properties: {
     _meta: metadata,
@@ -122,7 +118,6 @@ export const textResourceContents = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L28
 export const blobResourceContents = {
   properties: {
     _meta: metadata,
@@ -193,7 +188,6 @@ export const resourceLink = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L438
 export const embeddedResource = {
   description:
     'The contents of a resource, embedded into a prompt or tool call result.\n\nIt is up to the client how best to render embedded resources for the benefit\nof the LLM and/or the user.',

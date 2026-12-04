@@ -1,15 +1,3 @@
-/**
- * Mokei MCP constants, schemas and types.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/context-protocol
- * ```
- *
- * @module context-protocol
- */
-
 export type { ClientResult } from './client.js'
 export type { CompleteRequest, CompleteResult } from './completion.js'
 export {

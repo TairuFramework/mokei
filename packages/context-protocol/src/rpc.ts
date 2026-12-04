@@ -11,40 +11,20 @@ export const INTERNAL_ERROR = -32603
 export const RESOURCE_NOT_FOUND = -32002
 export const URL_ELICITATION_REQUIRED = -32042
 
-// Error codes -32020..-32099 are reserved for the MCP specification
-// (specification/2026-07-28/basic/index#error-codes). -32002 and -32042 are
-// accepted from 2025-11-25 peers but never emitted on 2026-07-28.
 export const HEADER_MISMATCH = -32020
 export const MISSING_REQUIRED_CLIENT_CAPABILITY = -32021
 export const UNSUPPORTED_PROTOCOL_VERSION = -32022
 
-// mokei extension, not an MCP-reserved code: the reserved band is -32020..-32099 (above), so
-// -32000 is free. Emitted by ContextRPC to reject a new inbound request received while the
-// server is disposing, so a peer can tell "retry elsewhere" from a generic internal error.
 export const SERVER_SHUTTING_DOWN = -32000
 
-/**
- * Key an `INVALID_PARAMS` error's `data` carries, set to `true`, when the request failed
- * before reaching any handler because it violated the transport envelope itself -- missing a
- * required `_meta` key on `2026-07-28` -- as opposed to an ordinary application error that
- * happens to share the same JSON-RPC code (an unknown tool name, invalid arguments).
- * `INVALID_PARAMS` alone cannot tell the two apart, since application errors use it too.
- *
- * Not an `io.modelcontextprotocol/…` `_meta` key: this is a mokei-internal signal between
- * `ContextServer`, which throws it, and the HTTP transport, which reads it to decide `400`
- * vs. `200` (`packages/http-server/src/stateless.ts`) -- never something a peer is expected to
- * interpret.
- */
 export const ENVELOPE_VIOLATION = 'envelopeViolation'
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1465
 export const requestId = {
   description: 'A uniquely identifying ID for a request in JSON-RPC.',
   anyOf: [{ type: 'string' }, { type: 'integer' }],
 } as const satisfies Schema
 export type RequestID = FromSchema<typeof requestId>
 
-// https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities#icons
 export const icon = {
   description:
     'An icon representing a resource, tool, prompt, or other entity. Icons can be HTTP/HTTPS URLs or data URIs.',
@@ -80,7 +60,6 @@ export const icon = {
 } as const satisfies Schema
 export type Icon = FromSchema<typeof icon>
 
-// https://modelcontextprotocol.io/specification/2025-11-25/basic/index#meta
 export const metadata = {
   type: 'object',
   description:
@@ -89,7 +68,6 @@ export const metadata = {
 } as const satisfies Schema
 export type Metadata = FromSchema<typeof metadata>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1146
 export const notification = {
   properties: {
     jsonrpc: { type: 'string', const: JSONRPC_VERSION },
@@ -131,14 +109,12 @@ export const cancelledNotification = {
 } as const satisfies Schema
 export type CancelledNotification = FromSchema<typeof cancelledNotification>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1265
 export const progressToken = {
   description:
     'A progress token, used to associate progress notifications with the original request.',
   anyOf: [{ type: 'string' }, { type: 'number' }],
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1230
 export const progressNotification = {
   allOf: [
     notification,
@@ -179,7 +155,6 @@ export const progressNotification = {
 } as const satisfies Schema
 export type ProgressNotification = FromSchema<typeof progressNotification>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1439
 export const request = {
   properties: {
     id: requestId,
@@ -211,7 +186,6 @@ export const cursor = {
   type: 'string',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1168
 export const paginatedRequest = {
   allOf: [
     request,
@@ -229,7 +203,6 @@ export const paginatedRequest = {
   ],
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1650
 export const result = {
   additionalProperties: {},
   properties: {
@@ -239,13 +212,6 @@ export const result = {
 } as const satisfies Schema
 export type Result = FromSchema<typeof result>
 
-/**
- * An otherwise-empty result -- `ping`, `logging/setLevel`, `resources/subscribe`.
- *
- * Closed on purpose. {@link result} is the open *base* every concrete result builds on, so
- * using it as a member of a result union makes that union match any object at all and the
- * other members are never consulted.
- */
 export const emptyResult = {
   additionalProperties: false,
   properties: {
@@ -255,7 +221,6 @@ export const emptyResult = {
 } as const satisfies Schema
 export type EmptyResult = FromSchema<typeof emptyResult>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1188
 export const paginatedResult = {
   properties: {
     _meta: metadata,
@@ -265,7 +230,6 @@ export const paginatedResult = {
 } as const satisfies Schema
 export type PaginatedResult = FromSchema<typeof paginatedResult>
 
-// CacheableResult -- MCP draft caching hints (additive on 2025-11-25).
 export const cacheableResult = {
   properties: {
     cacheScope: {
@@ -294,13 +258,6 @@ export const response = {
 } as const satisfies Schema
 export type Response = FromSchema<typeof response>
 
-// `data` is unconstrained on purpose. JSON-RPC 2.0 says only that it "MAY be omitted" and that
-// its value is "defined by the Server", so a peer is free to send a string, a number, an array
-// or `null` there -- the official SDK types it as `unknown`. Constraining it to an object made
-// this validator stricter than the specification, and an inbound frame failing it is *dropped*
-// by the RPC read loop rather than rejected: the caller of the request it answers then waits
-// forever, since no timeout covers an ordinary request. Widening only ever accepts more, on
-// every revision.
 export const error = {
   properties: {
     code: { type: 'number' },
@@ -316,7 +273,6 @@ export const errorResponse = {
 } as const satisfies Schema
 export type ErrorResponse = FromSchema<typeof errorResponse>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1202
 export const pingRequest = {
   allOf: [
     request,

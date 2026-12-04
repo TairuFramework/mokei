@@ -233,7 +233,6 @@ describe('createRemoteFlowControl', () => {
     expect(lost).toBeInstanceOf(FlowControlError)
     expect((lost as FlowControlError).code).toBe('DISCONNECTED')
 
-    // A socket error from a daemon restart is a lost connection, not a handler failure.
     const broken = await caught(control.inbox.decline('i1'))
     expect(broken).toBeInstanceOf(FlowControlError)
     expect((broken as FlowControlError).code).toBe('DISCONNECTED')
@@ -291,7 +290,6 @@ describe('createRemoteFlowControl', () => {
       { type: 'inbox:added', data: item },
       { type: 'inbox:settled', data: settledEvent },
     ])
-    // Breaking out of the loop closes the subscription.
     expect(stream.close).toHaveBeenCalled()
   })
 
@@ -390,7 +388,6 @@ describe('createRemoteFlowControl', () => {
     await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
     expect(stub.streamAt(0).close).toHaveBeenCalled()
     expect(stub.listeners.size).toBe(0)
-    // Events and disconnection after close are ignored.
     stub.replaceTransport()
     await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
   })

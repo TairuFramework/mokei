@@ -1,9 +1,3 @@
-/**
- * Mokei Context host -- Node stdio and daemon entry.
- *
- * @module host-node
- */
-
 export { createClient, type DaemonOptions, type HostClient, runDaemon } from './daemon.js'
 export { composeHandlers, type HostDaemonParams, serveHostDaemon } from './daemon-server.js'
 export type { FileLockOptions } from './file-lock.js'

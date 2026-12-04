@@ -20,7 +20,6 @@ import {
   type StreamEventsTransport,
 } from '../src/rpc.js'
 
-// Passthrough validator -- these tests exercise transport lifecycle, not schema.
 const passthrough = ((message: unknown) => ({ value: message })) as unknown as Validator<AnyMessage>
 
 type TestTypes = RPCTypes & {
@@ -171,7 +170,6 @@ describe('ContextRPC transport lifecycle', () => {
     const pending = rpc.request('tools/list', {}, { signal: controller.signal })
     await transports.server.write({ jsonrpc: '2.0', id: 0, result: { tools: [] } } as AnyMessage)
     await pending
-    // Give the settle callback a turn.
     await Promise.resolve()
 
     expect(removeSpy).toHaveBeenCalled()
@@ -186,7 +184,6 @@ describe('ContextRPC transport lifecycle', () => {
     rpc._handle()
 
     const pending = rpc._registerStreamExchange('tools/call', {})
-    // Reply from the server side; request id starts at 0.
     await transports.server.write({ jsonrpc: '2.0', id: 0, result: { done: true } } as AnyMessage)
     await expect(pending).resolves.toEqual({ done: true })
 
@@ -205,7 +202,6 @@ describe('ContextRPC transport lifecycle', () => {
 
     const settledA: Array<{ reason: string; error?: Error }> = []
     const settledB: Array<{ reason: string; error?: Error }> = []
-    // First registered exchange gets id 0, second gets id 1 (request ids start at 0).
     const pendingA = rpc._registerStreamExchange(
       'tools/call',
       {},
@@ -224,7 +220,6 @@ describe('ContextRPC transport lifecycle', () => {
 
     await expect(pendingA).rejects.toBe(closeError)
     expect(settledA).toEqual([{ reason: 'closed', error: closeError }])
-    // Exchange B was never named by the `closed` event and must stay untouched.
     expect(settledB).toEqual([])
 
     await rpc.dispose()
@@ -488,7 +483,6 @@ describe('ContextRPC transport lifecycle', () => {
 })
 
 describe('ContextRPC invalid inbound messages', () => {
-  // Rejects anything without a `method`, i.e. every response frame.
   const rejectResponses = ((message: unknown) => {
     return (message as { method?: unknown }).method == null
       ? { issues: [{ message: 'invalid' }] }
@@ -522,7 +516,6 @@ describe('ContextRPC invalid inbound messages', () => {
     })
     rpc._handle()
 
-    // No request id 99 is pending, so there is no exchange to fail.
     await transports.server.write({ jsonrpc: '2.0', id: 99, result: {} } as AnyMessage)
 
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
@@ -602,11 +595,6 @@ describe('ContextRPC invalid inbound messages', () => {
   })
 
   test('a cancelled request whose handler rejects on abort does not call onError', async () => {
-    // Drives a real *inbound* request (the peer sends it, this RPC's `_handleRequest` runs
-    // it), not an outbound `request()` abort: only an inbound handler ever reaches
-    // `_handleMessage`'s abort check, which is what this test is meant to guard. An outbound
-    // abort never invokes `_handleRequest` at all, so a version of this test that only aborts
-    // `rpc.request(...)` cannot fail even if the check is deleted.
     const transports = new DirectTransports<AnyMessage, AnyMessage>()
     const onError = vi.fn()
     const started = defer<AbortSignal>()
@@ -624,8 +612,6 @@ describe('ContextRPC invalid inbound messages', () => {
         handlerRan = true
         started.resolve(signal)
         await gate.promise
-        // Mirrors a real handler that notices the abort and rejects instead of returning --
-        // the rejection `_handleMessage`'s abort branch must swallow without calling onError.
         signal.throwIfAborted()
         return {}
       }
@@ -647,13 +633,8 @@ describe('ContextRPC invalid inbound messages', () => {
     } as AnyMessage)
     await vi.waitFor(() => expect(signal.aborted).toBe(true))
 
-    // Unblock the handler now that it is aborted: `signal.throwIfAborted()` throws
-    // synchronously, exercising the exact rejection path the abort check has to suppress.
     gate.resolve()
 
-    // A second, ordinary request started only now, after the first handler's purely local
-    // rejection (no transport I/O) is already in motion: waiting for its full round trip is a
-    // real synchronization point on the first request's settlement, not a guessed tick count.
     await transports.server.write({ jsonrpc: '2.0', id: 2, method: 'quick' } as AnyMessage)
     await expect(transports.server.read()).resolves.toEqual({
       done: false,
@@ -661,7 +642,6 @@ describe('ContextRPC invalid inbound messages', () => {
     })
 
     expect(handlerRan).toBe(true)
-    // onError should not be called for a cancelled request's abort rejection.
     expect(onError).not.toHaveBeenCalled()
 
     await rpc.dispose()
@@ -687,7 +667,6 @@ describe('ContextRPC held responses', () => {
         return { echoed: request.method }
       }
     }
-    // maxConcurrent 1 makes the second request's answer proof the held request freed its slot.
     const rpc = new TestRPC({
       maxConcurrentRequests: 1,
       transport: transports.client,
@@ -709,12 +688,9 @@ describe('ContextRPC held responses', () => {
     } as AnyMessage)
     await transports.server.write({ jsonrpc: '2.0', id: 2, method: 'quick' } as AnyMessage)
 
-    // The second request answers under a concurrency cap of 1 -- only possible if the held
-    // first request released its slot.
     await vi.waitFor(() =>
       expect(responses).toContainEqual({ jsonrpc: '2.0', id: 2, result: { echoed: 'quick' } }),
     )
-    // The held request has written nothing, and beforeTerminal has not run.
     expect(responses.find((response) => response.id === 1)).toBeUndefined()
     expect(beforeCalls).toEqual([])
 
@@ -722,7 +698,6 @@ describe('ContextRPC held responses', () => {
     await vi.waitFor(() =>
       expect(responses).toContainEqual({ jsonrpc: '2.0', id: 1, result: { ok: true } }),
     )
-    // beforeTerminal ran before the terminal response was written.
     expect(beforeCalls).toEqual(['before'])
 
     await rpc.dispose()
@@ -760,7 +735,6 @@ describe('ContextRPC held responses', () => {
       method: 'subscriptions/listen',
     } as AnyMessage)
     await transports.server.write({ jsonrpc: '2.0', id: 2, method: 'quick' } as AnyMessage)
-    // The quick answer proves the held request is detached before we cancel it.
     await vi.waitFor(() => expect(responses.find((r) => r.id === 2)).toBeDefined())
 
     await transports.server.write({
@@ -768,7 +742,6 @@ describe('ContextRPC held responses', () => {
       method: 'notifications/cancelled',
       params: { requestId: 1 },
     } as AnyMessage)
-    // Terminal resolves after the cancel -- first-settlement-wins means no response is written.
     terminal.resolve({ ok: true })
     await new Promise((resolve) => setTimeout(resolve, 20))
 
@@ -790,8 +763,6 @@ describe('ContextRPC pre-close flush', () => {
         }
         return { echoed: request.method }
       }
-      // Resolving the held terminal here proves the hook runs -- and is awaited -- before the
-      // transport is disposed on an explicit `dispose()`.
       _beforeTransportClose(): void {
         terminal.resolve({ ok: true })
       }
@@ -819,16 +790,12 @@ describe('ContextRPC pre-close flush', () => {
       method: 'subscriptions/listen',
     } as AnyMessage)
     await transports.server.write({ jsonrpc: '2.0', id: 2, method: 'quick' } as AnyMessage)
-    // The second request answering under a concurrency cap of 1 proves the first is already
-    // held/detached -- nothing left racing `dispose()` for it to still be scheduled.
     await vi.waitFor(() => expect(responses.find((r) => r.id === 2)).toBeDefined())
 
     await rpc.dispose()
 
-    // The held terminal's response reached the peer.
     expect(responses).toContainEqual({ jsonrpc: '2.0', id: 1, result: { ok: true } })
 
-    // And it was written to the transport strictly before the transport itself was disposed.
     const writeCallIndex = writeSpy.mock.calls.findIndex(
       ([message]) => (message as { id?: unknown }).id === 1,
     )
@@ -848,7 +815,7 @@ describe('ContextRPC pre-close flush', () => {
     const gate = defer<void>()
     class TestRPC extends ContextRPC<TestTypes> {
       _beforeTransportClose(): Promise<void> {
-        return gate.promise // hold the flush window open
+        return gate.promise
       }
       async _handleRequest(): Promise<Record<string, never>> {
         return {}
@@ -858,10 +825,9 @@ describe('ContextRPC pre-close flush', () => {
     const rpc = new TestRPC({ transport: transports.client, validateMessageIn: passthrough })
     rpc._handle()
 
-    const disposed = rpc.dispose() // sets #disposing synchronously, then awaits _beforeTransportClose
+    const disposed = rpc.dispose()
     await Promise.resolve()
 
-    // A new inbound request arrives during the disposal window.
     await transports.server.write({
       jsonrpc: '2.0',
       id: 7,
@@ -884,7 +850,7 @@ describe('ContextRPC pre-close flush', () => {
     const beforeCloseGate = defer<void>()
     class TestRPC extends ContextRPC<TestTypes> {
       _beforeTransportClose(): Promise<void> {
-        return beforeCloseGate.promise // hold the flush window open
+        return beforeCloseGate.promise
       }
       async _handleRequest(): Promise<Record<string, never>> {
         return {}
@@ -894,8 +860,6 @@ describe('ContextRPC pre-close flush', () => {
     const rpc = new TestRPC({ transport: transports.client, validateMessageIn: passthrough })
     rpc._handle()
 
-    // Delay the write that carries the SERVER_SHUTTING_DOWN rejection so the test can observe
-    // whether the transport gets disposed before or after that write actually lands.
     const writeGate = defer<void>()
     let shuttingDownWriteStarted = false
     const realWrite = transports.client.write.bind(transports.client)
@@ -910,12 +874,9 @@ describe('ContextRPC pre-close flush', () => {
     })
     const disposeSpy = vi.spyOn(transports.client, 'dispose')
 
-    const disposed = rpc.dispose() // sets #disposing synchronously, then awaits _beforeTransportClose
+    const disposed = rpc.dispose()
     await Promise.resolve()
 
-    // A new inbound request arrives during the disposal window: the gate in `_handleMessage`
-    // rejects it synchronously with SERVER_SHUTTING_DOWN, and the read loop starts writing that
-    // response -- which is now pending on the delayed transport write.
     await transports.server.write({
       jsonrpc: '2.0',
       id: 7,
@@ -924,26 +885,17 @@ describe('ContextRPC pre-close flush', () => {
     } as AnyMessage)
     await vi.waitFor(() => expect(shuttingDownWriteStarted).toBe(true))
 
-    // Release the disposal gate so `#dispose` proceeds toward `#close()` / `#transport.dispose()`.
     beforeCloseGate.resolve()
-    // Give `#dispose` a real turn to run ahead -- long enough for the current (buggy) code to
-    // have already called `#transport.dispose()`, since that call is not gated on the pending
-    // write.
     await new Promise((resolve) => setTimeout(resolve, 20))
 
-    // The SERVER_SHUTTING_DOWN write has not resolved yet, so the transport must not have been
-    // disposed -- disposing it now would tear the connection down before the peer ever receives
-    // the rejection, and the peer would see EOF instead of -32000.
     expect(disposeSpy).not.toHaveBeenCalled()
 
-    // Let the pending write complete.
     writeGate.resolve()
     await disposed
 
     expect(disposeSpy).toHaveBeenCalledTimes(1)
     expect(writeSpy).toHaveBeenCalled()
 
-    // The peer actually received the -32000 rejection, not EOF.
     const response = (await transports.server.read()).value as {
       id: unknown
       error?: { code: number }
@@ -968,10 +920,7 @@ describe('ContextRPC pre-close flush', () => {
     const rpc = new TestRPC({ transport: transports.client, validateMessageIn: passthrough })
     rpc._handle()
 
-    // A write initializes the server-side stream so `dispose()` below actually closes its
-    // writer -- otherwise the client's read stays pending forever instead of seeing EOF.
     await transports.server.write({ jsonrpc: '2.0', method: 'notifications/ping' } as AnyMessage)
-    // A peer hanging up drives the abrupt `#close()` path, not `dispose()`.
     await transports.server.dispose()
 
     await vi.waitFor(() => expect(calls).toContain('closed'))
@@ -1009,8 +958,6 @@ describe('ContextRPC stream-notification correlator', () => {
     rpc._handle()
 
     const onProgress = vi.fn()
-    // Never settled by this test -- a `progress` frame is not terminal -- so it rejects with
-    // TransportClosedError on dispose below; the catch keeps that an expected non-event.
     rpc._registerStreamExchange('subscriptions/listen', {}, { onProgress }).catch(() => {})
 
     await transports.server.write({

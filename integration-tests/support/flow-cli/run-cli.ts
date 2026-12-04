@@ -16,7 +16,6 @@ function cliOptions(options: CLIOptions): RunCLIOptions {
     command: process.execPath,
     cwd: CLI_CWD,
     env: { ...process.env, ...options.env },
-    // Close stdin even when callers supply no input.
     input: options.input ?? '',
     timeoutMs: options.timeoutMs ?? RUN_TIMEOUT_MS,
   }

@@ -132,7 +132,6 @@ describe('AgentSession approval metadata', () => {
     await Promise.resolve()
 
     for await (const _event of stream) {
-      // Resume the stream after approval to ensure the decision is retained.
     }
 
     expect(seenMeta).toEqual([grant])

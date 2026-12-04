@@ -1,7 +1,3 @@
-/**
- * Stdio entry serving the Events fixture. Env: `TICK_MS` (default 50, `0` disables the timer),
- * `SEED_TICKS` (backlog before serving, default 0), `EXIT_AFTER_MS` (simulate a lost server).
- */
 import { serveProcess } from '@mokei/context-server-node'
 
 import { createEventsFixture } from './events-fixture.ts'

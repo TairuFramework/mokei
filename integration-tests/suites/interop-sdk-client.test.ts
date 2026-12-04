@@ -1,4 +1,3 @@
-/** Official SDK v2 client ↔ mokei server, over stdio and Streamable HTTP, on both revisions. */
 import { type Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import type { ProtocolVersion } from '@mokei/context-protocol'
@@ -13,11 +12,6 @@ import {
   startMokeiHTTPServer,
 } from '../support/interop/servers.ts'
 
-/**
- * One row per protocol revision, carrying only *how to connect*. Assertions that exist on one
- * revision and not the other stay out of it -- the shared body below is identical for both, and
- * the revision-specific part of it is `checkSDKClient`'s own `protocolVersion` option.
- */
 type MokeiServerRow = {
   protocolVersion: ProtocolVersion
   stdioServerPath: string
@@ -27,18 +21,11 @@ type MokeiServerRow = {
 const ROWS: ReadonlyArray<MokeiServerRow> = [
   {
     protocolVersion: '2025-11-25',
-    // The both-revisions servers, deliberately: an SDK client in its default `'legacy'` mode
-    // cannot select `2026-07-28` at all, so there is nothing here for a single-revision server
-    // to catch, and a dual-revision peer is the more realistic one.
     stdioServerPath: MOKEI_STDIO_SERVER_PATH,
     startHTTPServer: () => startMokeiHTTPServer(),
   },
   {
     protocolVersion: '2026-07-28',
-    // Single-revision, matching the reasoning already written into `startSDK20260728HTTPServer`:
-    // against a both-revisions peer, a client that silently fell back to `2025-11-25` would pass
-    // every assertion below while testing the wrong revision. A pin plus a single-revision server
-    // turns that silent fallback into a connect failure.
     stdioServerPath: MOKEI_STDIO_SERVER_2026_07_28_PATH,
     startHTTPServer: () => startMokeiHTTPServer(['2026-07-28']),
   },

@@ -18,8 +18,6 @@ describe('ProviderSelectCard', () => {
   test('selecting a provider calls onSelect', () => {
     const onSelect = vi.fn()
     const { stdin } = render(<ProviderSelectCard onSelect={onSelect} onCancel={() => {}} />)
-    // Press enter to select the first item (ollama); act() flushes the
-    // useEffect in @inkjs/ui Select that calls onChange after state update.
     act(() => {
       stdin.write('\r')
     })
@@ -37,8 +35,6 @@ describe('ProviderSelectCard', () => {
     test('esc calls onCancel', () => {
       const onCancel = vi.fn()
       const { stdin } = render(<ProviderSelectCard onSelect={() => {}} onCancel={onCancel} />)
-      // Ink buffers a bare ESC for ~20 ms waiting for a longer escape sequence;
-      // advance fake timers to flush it as a standalone escape key event.
       stdin.write('\x1b')
       vi.runAllTimers()
       expect(onCancel).toHaveBeenCalledOnce()

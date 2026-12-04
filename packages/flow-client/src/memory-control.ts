@@ -27,17 +27,9 @@ export type MemoryControl = {
   settle(id: string, outcome?: InboxOutcome): void
   disconnect(): void
   setUnavailable(state: UnavailableState | undefined): void
-  /** Number of subscriptions not yet closed, failed or ended. */
   openSubscriptions(): number
 }
 
-/**
- * In-memory `FlowControl` test double. Subscriptions use the same event queue as the remote
- * adapter, reproducing the remote adapter's semantics: subscriptions
- * are live once `subscribe` resolves, `disconnect()` ends them with `DISCONNECTED` (delivered once
- * after buffered events, then done), an abort after `subscribe` resolved ends iteration, and
- * `setUnavailable` makes reads throw `FLOW_UNAVAILABLE` with `data.status.state`.
- */
 export function createMemoryControl(options: MemoryControlOptions = {}): MemoryControl {
   const runs = new Map<string, FlowRunSnapshot>()
   const items = new Map<string, InboxItem>()

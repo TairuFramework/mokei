@@ -1,7 +1,3 @@
-/**
- * Anthropic API types
- */
-
 export type Model = {
   id: string
   type: 'model'
@@ -9,9 +5,6 @@ export type Model = {
   created_at: string
 }
 
-/**
- * Content block types in Anthropic messages
- */
 export type TextBlock = {
   type: 'text'
   text: string
@@ -47,9 +40,6 @@ export type ThinkingBlock = {
 
 export type ContentBlock = TextBlock | ImageBlock | ToolUseBlock | ToolResultBlock | ThinkingBlock
 
-/**
- * Message types
- */
 export type MessageRole = 'user' | 'assistant'
 
 export type Message = {
@@ -57,9 +47,6 @@ export type Message = {
   content: string | Array<ContentBlock>
 }
 
-/**
- * Tool definition for Anthropic
- */
 export type Tool = {
   name: string
   description: string
@@ -71,18 +58,12 @@ export type Tool = {
   }
 }
 
-/**
- * Tool call representation (internal)
- */
 export type ToolCall = {
   id: string
   name: string
   input: Record<string, unknown>
 }
 
-/**
- * Usage statistics
- */
 export type Usage = {
   input_tokens: number
   output_tokens: number
@@ -90,14 +71,8 @@ export type Usage = {
   cache_read_input_tokens?: number
 }
 
-/**
- * Stop reason
- */
 export type StopReason = 'end_turn' | 'max_tokens' | 'stop_sequence' | 'tool_use'
 
-/**
- * Message response (non-streaming)
- */
 export type MessageResponse = {
   id: string
   type: 'message'
@@ -109,9 +84,6 @@ export type MessageResponse = {
   usage: Usage
 }
 
-/**
- * Streaming event types
- */
 export type MessageStartEvent = {
   type: 'message_start'
   message: {

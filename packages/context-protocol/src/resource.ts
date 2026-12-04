@@ -12,7 +12,6 @@ import {
   result,
 } from './rpc.js'
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1472
 export const resource = {
   description: 'A known resource that the server is capable of reading.',
   properties: {
@@ -58,7 +57,6 @@ export const resource = {
 } as const satisfies Schema
 export type Resource = FromSchema<typeof resource>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1578
 export const resourceTemplate = {
   description: 'A template description for resources available on the server.',
   properties: {
@@ -100,7 +98,6 @@ export const resourceTemplate = {
 } as const satisfies Schema
 export type ResourceTemplate = FromSchema<typeof resourceTemplate>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L917
 export const listResourcesRequest = {
   description: 'Sent from the client to request a list of resources the server has.',
   allOf: [
@@ -119,7 +116,6 @@ export const listResourcesRequest = {
 } as const satisfies Schema
 export type ListResourcesRequest = FromSchema<typeof listResourcesRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L939
 export const listResourcesResult = {
   description: "The server's response to a resources/list request from the client.",
   allOf: [
@@ -139,7 +135,6 @@ export const listResourcesResult = {
 } as const satisfies Schema
 export type ListResourcesResult = FromSchema<typeof listResourcesResult>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L871
 export const listResourceTemplatesRequest = {
   description: 'Sent from the client to request a list of resource templates the server has.',
   allOf: [
@@ -158,7 +153,6 @@ export const listResourceTemplatesRequest = {
 } as const satisfies Schema
 export type ListResourceTemplatesRequest = FromSchema<typeof listResourceTemplatesRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L893
 export const listResourceTemplatesResult = {
   description: "The server's response to a resources/templates/list request from the client.",
   allOf: [
@@ -197,7 +191,6 @@ export const resourceListChangedNotification = {
 } as const satisfies Schema
 export type ResourceListChangedNotification = FromSchema<typeof resourceListChangedNotification>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1385
 export const readResourceRequest = {
   description: 'Sent from the client to the server, to read a specific resource URI.',
   allOf: [
@@ -228,7 +221,6 @@ export const readResourceRequest = {
 } as const satisfies Schema
 export type ReadResourceRequest = FromSchema<typeof readResourceRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1412
 export const readResourceResult = {
   description: "The server's response to a resources/read request from the client.",
   allOf: [
@@ -248,7 +240,6 @@ export const readResourceResult = {
 } as const satisfies Schema
 export type ReadResourceResult = FromSchema<typeof readResourceResult>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1884
 export const subscribeRequest = {
   description:
     'Sent from the client to request resources/updated notifications from the server whenever a particular resource changes.',
@@ -280,7 +271,6 @@ export const subscribeRequest = {
 } as const satisfies Schema
 export type SubscribeRequest = FromSchema<typeof subscribeRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L2038
 export const unsubscribeRequest = {
   description:
     'Sent from the client to request cancellation of resources/updated notifications from the server. This should follow a previous resources/subscribe request.',
@@ -311,7 +301,6 @@ export const unsubscribeRequest = {
 } as const satisfies Schema
 export type UnsubscribeRequest = FromSchema<typeof unsubscribeRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1623
 export const resourceUpdatedNotification = {
   description:
     'A notification from the server to the client, informing it that a resource has changed and may need to be read again. This should only be sent if the client previously sent a resources/subscribe request.',

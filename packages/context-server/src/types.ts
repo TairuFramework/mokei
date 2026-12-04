@@ -49,7 +49,6 @@ export type LogParams = {
 
 export type LogFunction = (params: LogParams) => void
 
-/** Thrown when a handler reaches for a client capability that this revision routes through MRTR. */
 export class MRTRNotSupportedError extends Error {
   constructor(params: MRTRNotSupportedErrorParams) {
     super(
@@ -65,10 +64,6 @@ export type MRTRNotSupportedErrorParams = {
   cause?: unknown
 }
 
-/**
- * Thrown when a handler suspends on an input request whose capability the client never declared.
- * Answered on the wire as `-32021`, carrying the missing capabilities in `data`.
- */
 export class MissingRequiredClientCapabilityError extends Error {
   #requiredCapabilities: Record<string, Record<string, never>>
 
@@ -110,24 +105,13 @@ export type ProgressEmitter = (params: {
 export type HandlerRequest<C extends Record<string, unknown> = Record<string, never>> = C & {
   client: ServerClient
   meta: Record<string, JSONValue>
-  /** Verified identity of the caller, when the transport authenticated this request. */
   auth?: RequestAuth
   progress?: ProgressEmitter
   signal: AbortSignal
   task?: TaskContext
-  /** Client capabilities (`{}` if none): `_meta` on 2026-07-28, `initialize` on 2025-11-25. */
   clientCapabilities: ClientCapabilities
-  /**
-   * Results for the input requests asked on a previous round (MRTR, SEP-2322); absent on the
-   * first round and on `2025-11-25`.
-   */
   inputResponses?: Record<string, InputResponse>
-  /**
-   * State minted on a previous round: decoded with a `requestState.verify` hook, else the raw
-   * string, UNTRUSTED (client-forgeable): verify before it affects authorisation.
-   */
   requestState?: unknown
-  /** Encodes a payload into the opaque `requestState` string to send with an `inputRequired()`. */
   mintRequestState: (payload: unknown) => string
 }
 
@@ -151,20 +135,12 @@ export type TypedPromptHandler<Arguments> = (
 export type GenericPromptDefinition = {
   description: string
   argumentsSchema?: Schema
-  /**
-   * OAuth scopes required for this prompt, beyond server-wide ones; enforced on `prompts/get`,
-   * listed in `prompts/list` under `_meta['dev.mokei/scopes']`.
-   */
   scopes?: Array<string>
   handler: GenericPromptHandler
 }
 
-/**
- * What `createPrompt` returns: a runtime `GenericPromptDefinition` carrying a phantom witness
- * of the argument type its `argumentsSchema` describes. See {@link ToolDefinition}.
- */
 export type PromptDefinition<Arguments = Record<string, unknown>> = GenericPromptDefinition & {
-  /** @internal Phantom type witness. Never present at runtime; do not read it. */
+  /** @internal */
   readonly _arguments?: Arguments
 }
 
@@ -186,10 +162,6 @@ export type ResourceDefinitions = {
   list?: ListResourcesHandler | Array<Resource>
   listTemplates?: ListResourceTemplatesHandler | Array<ResourceTemplate>
   read: ReadResourceHandler
-  /**
-   * OAuth scopes required to read a resource, beyond server-wide ones: a list or a function of the
-   * URI. Enforced on `resources/read`; must be synchronous (the HTTP server checks pre-dispatch).
-   */
   scopes?: Array<string> | ((uri: string) => Array<string>)
 }
 
@@ -229,94 +201,31 @@ export type GenericToolDefinition = {
   description: string
   inputSchema: ToolInputSchema
   outputSchema?: ToolOutputSchema
-  /**
-   * OAuth scopes required to call this tool, beyond server-wide ones; enforced when the request
-   * carries auth, and listed in `tools/list` under `_meta['dev.mokei/scopes']`.
-   */
   scopes?: Array<string>
   handler: GenericToolHandler
 }
 
-/**
- * What `createTool` returns: a `GenericToolDefinition` with a type-level-only phantom witness of
- * its argument type, so {@link ExtractToolTypes} reads one optional property. Matching the whole
- * definition would compare `handler` types (the `CallToolResult` union) and hit TS2589/TS2590.
- */
 export type ToolDefinition<Arguments = Record<string, unknown>> = GenericToolDefinition & {
-  /** @internal Phantom type witness. Never present at runtime; do not read it. */
+  /** @internal */
   readonly _arguments?: Arguments
 }
 
 export type ToolDefinitions = Record<string, GenericToolDefinition>
 
-/**
- * Extract TypeScript types from tool definitions for type-safe client usage.
- *
- * @example
- * ```typescript
- * const tools = {
- *   myTool: createTool({
- *     description: 'Description',
- *     inputSchema: { type: 'object', properties: { foo: { type: 'string' } } } as const,
- *     handler,
- *   })
- * } satisfies ToolDefinitions
- *
- * type MyTools = ExtractToolTypes<typeof tools>
- * // Result: { myTool: { foo: string } }
- * ```
- */
 export type ExtractToolTypes<T extends ToolDefinitions> = {
   [K in keyof T]: ExtractArguments<T[K]>
 }
 
-/**
- * Reads a definition's phantom argument witness, else an open record. One optional property on
- * purpose: structural matching would drag in `handler` and the `CallToolResult` union.
- */
 type ExtractArguments<Definition> = Definition extends { readonly _arguments?: infer Arguments }
   ? unknown extends Arguments
     ? Record<string, unknown>
     : Arguments
   : Record<string, unknown>
 
-/**
- * Extract TypeScript types from prompt definitions for type-safe client usage.
- *
- * @example
- * ```typescript
- * const prompts = {
- *   myPrompt: createPrompt({
- *     description: 'Description',
- *     argumentsSchema: { type: 'object', properties: { name: { type: 'string' } } } as const,
- *     handler,
- *   })
- * } satisfies PromptDefinitions
- *
- * type MyPrompts = ExtractPromptTypes<typeof prompts>
- * // Result: { myPrompt: { name: string } }
- * ```
- */
 export type ExtractPromptTypes<T extends PromptDefinitions> = {
   [K in keyof T]: ExtractArguments<T[K]>
 }
 
-/**
- * Extract complete context types from a server configuration for type-safe client usage.
- *
- * @example
- * ```typescript
- * const config = {
- *   name: 'my-server',
- *   version: '1.0.0',
- *   tools: { ... },
- *   prompts: { ... }
- * } satisfies ServerConfig
- *
- * type MyServerTypes = ExtractServerTypes<typeof config>
- * const client = new ContextClient<MyServerTypes>({ protocolVersion: '2025-11-25', transport })
- * ```
- */
 export type ExtractServerTypes<T extends { tools?: ToolDefinitions; prompts?: PromptDefinitions }> =
   {
     Tools: T['tools'] extends ToolDefinitions ? ExtractToolTypes<T['tools']> : Record<string, never>

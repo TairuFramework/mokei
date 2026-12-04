@@ -82,7 +82,6 @@ test('exports OTLP spans to a local HTTP receiver', async () => {
   }
 })
 
-// setupMokeiTelemetry installs once per module instance, so each test loads a fresh one.
 async function freshModule(): Promise<typeof import('../src/index.js')> {
   vi.resetModules()
   return await import('../src/index.js')

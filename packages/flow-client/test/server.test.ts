@@ -70,7 +70,6 @@ function setup(options: MemoryControlOptions = {}) {
     return res.result as ToolResult
   }
 
-  /** Calls the handler directly, to control the request signal. */
   function callDirect(name: string, input: Record<string, unknown>, signal?: AbortSignal) {
     const tool = (config.tools as Record<string, GenericToolDefinition>)[name]
     if (tool == null) throw new Error(`Unknown tool ${name}`)

@@ -45,7 +45,6 @@ async function subscribe(host: FlowHost, signal?: AbortSignal): Promise<FlowSubs
       for (const off of offs.splice(0)) off()
     },
   })
-  // Listeners register synchronously, so the subscription is live once this resolves.
   offs.push(
     host.events.on('run:state', (data) => queue.push({ type: 'run:state', data })),
     host.events.on('inbox:added', (data) => queue.push({ type: 'inbox:added', data })),
@@ -56,10 +55,6 @@ async function subscribe(host: FlowHost, signal?: AbortSignal): Promise<FlowSubs
   return queue.subscription
 }
 
-/**
- * Adapts an in-process `FlowHost` to `FlowControl`. Every method rejects only with a
- * `FlowControlError`. `trace` and `prompt` exist only when supplied in `extras`.
- */
 export function createLocalFlowControl(
   host: FlowHost,
   extras: LocalFlowControlExtras = {},

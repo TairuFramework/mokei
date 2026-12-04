@@ -15,11 +15,8 @@ import { equalBytes } from '@sozai/bytes'
 import { toB64 } from '@sozai/codec'
 
 export type SkillDefinition = {
-  /** Slash-separated skill path, its last segment being the skill name. */
   path: string
-  /** File contents keyed by path relative to the skill directory. Must include `SKILL.md`. */
   files: Record<string, string | Uint8Array>
-  /** Extra (possibly empty) directories, relative to the skill directory. */
   directories?: Array<string>
 }
 
@@ -79,7 +76,6 @@ type PreparedSkill = {
   directories: Array<string>
 }
 
-/** Validate a definition, attributing every format error to its path. */
 function prepareSkill(definition: SkillDefinition): PreparedSkill {
   try {
     return prepareSkillUnattributed(definition)
@@ -139,14 +135,9 @@ function prepareSkillUnattributed(definition: SkillDefinition): PreparedSkill {
 
 function parentURI(uri: string): string | undefined {
   const index = uri.lastIndexOf('/')
-  // Stop at the first segment: `skill://name` has no parent.
   return index <= 'skill://'.length ? undefined : uri.slice(0, index)
 }
 
-/**
- * Build an immutable catalog of skills from in-code definitions, validating every definition
- * before computing any digest.
- */
 export async function createSkillCatalog(
   definitions: Array<SkillDefinition>,
   options: SkillCatalogOptions = {},
@@ -161,7 +152,6 @@ export async function createSkillCatalog(
     paths.add(skill.path)
   }
 
-  // One file store keyed by URI; the same URI must always hold the same bytes.
   const store = new Map<string, Uint8Array>()
   for (const skill of prepared) {
     for (const file of skill.files) {
@@ -172,7 +162,6 @@ export async function createSkillCatalog(
       store.set(file.uri, file.bytes)
     }
   }
-  // An enclosing skill must list every file of the skills nested under it.
   for (const outer of prepared) {
     const known = new Set(outer.files.map((file) => file.uri))
     for (const inner of prepared) {
@@ -190,7 +179,6 @@ export async function createSkillCatalog(
     }
   }
 
-  // Directory index: every ancestor of every file and skill root, plus declared directories.
   const children = new Map<string, Map<string, Resource>>()
   const addDirectory = (uri: string): void => {
     let current: string | undefined = uri
@@ -236,7 +224,6 @@ export async function createSkillCatalog(
     }
   }
 
-  // All validation is done: compute digests.
   const digests = new Map<string, string>()
   for (const [uri, bytes] of store) {
     digests.set(uri, await computeDigest(bytes))

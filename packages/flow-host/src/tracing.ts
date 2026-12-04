@@ -102,7 +102,6 @@ export function createRunTracing(): RunTracing {
       spanContext.spanId,
       spanContext.traceFlags,
     )
-    // A no-op tracer reuses a valid parent rather than allocating a span ID.
     if (traceparent === undefined || spanContext.spanId === parentSpan?.spanId) {
       span.end()
       return {}

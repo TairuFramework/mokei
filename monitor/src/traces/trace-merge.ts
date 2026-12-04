@@ -24,7 +24,6 @@ export type TraceState = {
   spans: Map<string, StoredSpan | OpenSpan>
   logs: Map<string, TraceLog>
   logsTruncated: boolean
-  /** Calls into this trace from other traces, by span ID. */
   calls: Map<string, TraceCall>
   callsTruncated: boolean
 }
@@ -39,7 +38,6 @@ export function emptyTraceState(): TraceState {
   }
 }
 
-/** `span` as a call into `traceID` from another trace, or `undefined` when it is not one. */
 export function toCall(span: StoredSpan | OpenSpan, traceID: string): TraceCall | undefined {
   if (span.traceID === traceID || span.attributes['mokei.context.trace_id'] !== traceID) return
   const ended = 'endTime' in span
@@ -49,7 +47,6 @@ export function toCall(span: StoredSpan | OpenSpan, traceID: string): TraceCall 
     name: span.name,
     startTime: span.startTime,
     ...(ended ? { endTime: span.endTime } : {}),
-    // Status code 2 is OpenTelemetry's ERROR.
     outcome: ended ? (span.status.code === 2 ? 'error' : 'ok') : null,
   }
 }

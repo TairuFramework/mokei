@@ -107,7 +107,6 @@ const DISCOVERY = {
   cacheScope: 'private',
 }
 
-/** A server that answers every request itself, after a discover declaring skills. */
 function fake(reply: Reply) {
   const pair = new DirectTransports<ServerMessage, ClientMessage>()
   cleanup.push(() => pair.dispose())
@@ -308,7 +307,6 @@ describe('readSkillFile verifies', () => {
     const { client, held } = await listed()
     const altered = { ...held, frontmatter: { ...held.frontmatter, description: 'Other.' } }
     expect(await reasonOf(() => client.readSkillFile(altered, held.uri))).toBe('frontmatter')
-    // Other files of the same entry are unaffected by the frontmatter.
     await expect(
       client.readSkillFile(altered, `${ROOT}/templates/invoice.md`),
     ).resolves.toBeDefined()
@@ -341,7 +339,6 @@ describe('readSkillFile rejects ambiguous responses', () => {
     ],
     'mismatched uri': [{ uri: `${ROOT}/b.md`, text: 'hello' }],
     'both text and blob': [{ uri, text: 'hello', blob: 'aGVsbG8=' }],
-    // Passes the wire schema, but its unused trailing bits are not zero.
     'non-canonical base64 blob': [{ uri, blob: 'aGVsbG9=' }],
   }
   for (const [name, contents] of Object.entries(responses)) {
@@ -352,7 +349,6 @@ describe('readSkillFile rejects ambiguous responses', () => {
   }
 
   test('neither text nor blob is refused', async () => {
-    // The inbound wire validator rejects this shape before verification runs.
     const { client } = fake(() => ({ resultType: 'complete', contents: [{ uri }] }))
     await expect(client.readSkillFile(await held(), uri)).rejects.toThrow()
   })
@@ -564,7 +560,6 @@ test('every catalog entry passes checkSkillEntry and every file reads', async ()
     },
   ]
   const catalog = await createSkillCatalog(definitions)
-  // The wire schema checks `format: 'uri'`: an entry it rejects would fail the whole listing.
   const validateSkill = createValidator(skillSchema)
   for (const skill of catalog.entries) {
     expect(() => checkSkillEntry(skill)).not.toThrow()

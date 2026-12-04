@@ -13,7 +13,6 @@ import { SubscriptionProtocolError } from '../src/index.js'
 
 const ACK_METHOD = 'notifications/subscriptions/acknowledged'
 
-/** Caps a subscribe-capable `2026-07-28` server advertises. */
 const SUBSCRIBE_CAPS: ServerCapabilities = {
   resources: { subscribe: true, listChanged: true },
   tools: { listChanged: true },
@@ -38,7 +37,6 @@ function deferred(): Deferred {
   return { promise, resolve }
 }
 
-/** Flush pending micro/macro tasks so the client read loop drains written frames. */
 async function flush(times = 6): Promise<void> {
   for (let i = 0; i < times; i++) {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -54,16 +52,10 @@ type ServerState = {
 
 type ServerOptions = {
   capabilities?: ServerCapabilities
-  /** Ack only the first `subscriptions/listen` (the auto-open); ignore later candidates. */
   ackOnlyFirst?: boolean
   taskStatus?: 'working' | 'completed'
 }
 
-/**
- * Drives a fake `2026-07-28` server over the paired transport: answers `server/discover`,
- * acknowledges `subscriptions/listen` (recording its id), and answers `tools/list`/`resources/list`.
- * Dispatches by method so the test never depends on request-id ordering.
- */
 function startServer(
   server: DirectTransports<ServerMessage, ClientMessage>['server'],
   options: ServerOptions = {},
@@ -148,7 +140,6 @@ function startServer(
           break
         }
         default:
-          // Ignore notifications (e.g. notifications/cancelled).
           break
       }
     }
@@ -239,8 +230,6 @@ describe('ContextClient subscriptions wiring', () => {
     await client.listTools()
     await sub.firstAcked
 
-    // The auto-open opted into exactly the listChanged types the server advertised (with the
-    // driver's always-present, initially empty resource-subscription set).
     expect(sub.state.listenFilter).toEqual({
       toolsListChanged: true,
       promptsListChanged: true,
@@ -277,14 +266,12 @@ describe('ContextClient subscriptions wiring', () => {
     })
     const sub = startServer(transports.server)
 
-    // Setup seeds the capability snapshot with one discover; a gated call reuses it.
     await client.listTools()
     await sub.firstAcked
     expect(sub.state.discoverCount).toBe(1)
     await client.listTools()
     expect(sub.state.discoverCount).toBe(1)
 
-    // A list_changed frame on the listen stream clears the discover-derived caches...
     sub.emit({
       jsonrpc: '2.0',
       method: 'notifications/resources/list_changed',
@@ -292,7 +279,6 @@ describe('ContextClient subscriptions wiring', () => {
     })
     await flush()
 
-    // ...so the next gated call re-fetches capabilities.
     await client.listTools()
     expect(sub.state.discoverCount).toBe(2)
 
@@ -330,8 +316,6 @@ describe('ContextClient subscriptions wiring', () => {
     }
     await flush()
 
-    // Each list_changed frame surfaced an observable client event, in addition to the existing
-    // internal `_resetDiscovery()` routing.
     expect(events).toEqual(['tools', 'prompts', 'resources'])
 
     await client.dispose()
@@ -380,11 +364,9 @@ describe('ContextClient subscriptions wiring', () => {
     const updates: Array<unknown> = []
     const off = client.onResourceUpdated('file:///x', (n) => updates.push(n))
 
-    // Subscribing opens a fresh candidate; the server acks it and it becomes active.
     await client.subscribeResource({ uri: 'file:///x' })
     expect(sub.state.listenFilter).toMatchObject({ resourceSubscriptions: ['file:///x'] })
 
-    // Attach a notifications reader before the update is emitted.
     const reader = client.notifications.getReader()
 
     sub.emit({
@@ -393,10 +375,8 @@ describe('ContextClient subscriptions wiring', () => {
       params: { uri: 'file:///x', _meta: { [META_SUBSCRIPTION_ID]: sub.state.listenID } },
     })
 
-    // Reaches the per-URI listener...
     const read = await reader.read()
     expect((read.value as { params: { uri: string } }).params.uri).toBe('file:///x')
-    // ...and the per-URI subscriber.
     expect(updates.length).toBe(1)
 
     off()
@@ -417,8 +397,6 @@ describe('ContextClient subscriptions wiring', () => {
     await client.listTools()
     await sub.firstAcked
 
-    // Terminal listen result correlated (on the wire) to the listen id, but carrying a wrong
-    // subscriptionId in its `_meta`.
     sub.emit({
       jsonrpc: '2.0',
       id: sub.state.listenID,
@@ -441,11 +419,9 @@ describe('ContextClient subscriptions wiring', () => {
 
     await client.listTools()
 
-    // The server acks the auto-open but never the subscribe candidate.
     const pending = client.subscribeResource({ uri: 'file:///y' })
     await flush()
 
-    // Disposal tears down the in-flight candidate and rejects the pending mutation -- no hang.
     await client.dispose()
     await expect(pending).rejects.toThrow()
   })

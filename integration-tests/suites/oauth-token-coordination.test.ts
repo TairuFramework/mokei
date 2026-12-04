@@ -32,7 +32,6 @@ afterEach(async () => {
   server = undefined
 })
 
-/** A protected resource and authorisation server in one: each refresh token is valid once. */
 async function startRotatingServer(): Promise<{ base: string; refreshes: () => number }> {
   let generation = 1
   const valid = new Set(['r1'])
@@ -47,7 +46,6 @@ async function startRotatingServer(): Promise<{ base: string; refreshes: () => n
         refreshes++
         const presented = new URLSearchParams(body).get('refresh_token') ?? ''
         const ok = valid.delete(presented)
-        // Slow enough that every child finds the token expired before any refresh lands.
         setTimeout(() => {
           res.setHeader('Content-Type', 'application/json')
           if (!ok) {
@@ -87,7 +85,6 @@ describe('token store coordination across processes', () => {
   test('a lock held past staleLockMs is not taken over while its holder is alive', async () => {
     const file = await tempFile()
     const holder = runChild('hold', file, '4000', 'A')
-    // Start the contender only once the holder owns the lock file.
     const deadline = Date.now() + 5_000
     while (!(await exists(`${file}.lock`))) {
       if (Date.now() > deadline) throw new Error('holder never took the lock')

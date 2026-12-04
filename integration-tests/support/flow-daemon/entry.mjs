@@ -25,7 +25,6 @@ process.on('message', (message) => {
   )
   record({ type: 'resolved', index: message.index })
 })
-// IPC is a control surface, not a reason to keep a closed daemon alive.
 process.channel.unref()
 await startMokeiDaemonWithDependencies(
   {
@@ -41,7 +40,6 @@ await startMokeiDaemonWithDependencies(
           const current = index++
           prompts.set(current, resolve)
           record({ type: 'prompt', index: current, requestedSchema: params.requestedSchema })
-          // Deliberately defer native completion to exercise late answers after cancellation.
           const aborted = () => record({ type: 'aborted', index: current })
           signal.addEventListener('abort', aborted, { once: true })
           if (signal.aborted) aborted()

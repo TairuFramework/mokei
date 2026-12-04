@@ -35,7 +35,6 @@ input.on('line', (line) => {
       },
     })
   } else if (message.method === 'notifications/initialized') {
-    // Notifications do not receive a response.
   } else if (message.method === 'tools/list') {
     void send({
       jsonrpc: '2.0',

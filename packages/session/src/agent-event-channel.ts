@@ -3,7 +3,6 @@ import { EventEmitter } from '@sozai/event'
 
 import type { AgentEvent } from './agent-types.js'
 
-/** Ordered events produced outside the async generator's current turn. */
 export class AgentEventChannel<T extends ProviderTypes = ProviderTypes> {
   #events: Array<AgentEvent<T>> = []
   #signals = new EventEmitter<{ drained: undefined; event: undefined }>()

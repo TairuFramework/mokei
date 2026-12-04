@@ -2,7 +2,6 @@ import { type FlowControl, type InboxItem, isFlowControlError } from '@mokei/flo
 
 import { promptForm } from './prompts/index.js'
 
-/** The issues of an `INBOX_ANSWER_INVALID` error, or its message when it carries none. */
 export function invalidIssues(error: {
   message: string
   data?: Record<string, unknown>
@@ -11,10 +10,6 @@ export function invalidIssues(error: {
   return Array.isArray(issues) && issues.length > 0 ? issues.map(String) : [error.message]
 }
 
-/**
- * Answers `answer`, printing the issues and resolving `false` when the daemon rejects it as
- * `INBOX_ANSWER_INVALID`. Other failures reject.
- */
 export async function submitAnswer(
   control: FlowControl,
   id: string,
@@ -30,13 +25,6 @@ export async function submitAnswer(
   }
 }
 
-/**
- * Prompts for an input item's form in the terminal and answers it, prompting again after an
- * `INBOX_ANSWER_INVALID` rejection (its issues printed). Resolves `true` once answered, or `false`
- * when the form is cancelled with Esc, after telling the user the item stays pending. Rejects with
- * `UnsupportedSchemaError` for a form the terminal cannot render, and with the abort reason when
- * `signal` aborts.
- */
 export async function answerInputInTerminal(
   control: FlowControl,
   item: InboxItem & { kind: 'input' },

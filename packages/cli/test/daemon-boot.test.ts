@@ -181,7 +181,6 @@ test('releases the database when telemetry setup fails', async () => {
   expect(createFlowService).not.toHaveBeenCalled()
 })
 
-// Installs the process-wide telemetry for real, so it must stay the only such test in this file.
 test('captures telemetry while the flow service is failed', async () => {
   await writeFile(params.configPath, JSON.stringify({ logs: { file: false } }))
   await writeFile(params.flowsConfigPath, JSON.stringify({ bogus: 1 }))

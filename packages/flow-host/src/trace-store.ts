@@ -23,7 +23,6 @@ function copy<TValue>(value: TValue): TValue {
 export function createMemoryTraceStore(): TraceStore {
   const spans = new Map<string, SpanRow>()
   const logs: Array<LogRow> = []
-  // Compacts in place: spreading every row into splice() can exceed the argument limit.
   function removeLogs(matches: (value: StoredLog) => boolean): number {
     let kept = 0
     for (const row of logs) {

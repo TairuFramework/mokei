@@ -60,6 +60,5 @@ export async function recoverRuns(params: {
       }
     })
   }
-  // Transport readiness failures abort host creation rather than failing individual runs.
   await Promise.all(initial)
 }

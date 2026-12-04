@@ -35,7 +35,6 @@ describe('OpenAIClient.chat providerOptions clobber protection', () => {
         stream: false,
       },
     })
-    // Drain the stream
     const stream = await request
     const reader = stream.getReader()
     let done = false
@@ -47,8 +46,8 @@ describe('OpenAIClient.chat providerOptions clobber protection', () => {
     expect(capturedBody.model).toBe('gpt-real')
     expect(capturedBody.messages as Array<unknown>).toHaveLength(1)
     expect(capturedBody.stream).toBe(true)
-    expect(capturedBody.temperature).toBe(0.9) // providerOptions wins for sampling
-    expect(capturedBody.seed).toBe(7) // extra key passes through
+    expect(capturedBody.temperature).toBe(0.9)
+    expect(capturedBody.seed).toBe(7)
   })
 })
 

@@ -4,7 +4,6 @@ import { audioContent, contentBlock, imageContent, role, textContent } from './c
 import { request, result } from './rpc.js'
 import { tool } from './tool.js'
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1105
 export const modelHint = {
   description:
     'Hints to use for model selection.\n\nKeys not declared here are currently left unspecified by the spec and are up to the client to interpret.',
@@ -18,7 +17,6 @@ export const modelHint = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1115
 export const modelPreferences = {
   description:
     'The server\'s preferences for model selection, requested of the client during sampling.\n\nBecause LLMs can vary along multiple dimensions, choosing the "best" model is rarely straightforward.  Different models excel in different areas—some are faster but less capable, others are more capable but more expensive, and so on. This interface allows servers to express their priorities across multiple dimensions to help clients make an appropriate selection for their use case.\n\nThese preferences are always advisory. The client MAY ignore them. It is also up to the client to decide how to interpret these preferences and how to balance them against other considerations.',
@@ -54,7 +52,6 @@ export const modelPreferences = {
   type: 'object',
 } as const satisfies Schema
 
-// SEP-1577 sampling tool-call content blocks.
 export const toolUseContent = {
   description: 'A request from the assistant to call a tool.',
   properties: {
@@ -84,7 +81,6 @@ const samplingContentBlock = {
   anyOf: [textContent, imageContent, audioContent, toolUseContent, toolResultContent],
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1711
 export const samplingMessage = {
   description: 'Describes a message issued to or received from an LLM API.',
   properties: {
@@ -97,7 +93,6 @@ export const samplingMessage = {
   type: 'object',
 } as const satisfies Schema
 
-// Tool choice configuration for sampling (SEP-1577).
 export const toolChoice = {
   description:
     'Controls how the model should use the provided tools. "auto" (model decides), "required" (must call a tool), or "none" (must not call a tool).',
@@ -114,8 +109,6 @@ export const toolChoice = {
 
 export const createMessageRequestParams = {
   properties: {
-    // Deprecated on 2026-07-28 (SEP-2577); current on 2025-11-25. Parsed and supported on both
-    // revisions -- retained for the ≥12-month deprecation window and for interop.
     includeContext: {
       description:
         'A request to include context from one or more MCP servers (including the caller), to be attached to the prompt. The client MAY ignore this request.',
@@ -159,7 +152,6 @@ export const createMessageRequestParams = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L332
 export const createMessageRequest = {
   description:
     'A request from the server to sample an LLM via the client. The client has full discretion over which model to select. The client should also inform the user before beginning sampling, to allow them to inspect the request (human in the loop) and decide whether to approve it.',
@@ -177,7 +169,6 @@ export const createMessageRequest = {
 } as const satisfies Schema
 export type CreateMessageRequest = FromSchema<typeof createMessageRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L397
 export const createMessageResult = {
   description:
     "The client's response to a sampling/create_message request from the server. The client should inform the user before returning the sampled message, to allow them to inspect the response (human in the loop) and decide whether to allow the server to see it.",

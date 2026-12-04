@@ -78,7 +78,7 @@ describe("payloads: 'never'", () => {
         serverInfo: { name: 's', version: '1' },
       },
     } as ServerMessage)
-    await transports.server.read() // notifications/initialized
+    await transports.server.read()
     const list = (await transports.server.read()).value as { id: number }
     await transports.server.write({
       jsonrpc: '2.0',

@@ -33,7 +33,6 @@ describe('LlamaPathCard', () => {
     test('esc calls onCancel', () => {
       const onCancel = vi.fn()
       const { stdin } = render(<LlamaPathCard onSubmit={() => {}} onCancel={onCancel} />)
-      // Ink buffers a bare ESC for ~20 ms; advance fake timers to flush it.
       stdin.write('\x1b')
       vi.runAllTimers()
       expect(onCancel).toHaveBeenCalledOnce()

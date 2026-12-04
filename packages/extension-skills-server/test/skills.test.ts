@@ -239,7 +239,6 @@ describe('skills extension', () => {
 
   describe('2025-11-25', () => {
     async function initialized() {
-      // directoryRead on, so resources/directory/read is refused by the revision gate alone.
       const request = await setup({
         protocolVersions: ['2025-11-25', '2026-07-28'],
         catalog: { directoryRead: true },
@@ -254,7 +253,6 @@ describe('skills extension', () => {
 
     test('skills methods are METHOD_NOT_FOUND', async () => {
       const { request } = await initialized()
-      // The skills request schemas require `_meta`, so a well-formed call names its revision there.
       const legacyMeta = {
         _meta: { [META_PROTOCOL_VERSION]: '2025-11-25', [META_CLIENT_CAPABILITIES]: {} },
       }
@@ -269,7 +267,6 @@ describe('skills extension', () => {
     })
 
     test('skills methods in a bare envelope are METHOD_NOT_FOUND', async () => {
-      // No `_meta`: the frame fits no revision's request schema, yet the method is what is wrong.
       const { request } = await initialized()
       for (const [method, params] of [
         ['skills/list', {}],
