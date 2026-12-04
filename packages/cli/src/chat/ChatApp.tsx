@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AssistantMessage } from './components/AssistantMessage.js'
 import { Footer } from './components/Footer.js'
 import { HelpCard } from './components/HelpCard.js'
-import { ModelSelectCard } from './components/ModelSelectCard.js'
+import { type ModelOption, ModelSelectCard } from './components/ModelSelectCard.js'
 import { PendingTurn } from './components/PendingTurn.js'
 import { ToolResultCard } from './components/ToolResultCard.js'
 import { ToolSelectCard } from './components/ToolSelectCard.js'
@@ -28,14 +28,25 @@ export type ChatAppProps<T extends ProviderTypes> = {
   timeout?: number
 }
 
+type ModelsCache<T extends ProviderTypes> = {
+  provider: ModelProvider<T>
+  models: Array<ModelOption>
+}
+
+type ModelsRequest<T extends ProviderTypes> = {
+  provider: ModelProvider<T>
+  promise: Promise<Array<ModelOption>>
+}
+
 export function ChatApp<T extends ProviderTypes>(props: ChatAppProps<T>) {
   const { session, provider, providerKey, initialModel, timeout } = props
   const { exit } = useApp()
   const [model, setModel] = useState<string | undefined>(initialModel)
   const [modal, setModal] = useState<ChatModal>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
-  const [models, setModels] = useState<Array<{ id: string }>>([])
-  const modelsPromiseRef = useRef<Promise<Array<{ id: string }>> | null>(null)
+  const [modelsCache, setModelsCache] = useState<ModelsCache<T>>({ provider, models: [] })
+  const models = modelsCache.provider === provider ? modelsCache.models : []
+  const modelsRequestRef = useRef<ModelsRequest<T> | null>(null)
   const [quitConfirm, setQuitConfirm] = useState(false)
   const quitConfirmRef = useRef(false)
   const quitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -44,24 +55,35 @@ export function ChatApp<T extends ProviderTypes>(props: ChatAppProps<T>) {
   const { transcript, pushEntry } = useTranscript()
 
   const loadModels = useCallback(() => {
-    if (modelsPromiseRef.current == null) {
-      modelsPromiseRef.current = provider.listModels().then(
-        (list) => {
-          const mapped = list.map((m) => ({ id: m.id }))
-          setModels(mapped)
-          return mapped
-        },
-        (err) => {
-          modelsPromiseRef.current = null
-          throw err
-        },
-      )
+    if (modelsRequestRef.current?.provider !== provider) {
+      const request: ModelsRequest<T> = {
+        provider,
+        promise: provider.listModels().then(
+          (list) => {
+            const mapped = list.map((m) => ({ id: m.id }))
+            if (modelsRequestRef.current === request) {
+              setModelsCache({ provider, models: mapped })
+            }
+            return mapped
+          },
+          (err) => {
+            if (modelsRequestRef.current === request) {
+              modelsRequestRef.current = null
+            }
+            throw err
+          },
+        ),
+      }
+      modelsRequestRef.current = request
     }
-    return modelsPromiseRef.current
+    return modelsRequestRef.current.promise
   }, [provider])
 
   useEffect(() => {
     loadModels().catch(() => {})
+    return () => {
+      modelsRequestRef.current = null
+    }
   }, [loadModels])
 
   const { contexts, addContext, addHTTPContext, removeContext } = useSession(session)
