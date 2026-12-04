@@ -83,7 +83,6 @@ function makeDefinition(overrides: Record<string, unknown> = {}): FlowDefinition
   } as FlowDefinition
 }
 
-// Every issue the checker reports, warnings included, whether or not the definition passes.
 function checkIssues(definition: unknown) {
   const result = createFlowGraph({ kinds: [decideKind] }).check(definition)
   return { issues: result.issues ?? result.warnings }

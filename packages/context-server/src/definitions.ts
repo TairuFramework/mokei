@@ -11,12 +11,6 @@ import { createValidator, type FromSchema, type Schema } from '@sozai/schema'
 
 import type { InputRequiredResult } from './mrtr.js'
 
-/**
- * A tool handler's `structuredContent` violated (or was absent against) its
- * declared `outputSchema`. This is the server author's own contract breach, not
- * a tool telling the model it failed, so `ContextServer` lets it cross the wire
- * as a JSON-RPC error rather than converting it to an `isError` result.
- */
 export class ToolOutputValidationError extends RPCError {}
 
 export type ToolOutputValidationErrorParams = RPCErrorParams
@@ -45,7 +39,6 @@ export type CreatePromptParams<
 > = {
   description: string
   argumentsSchema?: ArgumentsSchema
-  /** OAuth scopes required to get this prompt. See {@link GenericPromptDefinition.scopes}. */
   scopes?: Array<string>
   handler: TypedPromptHandler<Arguments>
 }
@@ -121,7 +114,6 @@ export type CreateToolParams<
   description: string
   inputSchema: InputSchema
   outputSchema?: OutputSchema
-  /** OAuth scopes required to call this tool. See {@link GenericToolDefinition.scopes}. */
   scopes?: Array<string>
   handler: TypedToolHandler<Arguments, Output>
 }
@@ -176,7 +168,6 @@ export function createTool<
   if (scopes != null && scopes.length > 0) {
     definition.scopes = [...scopes]
   }
-  // The phantom `_arguments` witness is type-level only; nothing writes it at runtime.
   return definition as ToolDefinition<Arguments>
 }
 

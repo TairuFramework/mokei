@@ -14,7 +14,6 @@ import type { SQLiteServerTypes } from '../src/index.js'
 
 declare const client: ContextClient<SQLiteServerTypes>
 
-// The extracted argument type is the real one the inputSchema describes, not an open record.
 type AllArgs = SQLiteServerTypes['Tools']['sqlite_all']
 declare const args: AllArgs
 const sql: string = args.sql
@@ -22,7 +21,6 @@ const parameters: Record<string, string | number | null> | undefined = args.para
 void sql
 void parameters
 
-// A correct call compiles.
 void client.callTool({ name: 'sqlite_all', arguments: { sql: 'SELECT 1' } })
 void client.callTool({ name: 'sqlite_run', arguments: { sql: 'SELECT 1', parameters: { a: 1 } } })
 

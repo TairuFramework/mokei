@@ -1,15 +1,3 @@
-/**
- * Mokei Context host.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/host
- * ```
- *
- * @module host
- */
-
 export {
   type CreateHTTPClientParams,
   createHTTPClient,

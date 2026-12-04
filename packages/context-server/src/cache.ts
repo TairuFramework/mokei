@@ -1,9 +1,5 @@
 import type { CacheHints } from './server.js'
 
-/**
- * Methods whose `complete` results must carry caching hints on 2026-07-28
- * (specification/2026-07-28/server/utilities/caching).
- */
 export const CACHEABLE_METHODS: ReadonlySet<string> = new Set([
   'server/discover',
   'tools/list',
@@ -13,14 +9,8 @@ export const CACHEABLE_METHODS: ReadonlySet<string> = new Set([
   'resources/read',
 ])
 
-/** Conservative fallback: immediately stale, never shared between callers. */
 export const DEFAULT_CACHE_HINTS: Required<CacheHints> = { ttlMs: 0, cacheScope: 'private' }
 
-/**
- * Merges caching hints into a cacheable result, leaving hints the handler already set.
- * `extraMethods` adds methods to cache beyond {@link CACHEABLE_METHODS}, such as those of the
- * server's configured extensions.
- */
 export function applyCacheHints(
   method: string,
   result: Record<string, unknown>,

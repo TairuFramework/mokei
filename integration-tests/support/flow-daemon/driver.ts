@@ -103,11 +103,9 @@ export async function startFlowDaemonFixture(
   const env = {
     ...profile.env,
     MOKEI_LOG_DIR: join(directory, 'logs'),
-    // Pin every path override so inherited MOKEI_* variables cannot escape the temp directory.
     MOKEI_PID_PATH: join(directory, 'mokei.pid'),
     MOKEI_SOCKET_PATH: socketPath,
   }
-  // Resolve the pid file with the CLI's own call so the fixture and `mokei daemon` agree.
   const pidPath = withEnv(env, () => getPIDPath('mokei'))
   const databasePath = join(directory, 'mokei.db')
   const clients = new Set<HostClient>()
@@ -300,7 +298,6 @@ export async function startFlowDaemonFixture(
         record.type === 'notification' && record.message != null ? [record.message] : [],
       ),
     readDatabase(): FlowDaemonDatabase {
-      // This isolated reader sees committed WAL records and never migrates or writes the database.
       const db = new DatabaseSync(databasePath, { readOnly: true })
       try {
         db.exec('BEGIN')
@@ -319,7 +316,6 @@ export async function startFlowDaemonFixture(
       }
     },
     async readTrace(traceID: string): Promise<StoredTrace> {
-      // Raw read-only SQL keeps the reader from ever migrating or writing the database.
       const db = new DatabaseSync(databasePath, { readOnly: true })
       try {
         const read = (sql: string) =>
@@ -364,7 +360,6 @@ export async function startFlowDaemonFixture(
         )
       }
       subscriptions.add(close)
-      // The info response follows event-handler registration on this connection.
       await client.request('info', { timeout: 1000 })
       return { events, close }
     },

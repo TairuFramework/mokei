@@ -1,7 +1,6 @@
 import type { Tool } from '@mokei/context-protocol'
 import type { FunctionToolCall, Message } from '@mokei/model-provider'
 
-/** Message part shapes of the GenAI semantic conventions content attributes. */
 export type GenAIPart =
   | { type: 'text'; content: string }
   | { type: 'reasoning'; content: string }
@@ -28,7 +27,6 @@ export type OutputContent = {
   toolCalls?: Array<FunctionToolCall<unknown>>
 }
 
-// Parsed so redaction reaches secrets inside the arguments object.
 function parseArguments(value: string): unknown {
   try {
     return JSON.parse(value)
@@ -52,7 +50,6 @@ function assistantParts(content: OutputContent): Array<GenAIPart> {
   return parts
 }
 
-/** Conversation history without system messages, which go to `gen_ai.system_instructions`. */
 export function toInputMessages<M, C>(messages: Array<Message<M, C>>): Array<GenAIMessage> {
   const result: Array<GenAIMessage> = []
   for (const message of messages) {

@@ -237,7 +237,6 @@ describe('AgentSession elicitation abort', () => {
     })
     let finishReason: string | undefined
     for await (const event of agent.stream({ prompt: 'ask' })) {
-      // The generator is paused at this yield while dispose runs.
       if (event.type === 'tool-call-start') await agent.dispose()
       if (event.type === 'complete') finishReason = event.result.finishReason
     }
@@ -264,7 +263,6 @@ describe('AgentSession elicitation abort', () => {
     const stream = agent.stream({ prompt: 'ask' })
     const first = await stream.next()
     expect(first.value?.type).toBe('start')
-    // The consumer stays paused at `start` and never resumes the iterator.
     await agent.dispose()
     const replacement = new AgentSession({
       session: env.session,

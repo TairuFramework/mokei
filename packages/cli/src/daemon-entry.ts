@@ -49,9 +49,7 @@ function createDesktopAdapter(): FlowDesktopAdapter {
 export type MokeiDaemonParams = {
   socketPath?: string
   pidPath?: string
-  /** Path to `mokei.json`. */
   configPath?: string
-  /** Path to `flows.json`. */
   flowsConfigPath?: string
   databasePath?: string
   handleSignals?: boolean
@@ -59,7 +57,6 @@ export type MokeiDaemonParams = {
   openURL?: (url: string) => Promise<void>
 }
 
-/** Internal acquisition boundary for tests; deliberately not part of a package entry point. */
 export type MokeiDaemonDependencies = {
   loadConfig: typeof loadMokeiConfig
   openDatabase: typeof openMokeiDatabase
@@ -90,13 +87,11 @@ export async function startMokeiDaemonWithDependencies(
   params: MokeiDaemonParams,
   dependencies: MokeiDaemonDependencies,
 ): Promise<DaemonHandle> {
-  // A bad mokei.json rejects boot before any database file is created.
   const config = await dependencies.loadConfig(params.configPath)
   const database = await dependencies.openDatabase({
     path: params.databasePath,
     stores: flowStoreDefinitions,
   })
-  // Acquired resources, released in reverse order on shutdown or a failed boot.
   const acquired: Array<() => void | Promise<void>> = [() => database.close()]
   const releaseAcquired = () => release([...acquired].reverse())
   try {
@@ -135,7 +130,6 @@ export async function startMokeiDaemonWithDependencies(
       socketPath: params.socketPath,
       pidPath: params.pidPath,
       handleSignals: params.handleSignals,
-      // Telemetry has two bounded 10s phases; allow acquisition and admitted work to drain too.
       shutdownTimeoutMs: 60_000,
       handlers: composeHandlers(
         createFlowHandlers(service),
@@ -148,13 +142,11 @@ export async function startMokeiDaemonWithDependencies(
       tracingInfo: () => telemetry.recorder.info(),
       flowStatus: () => service.status(),
       onShutdown: async () => {
-        // Presence, flow service, telemetry, then the database: no write lands on a closed database.
         const errors = await releaseAcquired()
         if (errors.length === 1) throw errors[0]
         if (errors.length > 1) throw new AggregateError(errors, 'Daemon shutdown failed')
       },
     })
-    // Flow startup cannot delay proxy admission or reject an already bound daemon.
     void service.start().catch((error: unknown) => console.error(error))
     return daemon
   } catch (error) {

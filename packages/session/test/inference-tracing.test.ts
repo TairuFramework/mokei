@@ -49,7 +49,6 @@ class RateLimitError extends Error {
   }
 }
 
-// Exposing gc from inside the test avoids a vitest config change for one test.
 setFlagsFromString('--expose-gc')
 const gc = runInNewContext('gc') as () => void
 
@@ -71,7 +70,6 @@ const DONE: Part = {
 function createProvider(
   parts: Array<Part>,
   telemetry: ProviderTelemetry | undefined = OPENAI,
-  // How the fake stream reacts once the request signal aborts.
   onAbort: 'ignore' | 'close' | 'error' = 'ignore',
 ): ModelProvider<FakeTypes> & {
   calls: Array<StreamChatParams<unknown, FakeToolCall, { name: string }>>
@@ -102,7 +100,6 @@ function createProvider(
       let index = 0
       const stream = new ReadableStream<Part>({
         async pull(streamController) {
-          // A real delay so time-to-first-chunk is measurable.
           await new Promise((resolve) => setTimeout(resolve, 2))
           if (params.signal?.aborted && onAbort !== 'ignore') {
             if (onAbort === 'close') {
@@ -245,7 +242,6 @@ describe('inference spans', () => {
       start: () => provider.streamChat(request),
     })
     for await (const _chunk of fromStream(stream)) {
-      // drain
     }
     const span = onlySpan()
     expect(span.kind).toBe(SpanKind.INTERNAL)
@@ -278,7 +274,6 @@ describe('inference spans', () => {
       'gen_ai.usage.reasoning.output_tokens': 1,
       'gen_ai.response.finish_reasons': ['stop'],
     })
-    // Only output-bearing parts are timed.
     expect(span.attributes['gen_ai.response.time_to_first_chunk']).toBeUndefined()
     const metrics = await collect()
     expect(metrics.get('gen_ai.client.inference.time_to_first_chunk') ?? []).toHaveLength(0)
@@ -301,7 +296,6 @@ describe('inference spans', () => {
       expect(content.toToolDefinitions).not.toHaveBeenCalled()
       expect(exporter.getFinishedSpans()).toHaveLength(0)
     } finally {
-      // useTestTracing re-registers its provider before the next test.
       trace.disable()
       await offProvider.shutdown()
     }
@@ -406,7 +400,6 @@ describe('inference spans', () => {
       start: () => provider.streamChat(request),
     })
     for await (const _chunk of fromStream(stream)) {
-      // drain
     }
     const span = onlySpan()
     expect(span.attributes['error.type']).toBe('cancelled')
@@ -419,7 +412,6 @@ describe('inference spans', () => {
       { type: 'text-delta', text: 'b', raw: {} },
       DONE,
     ])
-    // Scoped so no reference to the stream survives this call.
     async function startAndAbandon(): Promise<void> {
       const request = { model: 'gpt-x', messages: USER }
       const stream = await traceStreamChat({
@@ -647,7 +639,6 @@ describe('inference spans', () => {
     expect(metrics.get('gen_ai.client.inference.time_to_first_chunk')?.[0]?.value).toMatchObject({
       count: 1,
     })
-    // Three content chunks: two after the first; `done` is not an output chunk.
     expect(metrics.get('gen_ai.client.inference.time_per_output_chunk')?.[0]?.value).toMatchObject({
       count: 2,
     })

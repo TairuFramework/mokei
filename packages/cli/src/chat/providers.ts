@@ -33,11 +33,6 @@ export type BuiltChat = {
   dispose: () => Promise<void>
 }
 
-/**
- * Llama registers models by name, but the CLI takes a GGUF file path. Derive a
- * stable display name from the path so the model picker and `/model` command
- * have something readable to show.
- */
 export function llamaModelName(path: string): string {
   return basename(path, '.gguf')
 }
@@ -101,8 +96,6 @@ export async function buildChat(provider: string, opts: ChatOptions): Promise<Bu
       return build(session, p, 'anthropic')
     }
     case 'llama': {
-      // Trim to match LlamaPathCard's interactive trimming -- a stray-whitespace
-      // -m value should resolve to the same path either way.
       const path = (opts.model as string).trim()
       const name = llamaModelName(path)
       const p = new LlamaProvider({ models: { [name]: { path } } })

@@ -6,10 +6,6 @@ import { LlamaPathCard } from './components/LlamaPathCard.js'
 import { ProviderSelectCard } from './components/ProviderSelectCard.js'
 import { type BuiltChat, buildChat, type ChatOptions } from './providers.js'
 
-// Mutable handle the command holds so it can await session disposal AFTER the
-// ink app exits. The session owns a persistent daemon socket that keeps the
-// event loop alive; disposing it from the command (not fire-and-forget on
-// unmount) is what lets the process actually exit on quit.
 export type ChatLifecycle = { dispose: (() => Promise<void>) | null }
 
 export type ChatLauncherProps = {
@@ -37,7 +33,6 @@ export function ChatLauncher({ initialProvider, chatOptions, lifecycle }: ChatLa
     buildChat(provider, opts).then(
       (built) => {
         if (cancelled) {
-          // Quit happened while connecting -- dispose the orphaned session.
           void built.dispose()
           return
         }

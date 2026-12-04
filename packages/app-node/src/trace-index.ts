@@ -10,10 +10,6 @@ import type {
 import { decodeJSONColumn } from './json-column.js'
 import { decodeTraceCursor, encodeTraceCursor } from './trace-cursor.js'
 
-/**
- * The root-span attributes a trace summary keeps. `mokei.server.name` is set after a context's
- * root span starts, so callers re-read it from the live span.
- */
 export function pickSummaryAttributes(
   attributes: Readonly<Record<string, unknown>>,
 ): TraceSummary['attributes'] {
@@ -44,14 +40,11 @@ export function traceSearchText(summary: TraceSummary): string {
     .toLowerCase()
 }
 
-/** A {@link TraceCall} with the trace it called into. */
 export type IndexedTraceCall = TraceCall & { contextTraceID: string }
 
 export type TraceIndexStore = {
   upsert(summaries: Array<TraceSummary>): Promise<void>
-  /** Records calls into other traces; a call already recorded for the span is replaced. */
   addCalls(calls: Array<IndexedTraceCall>): Promise<void>
-  /** Calls into `contextTraceID`, newest first. */
   listCalls(contextTraceID: string, limit: number): Promise<Array<TraceCall>>
   get(traceID: string): Promise<TraceSummary | undefined>
   list(params: TracesListParams): Promise<TracesListResult>
@@ -327,7 +320,6 @@ export const traceIndexStoreDefinition: StoreDefinition<TraceIndexTables, TraceI
       },
       async deleteByTrace(traceIDs) {
         if (traceIDs.length === 0) return 0
-        // A call goes with either end: the trace that made it or the trace it called into.
         await db
           .deleteFrom('trace_calls')
           .where((eb) =>
@@ -347,7 +339,6 @@ export const traceIndexStoreDefinition: StoreDefinition<TraceIndexTables, TraceI
           .where(sql<boolean>`coalesce(end_time, start_time) < ${time}`)
         if (params?.keepTraceIDs?.length)
           query = query.where('trace_id', 'not in', params.keepTraceIDs)
-        // Calls age out like spans: unless the trace on either end is kept.
         let calls = db
           .deleteFrom('trace_calls')
           .where(sql<boolean>`coalesce(end_time, start_time) < ${time}`)

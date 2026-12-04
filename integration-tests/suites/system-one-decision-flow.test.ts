@@ -209,7 +209,6 @@ function observedRoute(runState: RunState, createTicket: Mock): Route {
   return action.args.ticket.team
 }
 
-// Graph checking is static, so these tests build a graph whose backend must never be called.
 function makeCheckGraph(actions: Record<string, Action> = {}) {
   const client = createSystemOneClient({
     backend: {
@@ -276,8 +275,6 @@ describe.each(targets.map((target) => [target.name, target] as const))(
       expect(observedRoute(run.runState, createTicket)).toBe(expectedRoute(results))
     })
 
-    // laya's english checkpoint keeps its department confidence for CRASH below 0.6, so it routes
-    // to `ask`; only the billing route is stable enough to pin.
     test('routes the billing message to the billing team', async () => {
       const { graph, createTicket } = makeGraph(target)
       const run = await graph.run({ definition, input: { message: BILLING } })

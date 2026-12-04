@@ -1,15 +1,3 @@
-/**
- * Mokei model provider.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/model-provider
- * ```
- *
- * @module model-provider
- */
-
 import type { Tool } from '@mokei/context-protocol'
 import {
   asType,
@@ -67,17 +55,11 @@ export function tryParseJSON<T = Record<string, unknown>>(
   return asType(validator, parsedValue)
 }
 
-/**
- * Issue from schema validation
- */
 export type ValidationIssue = {
   message: string
   path?: ReadonlyArray<unknown>
 }
 
-/**
- * Validates a value against a JSON schema and returns the result
- */
 export function validateWithSchema<S extends Schema, T = FromSchema<S>>(
   schema: S,
   value: unknown,
@@ -99,9 +81,6 @@ export function validateWithSchema<S extends Schema, T = FromSchema<S>>(
   }
 }
 
-/**
- * Error thrown when structured output validation fails
- */
 export class StructuredOutputError extends Error {
   #issues: Array<ValidationIssue>
 
@@ -121,38 +100,22 @@ export type StructuredOutputErrorParams = {
   cause?: unknown
 }
 
-/**
- * Result of structured output validation
- */
 export type StructuredValidationResult<T> =
   | { success: true; data: T }
   | { success: false; error: StructuredOutputError }
 
-/**
- * Parameters for requesting structured output from a model
- */
 export type StructuredOutputParams<S extends Schema = Schema> = {
-  /** JSON Schema defining the expected output structure */
   schema: S
-  /** Name for the schema (used by some providers) */
   name?: string
-  /** Description of what the output should contain */
   description?: string
-  /** Whether to enforce strict schema adherence (default: true) */
   strict?: boolean
 }
 
-/**
- * Result containing both raw and validated structured output
- */
 export type StructuredOutputResult<T> = {
-  /** The validated and typed output data */
   data: T
-  /** The raw JSON string from the model */
   raw: string
 }
 
-// Re-export schema types for convenience
 export type { FromSchema, Schema }
 
 export type Model<Raw> = {
@@ -204,7 +167,6 @@ export type AggregatedMessage<RawToolCall, TStructured = unknown> = {
   doneReason?: string
   inputTokens: number
   outputTokens: number
-  /** Structured output result when output schema was provided */
   structured?: StructuredOutputResult<TStructured>
 }
 
@@ -229,9 +191,7 @@ export type MessagePart<RawMessagePart, RawToolCall> =
       reason?: string
       inputTokens: number
       outputTokens: number
-      /** Provider-assigned response identifier */
       responseID?: string
-      /** Model that actually served the response */
       responseModel?: string
       cacheReadInputTokens?: number
       cacheWriteInputTokens?: number
@@ -262,19 +222,9 @@ export type StreamReplyRequest<T> = AbortController & Promise<ReadableStream<T>>
 export type AnyReplyRequest<T> = SingleReplyRequest<T> | StreamReplyRequest<T>
 
 export type SamplingParams = {
-  /** Sampling temperature */
   temperature?: number
-  /** Maximum tokens to generate */
   maxTokens?: number
-  /** Nucleus sampling top-p */
   topP?: number
-  /**
-   * Raw backend options merged last into the request body (escape hatch; overrides typed params).
-   * Intended for sampling/tuning keys only -- these keys are spread last into the request body, so
-   * structural fields (e.g. `model`, `messages`) will be overridden if present here.
-   * Note: `signal` and `stream` are automatically stripped before the bag reaches the provider;
-   * those keys are reserved for the transport/stream machinery and cannot be overridden here.
-   */
   providerOptions?: Record<string, unknown>
 }
 
@@ -285,30 +235,16 @@ export type ResolvedSamplingParams = {
   providerOptions?: Record<string, unknown>
 }
 
-/**
- * Strip transport-reserved keys (`signal`, `stream`) from a providerOptions bag.
- * Allowing those keys through the escape hatch would break streaming/cancellation.
- * All other keys are passed through unchanged.
- */
 function stripTransportKeys(
   options: Record<string, unknown> | undefined,
 ): Record<string, unknown> | undefined {
   if (options == null) {
     return options
   }
-  // These keys belong to the transport/stream machinery; allowing the raw
-  // providerOptions escape hatch to override them would break streaming/cancellation.
   const { signal: _signal, stream: _stream, ...rest } = options
   return rest
 }
 
-/**
- * Merge per-request sampling params over provider config defaults.
- * Precedence: config default -> typed per-request param. The raw `providerOptions`
- * bag has transport-reserved keys (`signal`, `stream`) stripped before being returned;
- * each provider spreads it LAST into its request body, so it wins over the typed fields
- * at the backend level.
- */
 export function resolveSamplingParams(
   params: SamplingParams = {},
   defaults: Pick<SamplingParams, 'temperature' | 'maxTokens' | 'topP'> = {},
@@ -326,7 +262,6 @@ export type StreamChatParams<RawMessage, RawToolCall, RawTool> = RequestParams &
     model: string
     messages: Array<Message<RawMessage, RawToolCall>>
     tools?: Array<RawTool>
-    /** Request structured output conforming to a JSON schema */
     output?: StructuredOutputParams
   }
 
@@ -345,21 +280,17 @@ export type ProviderTypes = {
   ToolCall: unknown
 }
 
-/** Static facts a provider exposes for telemetry; model-provider itself stays free of OpenTelemetry. */
 export type ProviderTelemetry = {
   providerName: string
   serverAddress?: string
   serverPort?: number
   local?: boolean
-  /** Reported input tokens already exclude cached tokens */
   inputTokensExcludeCache?: boolean
-  /** Tool call IDs are generated client-side rather than provider-assigned */
   syntheticToolCallIDs?: boolean
 }
 
 export type FinishReason = 'stop' | 'length' | 'content_filter' | 'tool_call' | 'error'
 
-/** Map provider-specific finish reasons to GenAI semantic convention values. */
 export function normalizeFinishReason(reason: string | undefined): FinishReason | (string & {}) {
   switch (reason) {
     case 'stop':
@@ -383,7 +314,6 @@ export function normalizeFinishReason(reason: string | undefined): FinishReason 
   }
 }
 
-/** Build provider telemetry from a base URL; unparsable URLs yield the provider name only. */
 export function telemetryFromBaseURL(providerName: string, baseURL: string): ProviderTelemetry {
   try {
     const url = new URL(baseURL)

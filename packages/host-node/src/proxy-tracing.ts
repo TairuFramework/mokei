@@ -99,7 +99,6 @@ export function createProxyTracing(params: {
     const entry = open.get(key)
     if (entry === undefined) return
     open.delete(key)
-    // Proxied calls are measured by the traced caller; recording here would double count.
     if (mcpMetricsEnabled() && !entry.proxied)
       recordMCPOperation({
         side: entry.side,
@@ -216,8 +215,6 @@ export function createProxyTracing(params: {
           protocolVersion = message.result.protocolVersion
           contextSpan.setAttribute('mcp.protocol.version', protocolVersion)
         }
-        // The server names itself in `initialize` (`2025-11-25`) or `server/discover`
-        // (`2026-07-28`); the trace summary picks the name up from the live span.
         const serverName = proxiedServerName(method, message.result)
         if (serverName !== undefined) contextSpan.setAttribute('mokei.server.name', serverName)
         if (span.isRecording()) {

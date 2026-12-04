@@ -38,7 +38,6 @@ describe.skipIf(!hasChatBackend)('CLI chat — core', () => {
     expect(driver.screen()).toContain(UI.aborted)
   }, 90_000)
 
-  // Direct coverage of the reasoning path, where the backend streams it separately.
   test.runIf(chatBackend.separatesReasoning)(
     'renders streamed reasoning as thinking',
     async () => {
@@ -54,19 +53,13 @@ describe.skipIf(!hasChatBackend)('CLI chat — core', () => {
     const selectDriver = new ChatDriver({ provider: null, model: null })
     try {
       expect(await selectDriver.waitFor(UI.providerSelect, 15_000)).toBe(true)
-      // Press enter to select the first option (ollama)
       selectDriver.write('\r')
-      // After selection, the chat should start (shows the ready prompt once connected)
       expect(await selectDriver.waitFor(UI.ready, 30_000)).toBe(true)
     } finally {
       selectDriver.kill()
     }
   }, 60_000)
 
-  // Regression: quitting must actually terminate the process. The session holds a
-  // persistent daemon socket that keeps the event loop alive, so the command must
-  // exit explicitly -- otherwise two Ctrl+C stop the app but the process hangs and
-  // needs a third (which pnpm reports as a command failure).
   test('two Ctrl+C quits and the process exits cleanly', async () => {
     const quitDriver = new ChatDriver()
     try {

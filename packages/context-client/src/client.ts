@@ -141,19 +141,13 @@ import {
   type UnknownContextTypes,
 } from './types.js'
 
-/**
- * Inbound validators per revision, chosen by `#validateServerMessage`: a `2026-07-28` server
- * may not send `ping`, sampling, elicitation or elicitation-complete.
- */
 const SERVER_MESSAGE_VALIDATORS: Record<ProtocolVersion, Validator<ServerMessage>> = {
   '2025-11-25': createValidator<Schema, ServerMessage>(PROTOCOLS['2025-11-25'].serverMessage),
   '2026-07-28': createValidator<Schema, ServerMessage>(PROTOCOLS['2026-07-28'].serverMessage),
 }
 
-/** Fallback union while 'auto' is unresolved; unreachable in practice. */
 const validateAnyServerMessage = createValidator<Schema, ServerMessage>(serverMessage)
 
-/** Request methods any registered revision lets a server send, for an unresolved revision. */
 const ANY_SERVER_METHODS: ReadonlySet<string> = new Set(
   PROTOCOL_VERSIONS.flatMap((version) => Array.from(PROTOCOLS[version].serverMethods)),
 )
@@ -163,7 +157,6 @@ export const DEFAULT_CLIENT_INFO: Implementation = {
   version: MOKEI_VERSION,
 }
 
-// '2025-11-25': the only revision with an `initialize` handshake; `#initialize()` overrides it.
 export const DEFAULT_INITIALIZE_PARAMS: InitializeRequest['params'] = {
   capabilities: {},
   clientInfo: DEFAULT_CLIENT_INFO,
@@ -172,16 +165,10 @@ export const DEFAULT_INITIALIZE_PARAMS: InitializeRequest['params'] = {
 
 export const DEFAULT_SETUP_TIMEOUT = 30_000
 
-/** Default cap on pages fetched by a single list walk. */
 export const DEFAULT_LIST_MAX_PAGES = 100
 
-/** Max notifications buffered once a reader is attached; oldest dropped past this. */
 const NOTIFICATION_BUFFER_CAP = 256
 
-/**
- * Revision an 'auto' probe speaks first: the newest handshake-less one with `server/discover`. A
- * deliberate guess (`#probe()` falls back on error); `null`, not a throw, when none qualifies.
- */
 const PROBE_PROTOCOL: ProtocolDefinition | null = (() => {
   const version = PROTOCOL_VERSIONS.find((candidate) => {
     const protocol = PROTOCOLS[candidate]
@@ -190,14 +177,12 @@ const PROBE_PROTOCOL: ProtocolDefinition | null = (() => {
   return version == null ? null : PROTOCOLS[version]
 })()
 
-/** Notifications that invalidate whatever the client learned from `server/discover`. */
 const LIST_CHANGED_NOTIFICATIONS: ReadonlySet<string> = new Set([
   'notifications/prompts/list_changed',
   'notifications/resources/list_changed',
   'notifications/tools/list_changed',
 ])
 
-/** Maps each `*_list_changed` listen method to its dataless `ClientEvents` member. */
 const LIST_CHANGED_EVENTS: Record<
   string,
   'toolsListChanged' | 'promptsListChanged' | 'resourcesListChanged'
@@ -207,14 +192,8 @@ const LIST_CHANGED_EVENTS: Record<
   'notifications/resources/list_changed': 'resourcesListChanged',
 }
 
-/** Ack bound for listen candidates; without it a silent server wedges the mutation queue. */
 const SUBSCRIPTION_ACK_TIMEOUT_MS = 30_000
 
-/**
- * Routes a notification carrying `_meta['io.modelcontextprotocol/subscriptionId']` into its listen
- * exchange as a `progress` frame (SEP-1391); others fall through; a bad id type is a protocol
- * error.
- */
 function routeSubscriptionNotification(
   notification: ServerNotification,
 ): { id: RequestID; frame: { type: 'progress'; value: ServerNotification } } | null {
@@ -235,19 +214,13 @@ function toError(value: unknown): Error {
 
 export type ClientEvents = {
   closed: { error?: Error }
-  /** Emitted on `notifications/elicitation/complete` for a URL-mode elicitation. */
   elicitationComplete: { elicitationId: string }
   initialized: InitializeResult
   log: Log
-  /** Emitted when the server's prompts list changed (SEP-1391). */
   promptsListChanged: undefined
-  /** Emitted when a subscribed resource changed (SEP-1391). */
   resourceUpdated: { uri: string }
-  /** Emitted when the server's resources list changed (SEP-1391). */
   resourcesListChanged: undefined
-  /** Emitted before each `subscriptions/listen` reconnect attempt (SEP-1391). */
   subscriptionRetry: SubscriptionRetry
-  /** Emitted when the server's tools list changed (SEP-1391). */
   toolsListChanged: undefined
 }
 
@@ -281,7 +254,7 @@ type ClientTypes = {
   SendResult: ClientResult
 }
 
-/** @internal One page of a paginated list, or the merged walk. */
+/** @internal */
 export type PagedResult = { nextCursor?: string } & Record<string, unknown>
 
 type RequireExtensionAccess = <T extends ContextTypes>(
@@ -299,7 +272,7 @@ type ListPagedAccess = <T extends ContextTypes>(
   listParams: ListParams<Record<string, unknown>>,
 ) => Promise<PagedResult>
 
-/** @internal How an extension stream's exchange settled. */
+/** @internal */
 export type StreamExchangeHandlers = {
   onNotification: (notification: ServerNotification) => void
   onSettle: (reason: 'result' | 'error' | 'cancel' | 'closed', error?: Error) => void
@@ -313,7 +286,7 @@ type StreamExchangeAccess = <T extends ContextTypes>(
   signal: AbortSignal,
 ) => Promise<unknown>
 
-/** @internal An extension's `subscriptions/listen` filter key and notification listener. */
+/** @internal */
 export type ListenContribution = {
   filterKey: string
   method: string
@@ -326,13 +299,13 @@ type ListenContributionAccess = <T extends ContextTypes>(
   contribution: ListenContribution,
 ) => () => void
 
-/** @internal Reaches the private extension gate and pager; installed by the static block. */
+/** @internal */
 export let requireExtensionAccess: RequireExtensionAccess
-/** @internal See {@link requireExtensionAccess}. */
+/** @internal */
 export let listPagedAccess: ListPagedAccess
-/** @internal See {@link requireExtensionAccess}. */
+/** @internal */
 export let streamExchangeAccess: StreamExchangeAccess
-/** @internal See {@link requireExtensionAccess}. */
+/** @internal */
 export let listenContributionAccess: ListenContributionAccess
 
 const FIRST_EXCHANGE = Symbol('firstExchange')
@@ -345,13 +318,11 @@ export class ContextClient<
   #tracing?: ClientTracing
   #exchangeTracer = createExchangeTracer(() => this.#tracing)
   #capabilities: ClientCapabilities
-  /** Declared extensions, keyed by `definition.id`. */
   #extensions = new Map<
     string,
     { definition: ExtensionDefinition; settings: Record<string, unknown> }
   >()
   #registry: ReadonlyArray<ExtensionDefinition>
-  // Aborted once the transport closes, so an input-required flow waiting on a handler settles.
   #closed = new AbortController()
   #clientInfo: Implementation
   #createMessage?: CreateMessageHandler
@@ -364,41 +335,23 @@ export class ContextClient<
   #listMaxPages: number
   #listRoots?: Array<Root> | ListRootsHandler
   #logLevel?: LoggingLevel
-  // Passed to the RPC base and to the subscription driver / terminal verification so protocol
-  // errors on a listen stream reach the consumer. The RPC base keeps its own private copy for
-  // its own reporting; this is the client's handle on the same callback.
   #onError?: (error: Error) => void
-  // Lazily created on auto-open (or a first `subscribeResource`), then reused. Owns the client's
-  // one `subscriptions/listen` state machine (SEP-1391).
   #subscriptionDriver: SubscriptionDriver | null = null
-  // Extension listen contributions (`onListenNotification`), merged into every listen filter.
   #listenContributions: Set<ListenContribution> = new Set()
-  // Per-URI `resources/updated` listeners registered via `onResourceUpdated`.
-  /** Keyed by resource URI. */
   #resourceListeners = new EventEmitter<Record<string, SubscriptionNotification>>()
-  // The filter the server acknowledged on the most recent listen, from the `acknowledged` frame.
   #honoredFilter: SubscriptionFilter | null = null
   #notificationBuffer: Array<HandleNotification> = []
   #notificationPull: (() => void) | null = null
   #hasNotificationReader = false
   #notifications: ReadableStream<HandleNotification>
-  // The one outstanding low-level read shared by `#sendDiscover()` and `#initialize()` via
-  // `SetupReader`'s `#readMatching()`. See that method's own comment in `setup-reader.ts` for why
-  // this must not become two independent `reader.read()` calls.
   #pendingSetupRead: Promise<ReadableStreamReadResult<ServerMessage>> | null = null
   #protocol: ProtocolDefinition | null
   #reading = false
   #ready: PromiseLike<void>
   #serverCapabilities: InitializeResult['capabilities'] = {}
-  // Connection-lifetime snapshot for gating without a handshake (capabilities change only via
-  // `*_list_changed`). Not `#discovered` (honours `ttlMs`): keep separate; see `#resetDiscovery()`.
   #serverCapabilitySnapshot: ServerCapabilities | null = null
-  // Drives the `initialize` / `server/discover` setup exchanges over the narrow `SetupIO`
-  // adapter constructed below, which closes over `#setupBuffer` / `#pendingSetupRead` -- see
-  // `setup-reader.ts`'s own class comment for the split of responsibility.
   #setupReader: SetupReader
   #setupTimeout: number
-  // Setup-time messages that matched no waiter; `_read()` drains them first once the loop starts.
   #setupBuffer: Array<ServerMessage> = []
   #toolOutputSchemas = new Map<string, Validator<unknown>>()
   #taskWaiter: TaskWaiter | null = null
@@ -434,12 +387,9 @@ export class ContextClient<
   }
 
   constructor(params: ClientParams) {
-    // Indirected through a method so the validator tracks the resolved revision rather than
-    // being frozen at construction, which `protocolVersion: 'auto'` requires.
     super({
       defaultRequestTimeout: params.requestTimeout,
       validateMessageIn: (message) => this.#validateServerMessage(message),
-      // METHOD_NOT_FOUND if the revision has no such server request, else INVALID_PARAMS.
       assertMethodServed: (request) => {
         const served = this.#protocol?.serverMethods ?? ANY_SERVER_METHODS
         if (!served.has(request.method)) {
@@ -467,14 +417,10 @@ export class ContextClient<
     this.#elicit = params.elicit
     this.#listRoots = params.listRoots
 
-    // `isSupportedProtocolVersion` before indexing: `PROTOCOLS[unknown]` is `undefined`, which
-    // is nullish, so an unvalidated string used to skip the handler check below and reach
-    // `#setup()` as though `'auto'` had been asked for -- silently probing instead of failing.
     if (params.protocolVersion !== 'auto' && !isSupportedProtocolVersion(params.protocolVersion)) {
       throw new UnsupportedProtocolVersionError({ received: params.protocolVersion })
     }
 
-    // Skipped for 'auto': `#setup()` re-runs the check once the probe resolves the revision.
     const protocol = params.protocolVersion === 'auto' ? null : PROTOCOLS[params.protocolVersion]
     if (protocol != null) {
       this.#refuseUnsupportedHandlers(protocol)
@@ -521,9 +467,6 @@ export class ContextClient<
     this.#protocol = protocol
     this.#ready = lazy(() => this.#setup())
     this.#setupTimeout = params.setupTimeout ?? DEFAULT_SETUP_TIMEOUT
-    // The `SetupIO` closures are the only place `#setupBuffer` / `#pendingSetupRead` are touched
-    // outside the `_read()` override below -- see `setup-reader.ts`'s `SetupIO` comment for why
-    // each closure is shaped the way it is.
     this.#setupReader = new SetupReader({
       io: {
         trace: (method, id, params) => {
@@ -542,8 +485,6 @@ export class ContextClient<
           return message
         },
         readNextFrame: () => {
-          // Reuse a pending read from a timed-out waiter: a second would steal its message
-          // (see `setup-reader.ts`).
           this.#pendingSetupRead ??= super._read().finally(() => {
             this.#pendingSetupRead = null
           })
@@ -563,7 +504,6 @@ export class ContextClient<
             controller.enqueue(next)
             return
           }
-          // No buffered item: park until the next notification arrives.
           return new Promise<void>((resolve) => {
             this.#notificationPull = () => {
               this.#notificationPull = null
@@ -585,7 +525,6 @@ export class ContextClient<
     )
   }
 
-  /** Validates an inbound frame against the resolved revision's own server-message union. */
   #validateServerMessage(message: unknown): StandardSchemaV1.Result<ServerMessage> {
     const protocol = this.#protocol
     return protocol == null
@@ -593,7 +532,6 @@ export class ContextClient<
       : SERVER_MESSAGE_VALIDATORS[protocol.version](message)
   }
 
-  /** Throws when a handler's method is unreachable in `protocol`; guards future revisions. */
   #refuseUnsupportedHandlers(protocol: ProtocolDefinition): void {
     const reachable = (method: string): boolean => {
       return protocol.serverMethods.has(method) || protocol.inputRequestMethods.has(method)
@@ -609,10 +547,6 @@ export class ContextClient<
     }
   }
 
-  // Decorates with the revision envelope and trace context (SEP-414); drives MRTR (SEP-2322)
-  // `input_required` rounds unless `allowInputRequired` or `autoFulfill: false`.
-  // Awaits `#ready` first: direct callers rely on it to run the 'auto' probe. No deadlock, since
-  // setup writes via `super._write`. The first call's ID thus exceeds `initialize`'s.
   async request<Method extends keyof ClientTypes['SendRequests']>(
     method: Method,
     params: ClientTypes['SendRequests'][Method]['Params'],
@@ -620,9 +554,6 @@ export class ContextClient<
   ): Promise<ClientTypes['SendRequests'][Method]['Result']> {
     await this.#ready
     const protocol = this.#requireProtocol()
-    // Local error rather than a round-trip: `ClientRequests` spans both revisions, so a caller
-    // could reach past the typed wrappers. Placed after `#ready` so 'auto' gates on the resolved
-    // revision; `#sendDiscover()` uses `super._write`, so the probe is not starved.
     if (!protocol.clientMethods.has(method as string)) {
       throw new MethodNotInRevisionError({ method: method as string, version: protocol.version })
     }
@@ -640,9 +571,6 @@ export class ContextClient<
         protocol,
         params != null && typeof params === 'object' ? (params as Record<string, unknown>) : {},
       )
-      // Charges the leg below against `maxTotalTimeout` too: that budget is documented (and, via
-      // `runInputRequiredFlow`'s `startedAt`, implemented) as covering the leg that produced the
-      // first suspension, not just the retries after it.
       const startedAt = Date.now()
       let result: ClientTypes['SendRequests'][Method]['Result']
       try {
@@ -656,7 +584,6 @@ export class ContextClient<
         exchange.succeed(result)
       } catch (cause) {
         const error = toError(cause)
-        // An abort reason can itself be an RPCError; caller cancellation takes precedence.
         if (
           cause instanceof RequestTimeoutError ||
           options?.signal?.aborted ||
@@ -676,8 +603,6 @@ export class ContextClient<
       if (!isInputRequiredResult(result)) {
         return result
       }
-      // Nonconforming peer: refuse unconditionally, mirroring `ContextServer._handleRequest`'s gate
-      // (`inputRequestMethods.size`, `MRTR_METHODS`). Records the failure span the call would lack.
       const refuse = (error: InputRequiredNotSupportedError): InputRequiredNotSupportedError => {
         if (method === 'tools/call') {
           this.#exchangeTracer.recordLocalFailure({
@@ -701,8 +626,6 @@ export class ContextClient<
           }),
         )
       }
-      // The opt-in path: hand the suspension back and let the caller drive its own rounds. Also how
-      // the driver below reads each retry leg, so the loop lives in exactly one place.
       if (options?.allowInputRequired) {
         return result as ClientTypes['SendRequests'][Method]['Result']
       }
@@ -714,8 +637,6 @@ export class ContextClient<
           }),
         )
       }
-      // `legs` is the next retry's round index; `suspended` is true while no retry leg is in
-      // flight and the last settled round was `input_required`, i.e. when a rejection is local.
       let legs = 1
       let suspended = true
       const flowAbort = linkedAbort([options?.signal, this.#closed.signal])
@@ -749,7 +670,6 @@ export class ContextClient<
           },
         })) as ClientTypes['SendRequests'][Method]['Result']
       } catch (cause) {
-        // A wire failure on a retry leg already settled that leg's span with `execute_tool`.
         if (suspended && method === 'tools/call') {
           this.#exchangeTracer.recordLocalFailure({
             method,
@@ -770,17 +690,12 @@ export class ContextClient<
     })
   }
 
-  // `ContextRPC.notify()` skips request decoration: stamp here, else a `notifications/cancelled`
-  // can leave a handshake-free peer running. Awaiting `#ready` is safe: setup uses `super._write`.
   async notify<Event extends keyof ClientTypes['SendNotifications'] & string>(
     event: Event,
     params: ClientTypes['SendNotifications'][Event]['params'],
   ): Promise<void> {
     await this.#ready
     const protocol = this.#requireProtocol()
-    // `ClientNotifications` spans revisions, so locally refuse unsupported methods
-    // (e.g. `initialized` on `2026-07-28`) before a peer rejects them. Compare
-    // the full wire name; `ContextRPC.notify` adds the `notifications/` prefix.
     const method = `notifications/${event}`
     if (!protocol.clientNotifications.has(method)) {
       throw new MethodNotInRevisionError({ method: method, version: protocol.version })
@@ -790,20 +705,13 @@ export class ContextClient<
     await super.notify(event, decorated as typeof params)
   }
 
-  // Rejects and disposes if the handshake negotiated a different revision.
   async #initialize(): Promise<InitializeResult> {
-    // The revision this client is configured to speak -- not `LATEST_PROTOCOL_VERSION`: this
-    // client implements exactly one revision's wire behaviour, so declaring anything else in
-    // the handshake would misrepresent what it can actually speak.
     const protocol = this.#requireProtocol()
     const { result, negotiatedRevision } = await this.#setupReader.driveInitialize({
       protocolVersion: protocol.version,
       clientInfo: this.#clientInfo,
       capabilities: this.#capabilitiesFor(protocol),
     })
-    // Reject a negotiated version other than the one this client is configured to speak. This
-    // `dispose()` runs twice -- the throw propagates into `#setup()`'s blanket catch, which
-    // disposes again -- but `Disposer.dispose()` is idempotent.
     if (negotiatedRevision !== protocol.version) {
       await this.dispose()
       throw new UnsupportedProtocolVersionError({
@@ -811,11 +719,8 @@ export class ContextClient<
         expected: protocol.version,
       })
     }
-    // Store server capabilities for client-side gating.
     this.#serverCapabilities = result.capabilities
-    // Start listening for incoming messages
     this.#startReadLoop()
-    // Notify the server with `notifications/initialized`.
     this.#traceNotification('notifications/initialized', 'client', undefined)
     await super._write({ jsonrpc: '2.0', method: 'notifications/initialized' })
     this.#initializationResult = result
@@ -823,11 +728,8 @@ export class ContextClient<
     return result
   }
 
-  // Disposes on any failure, else a stdio server leaks; rechecks handlers once 'auto' resolves.
   async #setup(): Promise<void> {
     try {
-      // `#probe()` already issued (and seeded from) a `server/discover` of its own, so a
-      // resolved `'auto'` connection must not send a second one here.
       const probed = this.#protocol == null
       const protocol = this.#protocol ?? (await this.#probe())
       this.#protocol = protocol
@@ -847,7 +749,6 @@ export class ContextClient<
     }
   }
 
-  // Fire-and-forget: failures go to the driver's `onError`/reconnect, never fail setup.
   #maybeAutoOpenSubscriptions(): void {
     const protocol = this.#protocol
     if (protocol == null || !protocol.clientMethods.has('subscriptions/listen')) {
@@ -864,7 +765,6 @@ export class ContextClient<
       .catch(() => {})
   }
 
-  // Silence or disconnect fails setup; an error response proves liveness. Stamps the resolved one.
   async #setupDiscover(): Promise<void> {
     let result: DiscoverResult
     try {
@@ -878,7 +778,6 @@ export class ContextClient<
     this.#seedDiscovery(result)
   }
 
-  // Seeds both caches from setup's `server/discover` so the first gated call needn't repeat it.
   #seedDiscovery(result: DiscoverResult): void {
     const ttlMs = typeof result.ttlMs === 'number' && result.ttlMs > 0 ? result.ttlMs : 0
     this.#discovered = { result, expiresAt: Date.now() + ttlMs }
@@ -913,7 +812,6 @@ export class ContextClient<
     return extensions == null ? this.#capabilities : { ...this.#capabilities, extensions }
   }
 
-  /** Local refusal of an extension method (or task listen filter) this client did not opt into. */
   #refuseUndeclaredExtension(method: string, params: unknown, protocol: ProtocolDefinition): void {
     const definition = extensionForClientMethod(method, this.#registry)
     if (definition != null) {
@@ -925,7 +823,6 @@ export class ContextClient<
     }
   }
 
-  /** Local refusal of `method` when this client did not enable `definition` on `protocol`. */
   #refuseUndeclaredDefinition(
     definition: ExtensionDefinition,
     method: string,
@@ -956,22 +853,12 @@ export class ContextClient<
     }
   }
 
-  /**
-   * Resolves 'auto' via `server/discover`; `-32022` `data.supported` picks the newest shared
-   * revision, else the `2025-11-25` handshake. Fallbacks must require a handshake: it consumes
-   * `#pendingSetupRead` before `#startReadLoop()`, or the FIFO-steal bug returns.
-   */
   async #probe(): Promise<ProtocolDefinition> {
     const candidate = PROBE_PROTOCOL
     if (candidate == null) {
-      // Without a discover-capable revision, fall back to the handshake; an eager
-      // module-scope failure would also break consumers that never probe.
       return this.#fallBackFromProbe([], null)
     }
     try {
-      // Seeded, not discarded: the probe's answer is a full `DiscoverResult`, and throwing it
-      // away made every `'auto'` connection send `server/discover` a second time on its first
-      // gated call -- a redundant POST per connection over HTTP.
       this.#seedDiscovery(await this.#sendDiscover(candidate))
       return candidate
     } catch (cause) {
@@ -983,7 +870,6 @@ export class ContextClient<
     }
   }
 
-  // `refused` is excluded even if `data.supported` lists it, or `server/discover` loops forever.
   #fallBackFromProbe(
     supported: Array<string>,
     refused: ProtocolVersion | null,
@@ -992,14 +878,10 @@ export class ContextClient<
       (version) => version !== refused && supported.includes(version),
     )
     this.#protocol = agreed == null ? PROTOCOLS['2025-11-25'] : PROTOCOLS[agreed]
-    // A capability snapshot or cached discover() result taken from the failed probe must not
-    // survive into the connection that replaces it.
     this.#resetDiscovery()
     return this.#protocol
   }
 
-  // Uses `#setupReader` so a timed-out probe cannot steal the handshake frame; stamp the passed
-  // `protocol`, never a hardcoded revision.
   async #sendDiscover(protocol: ProtocolDefinition): Promise<DiscoverResult> {
     const { result } = await this.#setupReader.driveDiscover({
       protocol,
@@ -1010,13 +892,11 @@ export class ContextClient<
     return result
   }
 
-  // Clears both discover caches: on probe fallback and on `*_list_changed`.
   #resetDiscovery(): void {
     this.#discovered = null
     this.#serverCapabilitySnapshot = null
   }
 
-  /** The resolved protocol record. Throws while an `'auto'` probe is still pending. */
   #requireProtocol(): ProtocolDefinition {
     if (this.#protocol == null) {
       throw new Error("The 'auto' protocol version has not been resolved yet")
@@ -1024,7 +904,6 @@ export class ContextClient<
     return this.#protocol
   }
 
-  // Asserts no setup read is pending: it would race the loop (FIFO-steal bug in `#readMatching()`).
   #startReadLoop(): void {
     if (this.#reading) {
       return
@@ -1038,7 +917,6 @@ export class ContextClient<
     this._handle()
   }
 
-  // Serves `#setupBuffer` leftovers first; `#readMatching()` bypasses this override or deadlocks.
   async _read(): Promise<ReadableStreamReadResult<ServerMessage>> {
     if (this.#setupBuffer.length > 0) {
       const value = this.#setupBuffer.shift() as ServerMessage
@@ -1047,7 +925,6 @@ export class ContextClient<
     return await super._read()
   }
 
-  /** Tears down the subscription driver before close so no reconnect is scheduled. */
   _beforeTransportClose(_reason: Error): void {
     this.#subscriptionDriver?.dispose()
   }
@@ -1055,14 +932,10 @@ export class ContextClient<
   _onTransportClosed(reason?: Error): void {
     this.#closed.abort(reason ?? new TransportClosedError())
     this.#exchangeTracer.settleAll('lost')
-    // Covers a peer EOF (which never runs `_beforeTransportClose`): suppress reconnect so a dead
-    // transport is not retried. `dispose()` is idempotent.
     this.#subscriptionDriver?.dispose()
     this.events.emit('closed', { error: reason })
   }
 
-  // Override _write to ensure the client is set up (handshake or read loop start) before
-  // sending messages.
   async _write(message: ClientMessage): Promise<void> {
     await this.#ready
     await super._write(message)
@@ -1086,7 +959,6 @@ export class ContextClient<
   }
 
   _handleMessage(message: ServerMessage): Response | null | Promise<Response | null> {
-    // RPC consumes cancellation before dispatching notifications to the subclass.
     if (
       message.id == null &&
       message.method === 'notifications/cancelled' &&
@@ -1106,20 +978,16 @@ export class ContextClient<
       const { elicitationId } = notification.params
       void this.events.emit('elicitationComplete', { elicitationId }).catch(() => {})
     }
-    // Clear tool output schemas cache on tools/list_changed notification
     if (notification.method === 'notifications/tools/list_changed') {
       this.#toolOutputSchemas.clear()
     }
-    // Capabilities change here on handshake-less revisions: clear both caches.
     if (LIST_CHANGED_NOTIFICATIONS.has(notification.method)) {
       this.#resetDiscovery()
     }
     this.#pushNotification(notification)
   }
 
-  /** Buffers a notification for the `notifications` reader; drops until one attaches, keeps CAP. */
   #pushNotification(notification: HandleNotification): void {
-    // Drop until a reader attaches, then keep only the most recent CAP.
     if (!this.#hasNotificationReader) {
       return
     }
@@ -1130,9 +998,6 @@ export class ContextClient<
     this.#notificationPull?.()
   }
 
-  // --- subscriptions (SEP-1391) ----------------------------------------------
-
-  /** Subscribes to `resources/updated` for a URI; resolves once the server acknowledges. */
   async subscribeResource(params: ResourceSubscriptionParams): Promise<void> {
     await this.#ready
     const protocol = this.#requireProtocol()
@@ -1145,7 +1010,6 @@ export class ContextClient<
     await this.#ensureSubscriptionDriver().subscribeResource(params)
   }
 
-  /** Unsubscribe from `resources/updated` for a URI. Resolves once the updated filter is acked. */
   async unsubscribeResource(params: ResourceSubscriptionParams): Promise<void> {
     await this.#ready
     const protocol = this.#requireProtocol()
@@ -1158,7 +1022,6 @@ export class ContextClient<
     await this.#ensureSubscriptionDriver().unsubscribeResource(params)
   }
 
-  /** Registers a per-URI `resources/updated` listener; returns an unsubscribe function. */
   onResourceUpdated(
     uri: string,
     listener: (notification: SubscriptionNotification) => void,
@@ -1166,17 +1029,14 @@ export class ContextClient<
     return this.#resourceListeners.on(uri, listener)
   }
 
-  /** Discovered server capabilities (`2026-07-28`); `null` before discovery or with a handshake. */
   get discoveredCapabilities(): ServerCapabilities | null {
     return this.#serverCapabilitySnapshot
   }
 
-  /** The notification filter the server acknowledged on the current listen, or `null`. */
   get subscriptionFilter(): SubscriptionFilter | null {
     return this.#honoredFilter
   }
 
-  /** Aborted, with the close cause as reason, once the transport closed. Never reopens. */
   get closedSignal(): AbortSignal {
     return this.#closed.signal
   }
@@ -1200,7 +1060,6 @@ export class ContextClient<
     return driver
   }
 
-  /** Base listen filter: the listChanged types this client acts on that the server advertises. */
   #autoOpenFilter(): SubscriptionFilter {
     const caps = this.#serverCapabilitySnapshot
     const filter: SubscriptionFilter = {}
@@ -1215,9 +1074,6 @@ export class ContextClient<
     }
     return filter
   }
-
-  // Kept apart from #autoOpenFilter, which the driver snapshots once: core keys must survive a
-  // `*_list_changed` clearing the capability snapshot.
 
   #contributedListenFilter(): SubscriptionFilter {
     const filter: Record<string, unknown> = {}
@@ -1235,8 +1091,6 @@ export class ContextClient<
     }
     return false
   }
-
-  // Before setup, auto-open picks it up. Removal only stops routing; the key drops next listen.
 
   #addListenContribution(contribution: ListenContribution): () => void {
     const entry = { ...contribution }
@@ -1257,15 +1111,12 @@ export class ContextClient<
     }
   }
 
-  // Held request: gated like other extension methods, no timeout, frames routed like listen.
-
   async #openStreamExchange(
     method: string,
     params: Record<string, unknown>,
     handlers: StreamExchangeHandlers,
     signal: AbortSignal,
   ): Promise<unknown> {
-    // Raced so an abort during setup ends the stream before anything is sent.
     await raceSignal(this.#ready, signal)
     const protocol = this.#requireProtocol()
     const definition = extensionForClientMethod(method, this.#registry)
@@ -1337,7 +1188,6 @@ export class ContextClient<
     })
   }
 
-  /** Opens one `subscriptions/listen` exchange and verifies its terminal subscriptionId. */
   #openListen(filter: SubscriptionFilter, handlers: ListenHandlers): ListenHandle {
     this.#refuseUndeclaredTaskFilter(filter, this.#requireProtocol())
     const traced = this.#exchangeTracer.startOutgoing('subscriptions/listen', {
@@ -1366,9 +1216,6 @@ export class ContextClient<
           },
           onSettle: (settle) => {
             if (settle.reason === 'result') {
-              // The terminal body lives only on the exchange promise (resolved just before this
-              // settle fired); read it back to verify the subscriptionId before the driver treats
-              // the settle as a graceful teardown.
               exchange.then(
                 (value) => {
                   const verified = this.#verifyTerminal(value, subscriptionId)
@@ -1405,7 +1252,6 @@ export class ContextClient<
     })
   }
 
-  /** Confirms a terminal listen result's `_meta` subscriptionId matches the listen request id. */
   #verifyTerminal(value: unknown, subscriptionId: RequestID | undefined): ListenSettle {
     const meta = (value as { _meta?: Record<string, unknown> } | null | undefined)?._meta
     const id = meta?.[META_SUBSCRIPTION_ID]
@@ -1419,7 +1265,6 @@ export class ContextClient<
     return { reason: 'result' }
   }
 
-  /** Routes a delivered (non-`acknowledged`) subscription notification. */
   #handleSubscriptionNotification(notification: SubscriptionNotification): void {
     const method = (notification as { method?: string }).method
     if (method === 'notifications/tools/list_changed') {
@@ -1427,7 +1272,6 @@ export class ContextClient<
     }
     if (method != null && LIST_CHANGED_NOTIFICATIONS.has(method)) {
       this.#resetDiscovery()
-      // Fire-and-forget: a listener failure must not break subscription frame handling.
       const listChangedEvent = LIST_CHANGED_EVENTS[method]
       if (listChangedEvent != null) {
         void this.events.emit(listChangedEvent).catch(() => {})
@@ -1440,8 +1284,6 @@ export class ContextClient<
           for (const listenerError of listenerErrors(error))
             this.#reportSubscriptionError(listenerError)
         })
-        // Emitted in addition to the per-URI listeners above and the `#notifications` buffer push
-        // below, so a consumer wiring on the client rather than per-URI still sees every update.
         void this.events.emit('resourceUpdated', { uri }).catch(() => {})
       }
     }
@@ -1460,12 +1302,9 @@ export class ContextClient<
   #reportSubscriptionError(error: Error): void {
     try {
       this.#onError?.(error)
-    } catch {
-      // A consumer's error handler must not break subscription handling.
-    }
+    } catch {}
   }
 
-  /** Fulfils one embedded MRTR input request with the handlers `_handleRequest` uses. */
   async #fulfilInputRequest(
     key: string,
     request: InputRequest,
@@ -1504,7 +1343,6 @@ export class ContextClient<
       request.id,
       request.params?._meta,
     )
-    // Transport teardown settles all spans synchronously after aborting handlers.
     const abort = () => queueMicrotask(() => exchange.fail('cancelled'))
     if (signal.aborted) abort()
     else signal.addEventListener('abort', abort, { once: true })
@@ -1533,7 +1371,6 @@ export class ContextClient<
   }
 
   async #dispatchRequest(request: ServerRequest, signal: AbortSignal): Promise<ClientResult> {
-    // Answered here, not in `ContextRPC` (version-agnostic); gated on the method table, a MUST.
     if (request.method === 'ping' && this.#requireProtocol().serverMethods.has('ping')) {
       return {}
     }
@@ -1561,14 +1398,12 @@ export class ContextClient<
     throw new RPCError({ code: METHOD_NOT_FOUND, message: 'Method not implemented' })
   }
 
-  // Handshake-only gate for 'logging'; other capabilities use #requireServerCapabilityAsync.
   #requireServerCapability(capability: 'logging'): void {
     if (this.#serverCapabilities[capability] == null) {
       throw new CapabilityNotDeclaredError({ capability: capability })
     }
   }
 
-  // `2026-07-28`: `discover()` once, snapshotted (its default `ttlMs` of 0 would never cache).
   async #requireServerCapabilityAsync(
     capability: 'tools' | 'completions',
     options?: RequestOptions,
@@ -1591,7 +1426,6 @@ export class ContextClient<
     return this.#serverCapabilitySnapshot
   }
 
-  /** The server's settings for an extension, or `null` if undeclared. */
   async getServerExtension(
     definition: ExtensionDefinition,
     options?: RequestOptions,
@@ -1600,7 +1434,6 @@ export class ContextClient<
     return readExtension(await this.#serverCapabilitiesAsync(options), definition)
   }
 
-  /** Local gate: extension enabled on a revision that carries it, and declared by the server. */
   async #requireExtension(
     definition: ExtensionDefinition,
     method: string,
@@ -1611,7 +1444,6 @@ export class ContextClient<
     return await this.#requireServerExtensionAsync(definition, options)
   }
 
-  /** Throws `ExtensionNotDeclaredError` unless the server declared the extension. */
   async #requireServerExtensionAsync(
     definition: ExtensionDefinition,
     options?: RequestOptions,
@@ -1628,12 +1460,10 @@ export class ContextClient<
     return this.#notifications as ReadableStream<ServerNotification>
   }
 
-  /** The resolved protocol revision. Throws while an `'auto'` probe is still pending. */
   get protocolVersion(): ProtocolVersion {
     return this.#requireProtocol().version
   }
 
-  /** The `2025-11-25` handshake result. */
   async initialize(): Promise<InitializeResult> {
     await this.#ready
     const protocol = this.#requireProtocol()
@@ -1645,12 +1475,10 @@ export class ContextClient<
     return await this.#initialized
   }
 
-  /** The completed handshake result, without starting initialization. */
   get initializationResult(): InitializeResult | undefined {
     return this.#initializationResult
   }
 
-  /** Queries supported versions, capabilities and identity; cached per the server's `ttlMs`. */
   async discover(options?: RequestOptions): Promise<DiscoverResult> {
     await this.#ready
     const protocol = this.#requireProtocol()
@@ -1662,7 +1490,6 @@ export class ContextClient<
     if (this.#discovered != null && Date.now() < this.#discovered.expiresAt) {
       return this.#discovered.result
     }
-    // Shared in-flight request: the first caller's `options` apply to all awaiters.
     this.#discovering ??= this.request('server/discover', {}, options)
       .then((result) => {
         const ttlMs = typeof result.ttlMs === 'number' && result.ttlMs > 0 ? result.ttlMs : 0
@@ -1679,7 +1506,6 @@ export class ContextClient<
   async setLoggingLevel(params: WithRequestOptions<SetLevelRequest['params']>): Promise<Result> {
     await this.#ready
     const protocol = this.#requireProtocol()
-    // Gated on `clientMethods`, not capabilities: `2026-07-28` still advertises `logging`.
     if (!protocol.clientMethods.has('logging/setLevel')) {
       throw new MethodNotInRevisionError({
         method: 'logging/setLevel',
@@ -1699,7 +1525,6 @@ export class ContextClient<
     return await this.request('completion/complete', wireParams, options)
   }
 
-  /** Walks pages until no cursor; with `cursor` set, returns that one page verbatim. */
   async #listPaged(
     method: string,
     key: string,
@@ -1859,7 +1684,7 @@ export class ContextClient<
     return result
   }
 
-  /** @internal Memoises validators for tools that advertise an outputSchema. */
+  /** @internal */
   _cacheToolOutputSchemas(tools: ListToolsResult['tools']): void {
     for (const tool of tools) {
       if (tool.outputSchema == null) {
@@ -1876,7 +1701,6 @@ export class ContextClient<
 
   waitForTask(params: WaitForTaskParams): Promise<CallToolResult> {
     if (!this.#extensions.has(TASKS.id)) {
-      // Always reject, never throw: `#requireProtocol()` throws while an 'auto' probe is pending.
       let version: ProtocolVersion
       try {
         version = this.#requireProtocol().version
@@ -1998,7 +1822,6 @@ export class ContextClient<
             elicit,
           })
         } catch (error) {
-          // The connection went away after the server accepted the task: never replay it.
           const failure = transportFailureOf(error)?.kind
           if (
             error instanceof TransportClosedError ||

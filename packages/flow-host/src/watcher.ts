@@ -51,7 +51,6 @@ export function createWatchers(params: {
           ready()
           return
         }
-        // Recovery owns readiness failure cleanup. Ordinary launches retain polling retries.
         if (!readSnapshot) rejectInitial(error)
         failures += 1
         delay = Math.min(5000, Math.max(1, params.pollMs) * 2 ** Math.min(failures, 20))
@@ -64,14 +63,12 @@ export function createWatchers(params: {
       const existing = watchers.get(runID)
       if (existing !== undefined && !stopped) return existing.initial
       const initial = Promise.withResolvers<void>()
-      // Launch callers do not await readiness. Recovery still receives its rejection.
       void initial.promise.catch(() => undefined)
       if (stopped) {
         initial.reject(new Error('Task watcher stopped'))
         return initial.promise
       }
       const controller = new AbortController()
-      // Defer execution until both readiness and the loop are registered for shutdown.
       const work = Promise.resolve()
         .then(() => {
           return params.withRun(runID, () => {

@@ -2,7 +2,6 @@ import type { FromSchema, Schema } from '@sozai/schema'
 
 import { notification, request, result } from './rpc.js'
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1669
 export const root = {
   description: 'Represents a root directory or file that the server can operate on.',
   properties: {
@@ -22,7 +21,6 @@ export const root = {
 } as const satisfies Schema
 export type Root = FromSchema<typeof root>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L963
 export const listRootsRequest = {
   description: `Sent from the server to request a list of root URIs from the client. Roots allow servers to ask for specific directories or files to operate on. A common example for roots is providing a set of repositories or directories a server should operate on.
     
@@ -43,7 +41,6 @@ export const listRootsRequest = {
 } as const satisfies Schema
 export type ListRootsRequest = FromSchema<typeof listRootsRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L991
 export const listRootsResult = {
   description: `The client's response to a roots/list request from the server.
     This result contains an array of Root objects, each representing a root directory or file that the server can operate on.`,
@@ -63,7 +60,6 @@ export const listRootsResult = {
 } as const satisfies Schema
 export type ListRootsResult = FromSchema<typeof listRootsResult>
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1687
 export const rootsListChangedNotification = {
   description: `A notification from the client to the server, informing it that the list of roots has changed.
     This notification should be sent whenever the client adds, removes, or modifies any root.

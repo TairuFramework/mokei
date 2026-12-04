@@ -220,7 +220,6 @@ describe('HTTPSystemOneBackend', () => {
         .predict({ state: 'hi', questions, model: 'english' })
         .catch((e: unknown) => e)
       expect(error).toBeInstanceOf(ErrorClass)
-      // Both stay catchable as connection errors.
       expect(error).toBeInstanceOf(SystemOneConnectionError)
       const e = error as SystemOneRateLimitError
       expect(e.name).toBe(name)

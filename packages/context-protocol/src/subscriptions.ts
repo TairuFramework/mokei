@@ -10,8 +10,6 @@ export const subscriptionFilter = {
     promptsListChanged: { type: 'boolean' },
     resourcesListChanged: { type: 'boolean' },
     eventsListChanged: { type: 'boolean' },
-    // Plain string, not `format: 'uri'`: core@2.0.0 types these as `z.array(z.string())`, so a URI
-    // constraint would reject core-valid peer filters.
     resourceSubscriptions: { type: 'array', items: { type: 'string' } },
     taskIds: { type: 'array', items: { type: 'string' } },
   },
@@ -63,7 +61,6 @@ export type SubscriptionsAcknowledgedNotification = FromSchema<
   typeof subscriptionsAcknowledgedNotification
 >
 
-// Result _meta placement (differs from the notifications' params._meta).
 export const subscriptionMetadata = {
   properties: { [META_SUBSCRIPTION_ID]: requestId },
   required: [META_SUBSCRIPTION_ID],

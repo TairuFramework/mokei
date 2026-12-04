@@ -21,7 +21,6 @@ function isRecord(value: unknown): value is WireFrame {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** The SDK 2.1.0 codec cannot dispatch V2 task frames, so use its connected transport directly. */
 export function createSDKTasksFixture(client: Client): SDKTasksFixture {
   const transport = client.transport
   if (transport == null) throw new Error('Expected a connected SDK client')

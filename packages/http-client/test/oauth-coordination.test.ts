@@ -34,7 +34,6 @@ test('memory store update is atomic per key', async () => {
   )
   expect(await store.get('n')).toBe(20)
   expect(await store.keys()).toEqual(['n'])
-  // Returning undefined deletes; a throwing fn writes nothing.
   await expect(
     store.update('n', () => {
       throw new Error('nope')
@@ -71,7 +70,6 @@ test('middlewares sharing a store redeem a rotating refresh token once', async (
     tokenEndpoint: 'https://as.example.com/token',
     issuer: 'https://as.example.com',
   })
-  // A rotating authorisation server: each refresh token is valid exactly once.
   const valid = new Set(['r1'])
   let generation = 1
   let refreshes = 0

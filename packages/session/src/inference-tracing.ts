@@ -35,20 +35,15 @@ import {
 export type TraceStreamChatParams<TPart, TCall> = {
   telemetry?: ProviderTelemetry
   request: StreamChatParams<unknown, TCall, unknown>
-  /** MCP definitions of the tools offered to the model, for `gen_ai.tool.definitions` */
   tools?: Array<Tool>
   capture: PayloadCapture
-  /** Starts the request; `recordRetry` records a failed attempt that is being retried */
   start: (hooks: TraceStreamChatHooks) => StreamChatRequest<TPart, TCall>
 }
 
 export type TraceStreamChatHooks = {
-  /** Record a failed attempt as a span event; the span's status reflects only the final outcome */
   recordRetry: (info: RetryInfo) => void
 }
 
-// Ends the span of a stream that was dropped without being read to the end or cancelled. The
-// held value is the `finish` callback, which must never reference the stream it watches.
 const abandonedStreams =
   typeof FinalizationRegistry !== 'undefined'
     ? new FinalizationRegistry<() => void>((onAbandoned) => onAbandoned())
@@ -58,7 +53,6 @@ type DonePart = Extract<MessagePart<unknown, unknown>, { type: 'done' }>
 
 function errorType(error: unknown, aborted: boolean): string {
   if (aborted) return 'cancelled'
-  // A classified provider failure: its kind is more useful, and as low-cardinality, as a class name.
   if (error instanceof ProviderError) return error.kind
   return errorTypeOf(error)
 }
@@ -79,11 +73,6 @@ function usageFromDone(done: DonePart, telemetry: ProviderTelemetry | undefined)
   }
 }
 
-/**
- * Wrap a provider chat request in a GenAI inference span. The span starts with `start()` and
- * ends once: when the stream completes, errors, is cancelled, the request is aborted or rejects,
- * or the stream is garbage-collected without being consumed.
- */
 export function traceStreamChat<TPart, TCall>(
   params: TraceStreamChatParams<TPart, TCall>,
 ): StreamChatRequest<TPart, TCall> {
@@ -100,7 +89,6 @@ export function traceStreamChat<TPart, TCall>(
   if (telemetry?.serverAddress != null) baseAttributes['server.address'] = telemetry.serverAddress
   if (telemetry?.serverPort != null) baseAttributes['server.port'] = telemetry.serverPort
 
-  // Sampling-relevant attributes must be present at span creation.
   const spanAttributes: Attributes = { ...baseAttributes, 'gen_ai.request.stream': true }
   if (request.temperature != null)
     spanAttributes['gen_ai.request.temperature'] = request.temperature
@@ -113,7 +101,6 @@ export function traceStreamChat<TPart, TCall>(
     attributes: spanAttributes,
   })
 
-  // Content is costly to build and redact; skip it for unsampled or no-op spans.
   const captureContent = span.isRecording() && resolvePayloadCap(capture) !== null
   let truncated = false
   function setContent(key: string, value: unknown, redact = true): void {
@@ -130,7 +117,6 @@ export function traceStreamChat<TPart, TCall>(
     const instructions = toSystemInstructions(request.messages)
     if (instructions !== undefined) setContent('gen_ai.system_instructions', instructions)
     if (params.tools !== undefined && params.tools.length > 0) {
-      // Definitions are schemas: property names like `apiKey` are not secret values.
       setContent('gen_ai.tool.definitions', toToolDefinitions(params.tools), false)
     }
   }
@@ -141,7 +127,6 @@ export function traceStreamChat<TPart, TCall>(
   let lastChunkAt: number | undefined
   let ended = false
 
-  // Identifies this request's registry entry; deliberately not the stream, which `finish` must not hold.
   const abandonToken = {}
   const abortSignals: Array<AbortSignal> = []
 
@@ -175,7 +160,6 @@ export function traceStreamChat<TPart, TCall>(
     finish({ type: 'cancelled' })
   }
 
-  // Only output-bearing parts are timed; `done` and `error` carry no generated content.
   function timeOutputChunk(): void {
     const now = performance.now()
     if (lastChunkAt === undefined) {
@@ -254,7 +238,6 @@ export function traceStreamChat<TPart, TCall>(
     finish({ type: errorType(error, false), message: errorMessage(error) })
     throw error
   }
-  // Abort must end the span even if the consumer never reads again.
   for (const signal of [inner.signal, request.signal]) {
     if (signal == null || abortSignals.includes(signal)) continue
     if (signal.aborted) {
@@ -266,7 +249,6 @@ export function traceStreamChat<TPart, TCall>(
   }
   const isAborted = () => inner.signal.aborted || request.signal?.aborted === true
 
-  // Providers may return a bare thenable; normalise to a real Promise before decorating.
   const traced = Promise.resolve(inner).then(
     (stream) => {
       const reader = stream.getReader()
@@ -281,7 +263,6 @@ export function traceStreamChat<TPart, TCall>(
               throw error
             }
             if (result.done) {
-              // Providers may close gracefully on abort; without `done` the turn was cut short.
               finish(done === undefined && isAborted() ? { type: 'cancelled' } : undefined)
               controller.close()
               return
@@ -294,7 +275,6 @@ export function traceStreamChat<TPart, TCall>(
             return reader.cancel(reason)
           },
         },
-        // No read-ahead: chunks flow only when the consumer reads.
         { highWaterMark: 0 },
       )
       abandonedStreams?.register(

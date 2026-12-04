@@ -242,7 +242,6 @@ export async function startRun(params: {
     const pendingNode = pending.node
     const invocationID =
       frame?.attempts[pending.node]?.invocationID ?? `${pending.node}.${state.invocation}`
-    // Deterministic from the run state, so a recovered run re-attaches to or replays the request.
     const key = `${state.runID}:${invocationID}:input:${resumeData.inputSeq ?? 0}`
     const request = {
       [key]: {
@@ -251,7 +250,6 @@ export async function startRun(params: {
       } as InputRequest,
     }
     const expired = new Error('Input deadline expired')
-    /** Asks for the request; a reused key is a bug and fails the run. */
     async function ask(signal: AbortSignal): Promise<Record<string, InputResponse>> {
       try {
         return await handle.requestInput(request, { signal })
@@ -265,10 +263,6 @@ export async function startRun(params: {
       return error === expired || error instanceof InputRequestWithdrawnError
     }
 
-    /**
-     * The value event for an accepted answer. Declining or cancelling takes the node's `decline`
-     * edge when it has one, and otherwise ends the task.
-     */
     async function answered(
       responses: Record<string, InputResponse>,
     ): Promise<
@@ -295,7 +289,6 @@ export async function startRun(params: {
     const deadline = pending.deadline === undefined ? undefined : Date.parse(pending.deadline)
     let responses: Record<string, InputResponse> | undefined
     if (deadline !== undefined && Date.now() >= deadline) {
-      // Replays a stored answer, withdraws an open request, and never issues a new one.
       try {
         responses = await ask(AbortSignal.abort(expired))
       } catch (error) {
@@ -305,7 +298,6 @@ export async function startRun(params: {
       const deadlineController = new AbortController()
       let timeout: ReturnType<typeof setTimeout> | undefined
       if (deadline !== undefined) {
-        // Timers can fire early: re-arm until the deadline has passed, or resume rejects timeout.
         const expire = () => {
           const remaining = deadline - Date.now()
           if (remaining > 0) timeout = setTimeout(expire, remaining)

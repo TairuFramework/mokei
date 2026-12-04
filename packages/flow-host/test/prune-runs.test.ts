@@ -164,7 +164,6 @@ test('rechecks candidates before deletion', async () => {
   for (const id of ['gone', 'active', 'refreshed']) {
     await params.runStore.create(run(id))
     await params.taskStore.create(task(id))
-    // Recent telemetry avoids the separate orphan sweep for the disappeared run.
     await params.traceStore.addSpans([span(`trace-${id}`, 101)])
   }
   const list = params.runStore.list.bind(params.runStore)
@@ -212,7 +211,6 @@ test('sweeps orphan and late exports but keeps all surviving run traces', async 
   await params.traceStore.addLogs(traceIDs.map((id) => log(id, id === 'recent' ? 100 : 99)))
   const sweep = params.traceStore.deleteBefore.bind(params.traceStore)
   vi.spyOn(params.traceStore, 'deleteBefore').mockImplementationOnce(async (before, kept) => {
-    // An export arriving after the cascade is swept in the same pass.
     await params.traceStore.addSpans([span('trace-pruned')])
     await params.traceStore.addLogs([log('trace-pruned')])
     return sweep(before, kept)

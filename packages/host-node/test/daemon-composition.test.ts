@@ -532,10 +532,6 @@ describe('proxy spawn cancellation', () => {
   })
 })
 
-/**
- * A child that answers each line it reads with a progress notification and never exits, so a
- * test can tell the proxy has forwarded a request by reading that notification back.
- */
 const ACK_CHILD =
   "require('node:readline').createInterface({input:process.stdin}).on('line', () => process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/progress',params:{progressToken:'ack',progress:1}})+'\\n')); setInterval(() => {}, 1e9)"
 
@@ -560,7 +556,6 @@ test.each(['cleanup', 'close', 'rpc', 'abort', 'SIGTERM', 'SIGINT'] as const)(
     const writer = proxy.writable.getWriter()
     await writer.write({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'pending' } })
     writer.releaseLock()
-    // The child's acknowledgement means the proxy forwarded (and traced) the request.
     const reader = proxy.readable.getReader()
     await reader.read()
     reader.releaseLock()

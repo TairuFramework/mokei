@@ -14,7 +14,6 @@ import { createRunsCommand } from './commands/runs.js'
 import { pkg } from './package-info.js'
 
 export function buildProgram(): Command {
-  // `@tejika/cli` sets no description; add Mokei's.
   const program = tejikaBuildProgram({
     name: 'mokei',
     version: pkg.version,

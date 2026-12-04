@@ -35,7 +35,6 @@ export type FlowServiceParams = {
   onEvent(event: HostEvent): void
 }
 export type FlowService = {
-  /** Last initialization state; shutdown independently closes admission. */
   status(): FlowServiceStatus
   resources(): FlowResources
   run<T>(work: (resources: FlowResources) => T | Promise<T>): Promise<T>
@@ -62,18 +61,15 @@ export class FlowServiceUnavailableError extends Error {
   }
 }
 
-/** Internal acquisition boundary; deliberately omitted from the package entry point. */
 export type FlowServiceDependencies = {
   loadConfig: typeof loadFlowConfig
   loadFlows: typeof loadFlowDirs
   createSession(): NodeSession
   createHost: typeof createFlowHost
   startRetention: typeof startRetention
-  /** `message` describes where the error happened; it defaults to a generic service label. */
   report(error: unknown, message?: string): void
 }
 
-// Flow definition field names that may appear in a checker issue path.
 const DEFINITION_FIELDS = new Set([
   'id',
   'name',
@@ -103,7 +99,6 @@ const DEFINITION_FIELDS = new Set([
 
 function failedStatus(error: unknown, stage: string, file?: string): FlowServiceStatus {
   if (error instanceof FlowConfigError) {
-    // Parser excerpts and arbitrary object keys can contain credentials.
     const fields = new Set([
       'siblings',
       'flowDirs',
@@ -141,7 +136,6 @@ function failedStatus(error: unknown, stage: string, file?: string): FlowService
     }
   }
   if (error instanceof FlowFileError) {
-    // The JSON parser message can quote file content, so only the path and reason are kept.
     return {
       state: 'failed',
       error: {
@@ -152,8 +146,6 @@ function failedStatus(error: unknown, stage: string, file?: string): FlowService
     }
   }
   if (error instanceof RegisteredFlowError) {
-    // Flow ids, node ids and some checker messages are flow-authored text. Keep issue codes and
-    // definition field names only; the full issues go to the log.
     return {
       state: 'failed',
       error: {
@@ -176,7 +168,6 @@ function failedStatus(error: unknown, stage: string, file?: string): FlowService
   return { state: 'failed', error: { type: 'FlowStartupError', message: `Failed to ${stage}` } }
 }
 
-/** The last loaded file declaring `flowID`; a duplicate id names the file that collided. */
 function flowFile(
   loaded: { files: Array<string>; flows: Array<unknown> } | undefined,
   flowID: string,
@@ -341,7 +332,6 @@ export function createFlowServiceWithDependencies(
       resources = { host, traceStore }
       status = { state: 'ready' }
       publishStatus()
-      // Establish the boundary before admitted operations run in their next microtask.
       if (!stopping) desktop.restored(host.inbox.list())
     } catch (error) {
       const file = error instanceof RegisteredFlowError ? flowFile(loaded, error.flowID) : undefined
@@ -389,7 +379,6 @@ export function createFlowServiceWithDependencies(
     dispose() {
       if (disposal == null) {
         stopping = true
-        // Abort dialogs before draining operations that may be waiting on them.
         void disposeDesktop()
         disposal = (async () => {
           await starting

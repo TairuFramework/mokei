@@ -166,7 +166,6 @@ test('daemon restart re-attaches the monitor and the same open tab recovers', as
   const nativeItem = await fixture.pending(client)
   await expect.poll(() => fixture.notify.mock.calls.length).toBe(nativeCalls + 1)
   fixture.notify.mock.calls[nativeCalls]?.[1]?.onClick()
-  // Opening this URL proves the new presence instance has its currentURL again.
   await expect
     .poll(() => fixture.openURL.mock.calls)
     .toEqual([[`${url}inbox/${encodeURIComponent(nativeItem.id)}`]])

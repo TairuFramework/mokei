@@ -27,7 +27,6 @@ export function useRuns(filter?: RunListFilter) {
     ReconciledQuery<Map<string, FlowRunSnapshot>, FlowRunSnapshot | undefined>
   >(() => {
     const params: RunListFilter = JSON.parse(filterKey)
-    // Runs on the visible page; undefined until a snapshot lands, so early events stay conservative.
     let visible: Set<string> | undefined
     const track = (runs: Map<string, FlowRunSnapshot>) => {
       visible = new Set([...runs.keys()].slice(0, params.limit))
@@ -49,7 +48,6 @@ export function useRuns(filter?: RunListFilter) {
           ),
         )
       },
-      // Only a visible run leaving the filter frees a slot that a re-read must fill.
       refreshOn: (event) => {
         if (params.limit == null || event.type !== 'run:state') return false
         if (visible != null && !visible.has(event.data.runID)) return false
@@ -63,7 +61,6 @@ export function useRuns(filter?: RunListFilter) {
           if (!isFlowControlError(error, 'RUN_NOT_FOUND')) throw error
         }
       },
-      // A buffered run may have left the page while the snapshot was in flight.
       refreshAfterAffected: (run) => {
         return params.limit != null && (run == null || !matchesFilter(run, params))
       },

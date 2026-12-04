@@ -155,7 +155,6 @@ describe.each(rows)('SDK Tasks client against mokei over $name', (row) => {
     expect(execution.kind).toBe('task')
     if (execution.kind !== 'task') throw new Error('Expected a task execution')
     const id = execution.handle.taskId
-    // SDK 2.1.0 has no taskIds in its SubscriptionFilter type, but forwards extension fields.
     const subscription = await harness.client.listen({ taskIds: [id] } as SubscriptionFilter)
     try {
       expect(harness.fixture.received).toContainEqual(

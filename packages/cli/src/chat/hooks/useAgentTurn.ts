@@ -40,7 +40,7 @@ export function useAgentTurn<T extends ProviderTypes = ProviderTypes>(
   const submit = useCallback(
     async (text: string) => {
       if (text.trim() === '') return
-      if (abortRef.current != null) return // a turn is already in flight
+      if (abortRef.current != null) return
       const controller = new AbortController()
       abortRef.current = controller
       const agent = createAgent()
@@ -58,8 +58,6 @@ export function useAgentTurn<T extends ProviderTypes = ProviderTypes>(
           }
         }
       } catch {
-        // Error/timeout/abort events were already dispatched before the throw;
-        // swallow here so callers don't hit unhandled rejections.
       } finally {
         abortRef.current = null
         agentRef.current = null

@@ -8,7 +8,6 @@ test('writes MCP traffic before the daemon channel finishes', async () => {
   const sent: Array<ClientMessage> = []
   let rejectChannel!: (reason: Error) => void
   let incoming!: ReadableStreamDefaultController<ServerMessage>
-  // Enkaku channels are Promises augmented with streams, and remain pending while open.
   const result = new Promise<void>((_, reject) => {
     rejectChannel = reject
   })

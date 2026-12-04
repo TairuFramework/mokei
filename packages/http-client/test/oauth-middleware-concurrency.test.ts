@@ -104,10 +104,8 @@ test('a rejected pre-emptive-refresh leader does not hard-fail a concurrent 401 
     if (url.endsWith('/token')) {
       const body = String(init?.body ?? '')
       if (body.includes('grant_type=refresh_token')) {
-        // The refresh token is bad: refresh always fails.
         return new Response('server error', { status: 500 })
       }
-      // authorization_code exchange succeeds.
       return json({ access_token: 'fresh', token_type: 'Bearer', expires_in: 3600 })
     }
     const auth = new Headers(init?.headers).get('Authorization')
@@ -117,9 +115,6 @@ test('a rejected pre-emptive-refresh leader does not hard-fail a concurrent 401 
 
   const mw = createOAuthMiddleware({ clientID: 'c', resource, handler, store, now: () => 999 })
 
-  // Two concurrent callers share the near-expiry token: both may attempt a pre-emptive refresh
-  // (which always fails), and both must still converge on exactly one recovery authorise instead
-  // of either request throwing.
   const results = await Promise.allSettled([
     mw(next)(resource, { method: 'POST', body: '{}' }),
     mw(next)(resource, { method: 'POST', body: '{}' }),

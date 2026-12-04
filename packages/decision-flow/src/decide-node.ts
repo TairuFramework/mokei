@@ -101,7 +101,6 @@ export class InvalidDecisionStateError extends Error {
   }
 }
 
-/** Create a flow-graph node kind that runs a System One decision. */
 export function decideKind(params: { client: Predictor }): NodeKind<DecideNode> {
   return {
     kind: 'decide' as const,
@@ -149,7 +148,6 @@ export function decideKind(params: { client: Predictor }): NodeKind<DecideNode> 
           const onAbort = () => {
             if (ended) return
             const reason = ctx.signal.reason
-            // An abort is a cancellation unless its reason names a more specific cause (e.g. a timeout).
             const reasonType = errorTypeOf(reason)
             const errorType = reasonType === '_OTHER' ? 'cancelled' : reasonType
             span.setAttribute('error.type', errorType)
@@ -181,7 +179,6 @@ export function decideKind(params: { client: Predictor }): NodeKind<DecideNode> 
           } catch (error) {
             if (!ended) {
               const metadata = describeDecisionError(error)
-              // describeDecisionError names every thrown Error; align with errorTypeOf.
               errorType =
                 errorTypeOf(error) === 'cancelled'
                   ? 'cancelled'
@@ -235,30 +232,6 @@ export function decideKind(params: { client: Predictor }): NodeKind<DecideNode> 
   }
 }
 
-/**
- * Schema for a `decide` node. Example:
- *
- * ```json
- * {
- *   "kind": "decide",
- *   "state": { "ref": ["input"] },
- *   "questions": {
- *     "department": {
- *       "type": "choice",
- *       "instructions": "Which department should handle this request?",
- *       "criteria": { "billing": "Billing", "technical": "Technical support" }
- *     }
- *   },
- *   "cases": [
- *     {
- *       "when": { "path": ["results", "triage", "department", "choice"], "is": { "equalTo": "billing" } },
- *       "to": "billing"
- *     }
- *   ],
- *   "default": "general"
- * }
- * ```
- */
 export const decideNodeSchema: Schema = {
   definitions: {
     value: {

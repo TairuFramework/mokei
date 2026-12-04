@@ -13,9 +13,7 @@ export type AddContextParams = {
   signal?: AbortSignal
   enableTools?: EnableToolsArg
   elicit?: false
-  /** Respawn the server when it is lost; see `AddLocalContextParams.reconnect`. */
   reconnect?: boolean | LocalReconnectOptions
-  /** Revision to speak, or `'auto'` to probe the server. */
   protocolVersion?: ProtocolVersion | 'auto'
 }
 
@@ -42,14 +40,11 @@ export class NodeSession<T extends ProviderTypes = ProviderTypes> extends Sessio
     return super.contextHost as NodeContextHost
   }
 
-  // Compares the registration, not the client: a reconnect swaps the client in place.
   async #removeIfOurs(key: string, registration: HostedContext): Promise<void> {
     let stillOurs = false
     try {
       stillOurs = this.contextHost.getContext(key) === registration
-    } catch {
-      // The context was already removed.
-    }
+    } catch {}
     if (stillOurs) {
       await this.contextHost.remove(key).catch(() => {})
     }
@@ -73,7 +68,6 @@ export class NodeSession<T extends ProviderTypes = ProviderTypes> extends Sessio
         return registered.client === client ? registered : undefined
       })
     const setupPromise = (async () => {
-      // Duplicate keys reject before registration, so they have nothing to clean up.
       registration = await registrationPromise
       try {
         const tools = await this.contextHost.setup({ key, enableTools, signal: params.signal })
@@ -91,8 +85,6 @@ export class NodeSession<T extends ProviderTypes = ProviderTypes> extends Sessio
       return setupPromise
     }
     return raceSignal(setupPromise, params.signal).catch(async (error) => {
-      // Spawn may register after abort wins the race. Wait for registration, then
-      // remove it to unblock setup if the child has not responded.
       const owned = await registrationPromise.catch(() => undefined)
       if (owned != null) {
         await this.#removeIfOurs(key, owned)

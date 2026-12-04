@@ -27,7 +27,6 @@ function chunk(delta: Partial<Message>, finishReason: string | null = null): Cha
   }
 }
 
-/** Provider whose client replays `chunks` instead of reaching a server. */
 function providerReplaying(chunks: Array<ChatCompletionChunk>): OpenAIProvider {
   const client = new OpenAIClient()
   const stream = new ReadableStream<ChatCompletionChunk>({
@@ -62,12 +61,6 @@ async function collectParts(provider: OpenAIProvider, chunks: Array<ChatCompleti
 }
 
 describe('OpenAIProvider reasoning', () => {
-  /**
-   * OpenAI-compatible servers that split thinking from the answer (llama.cpp with
-   * `--reasoning-format deepseek`, DeepSeek, vLLM) send `reasoning_content`; OpenRouter
-   * sends `reasoning`. Both must reach the consumer as `reasoning-delta`, otherwise the
-   * thinking text is silently dropped and UIs gating on reasoning never show it.
-   */
   test('maps reasoning_content deltas to reasoning-delta parts', async () => {
     const chunks = [
       chunk({ role: 'assistant', content: null }),
@@ -155,9 +148,7 @@ describe('OpenAIProvider reasoning', () => {
     const aggregated = provider.aggregateMessage(parts)
     const call = aggregated.toolCalls[0]
     expect(call?.arguments).toBe('{"url":"https://example.test"}')
-    // The raw call is what goes back to the server in the next request's history.
     expect(call?.raw.function.arguments).toBe('{"url":"https://example.test"}')
-    // The streamed parts are left as they were.
     expect(first.function.arguments).toBe('{')
     expect(parts[0]?.toolCalls?.[0]?.arguments).toBe('{')
   })

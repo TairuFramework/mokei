@@ -182,9 +182,6 @@ describe('validateParamHeaders', () => {
 })
 
 test('the client recovers when the server renames a header after tools/list', async () => {
-  // The server's schema moves under the client: its cached annotation names `Region`, the
-  // server now expects `Zone`. The `-32020` naming `Mcp-Param-Zone` makes the client refresh
-  // `tools/list` and re-send once, so the caller sees an ordinary result.
   const calls: Array<unknown> = []
   let header = 'Region'
   served = await serveHTTP({

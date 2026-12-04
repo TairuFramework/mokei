@@ -23,11 +23,8 @@ type ListenMessage = {
 }
 
 const hooks = vi.hoisted(() => ({
-  /** Runs before a client's `subscribeResource` reaches the wire. */
   beforeSubscribe: undefined as ((client: unknown, uri: string) => Promise<void>) | undefined,
-  /** Every `subscriptions/listen` a direct server received, with the pair it arrived on. */
   listens: [] as Array<{ pair: unknown; id: unknown; uris: Array<string>; served: boolean }>,
-  /** Answers a direct server's `subscriptions/listen` with this error instead of serving it. */
   rejectListen: undefined as
     | ((pair: unknown, uris: Array<string>) => { code: number; message: string } | undefined)
     | undefined,
@@ -108,12 +105,10 @@ function currentPair(host: ContextHost): unknown {
   return tracked.pairs.get(tracked.transports.get(host.getContext(KEY).client) as object)
 }
 
-/** The resources of the last listen filter a pair's server served. */
 function lastListen(pair: unknown): Array<string> | undefined {
   return hooks.listens.filter((listen) => listen.pair === pair && listen.served).at(-1)?.uris
 }
 
-/** Every resource a pair's server was ever asked to subscribe to. */
 function everListened(pair: unknown): Set<string> {
   return new Set(
     hooks.listens.filter((listen) => listen.pair === pair).flatMap((listen) => listen.uris),
@@ -193,7 +188,6 @@ describe('resource subscriptions through the host', () => {
     await expect(host.unsubscribeResource({ key: KEY, uri: A })).rejects.toThrow()
     hooks.rejectListen = undefined
 
-    // The client driver kept the URI too: its next filter still carries it.
     await host.subscribeResource({ key: KEY, uri: C })
     expect(lastListen(firstPair)).toEqual([A, C])
 
@@ -218,7 +212,6 @@ describe('resource subscriptions through the host', () => {
     expect(event.error).toBeInstanceOf(Error)
     expect(lastListen(pair)).toEqual([A])
 
-    // Dropped for good: the next reconnect restores only A.
     hooks.rejectListen = undefined
     const next = await reconnect(host)
     await vi.waitFor(() => expect(lastListen(next)).toEqual([A]))
@@ -248,7 +241,6 @@ describe('resource subscriptions through the host', () => {
     await expect(unsubscribed).rejects.toThrow('cancelled')
     hooks.beforeSubscribe = undefined
 
-    // Restoration skipped B; the failed unsubscribe put it back and subscribed the current client.
     expect(lastListen(pair)).toEqual([A, B])
     expect(host.getContext(KEY).client.subscriptionFilter?.resourceSubscriptions).toEqual([A, B])
     const next = await reconnect(host)
@@ -261,7 +253,6 @@ describe('resource subscriptions through the host', () => {
     await host.subscribeResource({ key: KEY, uri: A })
     const first = host.getContext(KEY).client
 
-    // A subscribe made during the reconnect runs on the new client ahead of the restoration.
     const entered = deferred()
     const release = deferred()
     hooks.beforeSubscribe = async (client, uri) => {
@@ -277,7 +268,6 @@ describe('resource subscriptions through the host', () => {
     const pair = currentPair(host)
     const client = host.getContext(KEY).client
 
-    // A list change invalidates the discovery snapshot before the restoration reads it.
     await vi.waitFor(() => expect(client.subscriptionFilter).not.toBeNull())
     const listen = hooks.listens.filter((entry) => entry.pair === pair && entry.served).at(-1)
     await (pair as { server: { write(message: unknown): Promise<void> } }).server.write({
@@ -329,7 +319,6 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   })
 }
 
-/** Holds a listen open: the acknowledgement is its only frame. */
 function acknowledge(body: Body): Response {
   const frame = {
     jsonrpc: '2.0',
@@ -347,10 +336,6 @@ function acknowledge(body: Body): Response {
   return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
 }
 
-/**
- * A sessionless `2026-07-28` Streamable HTTP server behind a runtime fetch stub. `override`
- * answers a request first; `subscribe` is the `resources.subscribe` capability it advertises.
- */
 type HTTPServer = {
   listens: Array<Array<string>>
   state: {
@@ -402,7 +387,6 @@ function httpServer(): HTTPServer {
       case 'tools/call':
         return reply({ resultType: 'complete', content: [] })
       case 'subscriptions/listen':
-        // Acknowledged whatever the advertised capability: the host must not trust the ack alone.
         return acknowledge(body)
       default:
         return json({ jsonrpc: '2.0', id: body.id, error: { code: -32601, message: 'none' } })
@@ -426,7 +410,6 @@ async function connectHTTP(env: HTTPServer, extra: Partial<HTTPContextParams> = 
   return host
 }
 
-/** Drops the network under one call, then lets the reconnect through. */
 async function reconnectHTTP(host: ContextHost, env: HTTPServer) {
   const previous = env.state.override
   let dropped = false
@@ -500,7 +483,6 @@ describe('resource subscriptions over HTTP', () => {
       expect(entry.key).toBe(KEY)
       expect(entry.error).toBeInstanceOf(Error)
     }
-    // Not restored: the new server was never asked for either URI.
     expect(env.listens.slice(before).flat()).toEqual([])
   })
 })

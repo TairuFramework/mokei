@@ -27,21 +27,11 @@ import {
   PROTOCOL as PROTOCOL_2026_07_28,
 } from '../src/versions/2026-07-28.js'
 
-/**
- * Each revision's `clientNotification` union, keyed by revision. Imported from the version
- * modules rather than read off `ProtocolDefinition`, which carries only the whole-message
- * `clientMessage` union -- a notification union is what `clientNotifications` has to agree with,
- * so the guard below compares against the union itself and not against a copy of it.
- */
 const CLIENT_NOTIFICATION_UNIONS: Record<ProtocolVersion, { anyOf: ReadonlyArray<unknown> }> = {
   '2025-11-25': CLIENT_NOTIFICATION_2025_11_25,
   '2026-07-28': CLIENT_NOTIFICATION_2026_07_28,
 }
 
-/**
- * Every `method` const a notification union names, found by walking its members through the
- * `allOf`/`anyOf`/`oneOf` composition each notification schema is built from.
- */
 function unionMethods(union: { anyOf: ReadonlyArray<unknown> }): Set<string> {
   const found = new Set<string>()
   const visit = (node: unknown): void => {
@@ -185,9 +175,6 @@ describe('protocol records', () => {
   test('notification stamping matches requiresRequestMeta on every revision', () => {
     for (const version of PROTOCOL_VERSIONS) {
       const protocol = PROTOCOLS[version]
-      // A revision whose peer routes on per-request `_meta` routes notifications on it too, so
-      // `decorateNotification` must stamp the version exactly when `requiresRequestMeta` is set --
-      // and stamp nothing else, since the request envelope does not belong on a notification.
       expect(protocol.decorateNotification({ requestId: 1 }), version).toEqual(
         protocol.requiresRequestMeta
           ? { requestId: 1, _meta: { 'io.modelcontextprotocol/protocolVersion': version } }
@@ -196,12 +183,6 @@ describe('protocol records', () => {
     }
   })
 
-  // `clientNotifications` is what `ContextClient.notify()` gates on, and the `clientMessage`
-  // union is what the peer validates the resulting frame against. Drift either way is silent:
-  // a name in the set the union rejects sends a frame a conformant peer refuses, and a union
-  // member missing from the set is refused locally though the peer would have taken it. Driven
-  // off the union rather than a hand-copied list, so a revision that changes one and not the
-  // other fails here.
   test('clientNotifications names exactly the members of its own notification union', () => {
     for (const version of PROTOCOL_VERSIONS) {
       const declared = [...PROTOCOLS[version].clientNotifications].sort()
@@ -211,14 +192,7 @@ describe('protocol records', () => {
     }
   })
 
-  // The behavioural half of the same guard: a name the set declares has to produce a frame the
-  // revision's *own* `clientMessage` validator accepts, and a name it does not declare has to
-  // produce one that validator rejects. The undeclared names are taken from every other
-  // registered revision's union rather than hardcoded, so this stays honest as revisions come
-  // and go -- with the set-equality test above, that covers union ⊄ set for every name, not just
-  // for a list somebody remembered to update.
   test('every declared client notification validates, and no undeclared one does', () => {
-    // The minimum params each notification's own schema requires; anything not listed has none.
     const required: Record<string, Record<string, unknown>> = {
       'notifications/cancelled': { requestId: 1 },
       'notifications/progress': { progressToken: 1, progress: 0 },
@@ -254,10 +228,6 @@ describe('protocol records', () => {
     }
   })
 
-  // The server side mirrors the client split: 2025-11-25 owns its own `serverRequest` /
-  // `serverNotification` unions rather than borrowing the cross-revision ones from `server.js`.
-  // `serverMethods` is what the request union has to agree with -- driven off the union so a
-  // revision that changes one and not the other fails here.
   test('2025-11-25 serverMethods names exactly the members of its own serverRequest union', () => {
     const declared = [...PROTOCOLS['2025-11-25'].serverMethods].sort()
     expect(declared).toEqual([...unionMethods(SERVER_REQUEST_2025_11_25)].sort())
@@ -294,12 +264,7 @@ describe('protocol records', () => {
 })
 
 describe('per-version message validation', () => {
-  // Ajv reports strict-mode violations through `console.warn`, which on a stdio MCP server is
-  // the log channel the host captures -- so a schema that trips `strictTypes` prints protocol
-  // internals over every server's own logs at startup.
   test('building the validators emits no strict-mode warnings', () => {
-    // Reached through `globalThis` rather than the bare `console` global: this package's tests
-    // compile without DOM or Node type libs.
     const logger = (
       globalThis as unknown as { console: { warn: (...args: Array<unknown>) => void } }
     ).console
@@ -435,9 +400,6 @@ describe('per-version message validation', () => {
     ).toBeUndefined()
   })
 
-  // No `resultType` here, unlike every other terminal result on this revision: the terminal
-  // `subscriptions/listen` response is sent once, on graceful teardown of the stream, and its
-  // schema deliberately excludes `resultType` from it.
   test('2026-07-28 accepts a subscriptions/listen terminal result with no resultType', () => {
     const validate = createValidator(PROTOCOLS['2026-07-28'].serverMessage)
     expect(

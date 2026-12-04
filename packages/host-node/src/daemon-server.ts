@@ -40,14 +40,11 @@ function createEventMeta(contextID: string): HostEventMeta {
   return { contextID, eventID: randomUUID(), time: Date.now() }
 }
 
-/** Kill every tracked child process and clear the map. */
 export function killChildren(children: Map<string, ChildProcess>): void {
   for (const child of children.values()) {
     try {
       child.kill()
-    } catch {
-      // Child may already be gone; ignore.
-    }
+    } catch {}
   }
   children.clear()
 }
@@ -94,13 +91,10 @@ export function createHandlers({
         await new Promise<void>((resolve) => {
           sub.signal.addEventListener('abort', () => resolve(), { once: true })
           ctx.signal.addEventListener('abort', abortSubscription, { once: true })
-          // `types` narrows the subscription itself: no listener, so no event is built for
-          // types nobody asked for.
           const wanted = ctx.param?.types
           const types =
             wanted == null ? EVENT_TYPES : EVENT_TYPES.filter((type) => wanted.includes(type))
           for (const type of types) {
-            // The loop widens type and payload separately, losing their correlation.
             events.on(type, (payload) => handleEvent({ type, ...payload } as HostEvent), {
               signal: sub.signal,
             })
@@ -110,7 +104,6 @@ export function createHandlers({
       } finally {
         sub.abort()
         ctx.signal.removeEventListener('abort', abortSubscription)
-        // Do not wait for a stalled consumer to settle its outstanding writes.
         void writer.abort().catch(() => {})
         writer.releaseLock()
       }
@@ -161,7 +154,6 @@ export function createHandlers({
       const onAbort = () => stopContext('stopped')
       activeContexts[contextID] = { startedTime: Date.now() }
       children.set(contextID, spawned.childProcess)
-      // Own cancellation before transport conversion can yield.
       spawned.childProcess.once('exit', onExit)
       ctx.signal.addEventListener('abort', onAbort, { once: true })
       shutdownSignal?.addEventListener('abort', onAbort, { once: true })
@@ -299,7 +291,6 @@ export async function serveHostDaemon(params: HostDaemonParams): Promise<DaemonH
       if (shutdownScheduled) return
       shutdownScheduled = true
       stopContexts()
-      // Let Enkaku send the acknowledgement before closing its transport.
       setTimeout(() => {
         void daemon?.close().catch(onError)
       }, 0)
@@ -332,7 +323,6 @@ export async function serveHostDaemon(params: HostDaemonParams): Promise<DaemonH
     unavailable,
   ) as ProcedureHandlers<Protocol>
   let cleanup: Promise<void> | undefined
-  // Tejika closes transports before onShutdown. Settle spans before that teardown starts.
   const handleSignals = params.handleSignals ?? true
   if (handleSignals) {
     process.once('SIGTERM', stopContexts)
@@ -370,7 +360,6 @@ export async function serveHostDaemon(params: HostDaemonParams): Promise<DaemonH
         return cleanup
       },
     })
-    // Signals received during boot predate Tejika's shutdown listeners.
     if (stopping.signal.aborted) await daemon.close()
   } catch (error) {
     removeStopListeners()

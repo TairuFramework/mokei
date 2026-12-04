@@ -35,7 +35,6 @@ export type InputInboxEvents = {
 export type InputInbox = {
   readonly events: EventEmitter<InputInboxEvents>
   readonly hasAnswerSurface: boolean
-  /** `true` once `dispose()` has run; `add` then rejects with `InboxDisposedError`. */
   readonly disposed: boolean
   registerAnswerSurface(): () => void
   add(request: DesktopElicitRequest, options?: { prompt?: InboxPrompt }): Promise<ElicitResult>
@@ -77,7 +76,6 @@ export class InboxAnswerInvalidError extends Error {
 
 type Entry = {
   input: PendingInput
-  /** Compiled at `add`, so a schema that cannot be compiled is known before any answer. */
   validate: ElicitContentValidator
   signal: AbortSignal
   onAbort: () => void
@@ -190,7 +188,6 @@ export function createInputInbox(): InputInbox {
           return result
         } catch (error) {
           if (entries.get(id) !== entry) return finalOutcome()
-          // Leave the entry pending so it can be prompted again
           if (entry.promptAbort === controller) {
             entry.promptResult = undefined
             entry.promptAbort = undefined

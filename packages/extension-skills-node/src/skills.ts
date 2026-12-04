@@ -11,14 +11,11 @@ import {
 const SKILL_FILE = 'SKILL.md'
 
 export type LoadSkillOptions = {
-  /** Path prefix prepended to every skill path, such as `acme`. */
   prefix?: string
 }
 
 type Tree = {
-  /** Relative `/`-joined path to absolute path, for every non-skipped file. */
   files: Map<string, string>
-  /** Relative `/`-joined path of every non-skipped directory. */
   dirs: Set<string>
 }
 
@@ -44,10 +41,6 @@ async function scan(root: string): Promise<Tree> {
   return tree
 }
 
-/**
- * Load skill definitions from disk. A skill is any directory containing a `SKILL.md` file.
- * Dotfiles and symlinks are skipped. Definitions are sorted by path.
- */
 export async function loadSkillDefinitions(
   root: string,
   options: LoadSkillOptions = {},
@@ -55,7 +48,6 @@ export async function loadSkillDefinitions(
   const prefix = options.prefix == null ? [] : validatePathSegments(options.prefix)
   const tree = await scan(root)
 
-  // '' is the root directory itself
   const skillDirs: Array<string> = []
   for (const rel of tree.files.keys()) {
     if (rel === SKILL_FILE) {
@@ -68,7 +60,7 @@ export async function loadSkillDefinitions(
   const definitions: Array<SkillDefinition> = []
   for (const skillDir of skillDirs) {
     if (skillDir === '' && prefix.length === 0) {
-      continue // root skill needs a prefix to get a path
+      continue
     }
     const base = skillDir === '' ? '' : `${skillDir}/`
     const files: Record<string, Uint8Array> = {}
@@ -100,7 +92,6 @@ export async function loadSkillDefinitions(
   return definitions.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
 
-/** Load skills from disk and build a served catalog. */
 export async function loadSkillCatalog(
   root: string,
   options: LoadSkillOptions & SkillCatalogOptions = {},

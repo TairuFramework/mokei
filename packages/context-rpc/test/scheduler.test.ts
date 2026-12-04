@@ -4,7 +4,6 @@ import { describe, expect, test, vi } from 'vitest'
 
 import { RequestScheduler } from '../src/scheduler.js'
 
-/** A handler whose completion the test controls, recording the signal it was given. */
 function controllable() {
   const gate = defer<void>()
   const calls: Array<AbortSignal> = []
@@ -177,7 +176,6 @@ describe('RequestScheduler', () => {
     scheduler.detach(1)
 
     await vi.waitFor(() => expect(second.calls).toHaveLength(1))
-    // The detached request no longer occupies a running slot; the queued one took it.
     expect(scheduler.runningCount).toBe(1)
     expect(scheduler.detachedCount).toBe(1)
     expect(scheduler.queuedCount).toBe(0)
@@ -250,32 +248,25 @@ describe('RequestScheduler', () => {
     const scheduler = new RequestScheduler({ maxConcurrentRequests: 1 })
     const third = controllable()
 
-    // Start first request
     const first = scheduler.schedule(1, async () => {
       throw new Error('handler failed')
     })
 
-    // Queue second (also rejecting)
     const second = scheduler.schedule(2, async () => {
       throw new Error('handler failed')
     })
 
-    // Queue third (succeeds)
     const queued = scheduler.schedule(3, third.run)
 
-    // Wait for first to settle as null
     const firstResult = await first
     expect(firstResult).toBeNull()
 
-    // Wait for second to settle as null
     const secondResult = await second
     expect(secondResult).toBeNull()
 
-    // Verify third was started (drained and running)
     await vi.waitFor(() => expect(third.calls).toHaveLength(1))
     expect(scheduler.runningCount).toBe(1)
 
-    // Clean up
     third.gate.resolve()
     await queued
   })

@@ -1,4 +1,3 @@
-/** Signals that a single tool call exceeded the configured per-tool timeout. */
 export class ToolCallTimeoutError extends Error {
   #toolName: string
   #timeoutMs: number
@@ -22,7 +21,6 @@ export class ToolCallTimeoutError extends Error {
 }
 export type ToolCallTimeoutErrorParams = { toolName: string; timeoutMs: number; cause?: unknown }
 
-/** Signals that the user cancelled the tool call while it was executing. */
 export class ToolCallCancelledError extends Error {
   #toolName: string
 
@@ -38,11 +36,6 @@ export class ToolCallCancelledError extends Error {
 }
 export type ToolCallCancelledErrorParams = { toolName: string; cause?: unknown }
 
-/**
- * Signals that the model asked to call a tool that is not callable (unknown
- * name, disabled, or a malformed namespaced ID). The message lists the
- * available tools so the model can self-correct on the next iteration.
- */
 export class UnknownToolError extends Error {
   #toolName: string
   #availableTools: Array<string>

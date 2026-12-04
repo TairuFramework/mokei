@@ -10,7 +10,6 @@ export type ToolResultCardProps = {
   durationMs?: number
 }
 
-/** Max width for the collapsed single-line error before it is truncated. */
 const MAX_ERROR_LINE = 160
 
 function firstLine(text: string): { line: string; hasMore: boolean } {

@@ -5,30 +5,18 @@ import { type GatedSend, isLossError, runGated } from './gate.js'
 import type { HostedContext } from './hosted-context.js'
 import type { ReconnectController } from './reconnect.js'
 
-/**
- * A registration's resource subscriptions made through the host: the URIs the consumer wants,
- * and the one queue that serialises subscribe, unsubscribe and restoration.
- */
 export type ResourceSubscriptions = {
   desired: Set<string>
-  /** Settles when the last queued change has; never rejects. */
   tail: Promise<void>
 }
 
-/** The part of a registration's host-side state the subscriptions read. */
 export type SubscriptionState = {
   subscriptions: ResourceSubscriptions
   controller?: ReconnectController
 }
 
-/** What the subscriptions need from the host, without access to its private state. */
 export type ContextSubscriptionsParams = {
-  /** Whether `registration` is still the key's registration. */
   isRegistered: (key: string, registration: HostedContext) => boolean
-  /**
-   * Whether `registration` is still the key's, `client` still its current client and no loss
-   * happened since `generation` was read.
-   */
   owns: (
     key: string,
     registration: HostedContext,
@@ -36,11 +24,9 @@ export type ContextSubscriptionsParams = {
     generation: number | undefined,
   ) => boolean
   stateOf: (registration: HostedContext) => SubscriptionState
-  /** Emits `resource:subscription-lost`. */
   onLost: (event: { key: string; uri: string; error: Error }) => void
 }
 
-/** Whether `client`'s acknowledged listen filter carries `uri`. */
 export function hasResourceSubscription(client: ContextClient, uri: string): boolean {
   return client.subscriptionFilter?.resourceSubscriptions?.includes(uri) === true
 }
@@ -57,7 +43,6 @@ function enqueueSubscription(
   return run
 }
 
-/** Resource subscriptions made through the host, kept and restored across reconnects. */
 export class ContextSubscriptions {
   #host: ContextSubscriptionsParams
 
@@ -65,11 +50,6 @@ export class ContextSubscriptions {
     this.#host = params
   }
 
-  /**
-   * Subscribes to a resource's updates (`2026-07-28`). Resolves once the server acknowledges it;
-   * only then is the URI recorded, so a context added with `reconnect` subscribes to it again on
-   * each new connection. Changes for one context run one at a time, in call order.
-   */
   subscribe(
     key: string,
     registration: HostedContext,
@@ -87,11 +67,6 @@ export class ContextSubscriptions {
     })
   }
 
-  /**
-   * Unsubscribes from a resource's updates. The URI stops being restored at once, even while a
-   * restoration is running; if the server refuses the change the URI is kept, as the client keeps
-   * it, and the call rejects.
-   */
   unsubscribe(
     key: string,
     registration: HostedContext,
@@ -99,11 +74,8 @@ export class ContextSubscriptions {
     signal: AbortSignal | undefined,
   ): Promise<void> {
     const { subscriptions } = this.#host.stateOf(registration)
-    // Removed now rather than when the queue reaches this change, so a restoration ahead of it
-    // in the queue skips the URI.
     let wasDesired = subscriptions.desired.delete(uri)
     return enqueueSubscription(subscriptions, async () => {
-      // A subscribe queued ahead of this change may have recorded it since.
       wasDesired = subscriptions.desired.delete(uri) || wasDesired
       try {
         await this.#sendSubscriptionChange(key, registration, signal, (client, timeout) =>
@@ -111,7 +83,6 @@ export class ContextSubscriptions {
         )
       } catch (error) {
         if (wasDesired && this.#host.isRegistered(key, registration)) {
-          // The unsubscribe did not happen: the URI is still wanted.
           subscriptions.desired.add(uri)
           await this.#reconcileSubscription(key, registration, uri)
         }
@@ -120,7 +91,6 @@ export class ContextSubscriptions {
     })
   }
 
-  /** Sends a subscription change, through the gate when the context can reconnect. */
   async #sendSubscriptionChange(
     key: string,
     registration: HostedContext,
@@ -148,11 +118,6 @@ export class ContextSubscriptions {
     })
   }
 
-  /**
-   * Re-subscribes a desired URI that the current client's acknowledged filter lacks (a restoration
-   * skipped it while its unsubscribe was pending). Runs inside the subscription queue. Waits for
-   * nothing during a reconnect: the coming restoration covers the URI.
-   */
   async #reconcileSubscription(
     key: string,
     registration: HostedContext,
@@ -165,12 +130,6 @@ export class ContextSubscriptions {
     await this.#resubscribe(key, registration, state, client, state.controller?.generation, uri)
   }
 
-  /**
-   * Subscribes `client` to a desired `uri` on the host's behalf, with no caller signal (over HTTP,
-   * `subscriptions/listen` is always sent non-interactive, so this never opens a sign-in). A
-   * refusal drops the URI with `resource:subscription-lost`; a loss keeps it for the next
-   * connection. Returns `false` when `client` stopped being current.
-   */
   async #resubscribe(
     key: string,
     registration: HostedContext,
@@ -199,13 +158,6 @@ export class ContextSubscriptions {
     this.#host.onLost({ key, uri, error })
   }
 
-  /**
-   * Subscribes the new client of a reconnected context to the desired URIs, one at a time, in the
-   * subscription queue. The gate is already open: calls never wait for this. URIs unsubscribed
-   * meanwhile are skipped, and it stops when the client stops being current. A URI the new server
-   * refuses (or cannot subscribe to) is dropped with `resource:subscription-lost`. Restoration
-   * never opens a sign-in: the HTTP transport always sends `subscriptions/listen` non-interactive.
-   */
   restore(
     key: string,
     registration: HostedContext,
@@ -215,9 +167,6 @@ export class ContextSubscriptions {
   ): void {
     const { subscriptions } = state
     void enqueueSubscription(subscriptions, async () => {
-      // Read from the discovery snapshot, not a request: a request here could open a sign-in.
-      // `null` (not discovered yet, or invalidated by a list change) is unknown, not unsupported:
-      // each URI is then tried, and a refusal drops only that URI.
       const capabilities = client.discoveredCapabilities
       const unsupported = capabilities != null && capabilities.resources?.subscribe !== true
       for (const uri of Array.from(subscriptions.desired)) {

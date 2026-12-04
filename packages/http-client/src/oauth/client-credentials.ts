@@ -36,29 +36,17 @@ export { type ClientAssertionSigner, createWebCryptoAssertionSigner } from '@kok
 
 export type ClientCredentialsConfig = {
   clientID: string
-  /** The authorisation server issuer this client is registered with. It must be listed in the
-   * resource's metadata, and it is the audience of every client assertion. */
   issuer: string
-  /** Signs the `private_key_jwt` client assertion (`EdDSA` or `ES256`). */
   signer: ClientAssertionSigner
-  /** Scopes to request. When unset, the scopes named by the `401` challenge are requested. */
   scopes?: Array<string>
-  /** Resource indicator, used verbatim: an absolute `https` URL (`http` only on loopback) with
-   * no fragment. Defaults to the canonical form of the request URL. */
   resource?: string
   store?: TokenStore
-  /** Re-run the grant this many seconds before actual expiry. */
   clockSkewSeconds?: number
-  /** Current time in seconds; defaults to the wall clock. */
   now?: () => number
-  /** Lifetime of each client assertion, in seconds (default `60`). */
   assertionLifetimeSeconds?: number
-  /** Platform services: `getRandomValues` for the assertion `jti`. Defaults to `createRuntime()`
-   * from `@sozai/runtime`. Requests go through the transport's fetch. */
   runtime?: Runtime
 }
 
-/** Checks an explicitly configured resource, which is then used verbatim. */
 function validateResource(resource: string): string {
   let u: URL
   try {
@@ -79,10 +67,6 @@ function validateResource(resource: string): string {
   return resource
 }
 
-/** Requires a present metadata list to be an array of strings that contains `value`. Only an
- * `undefined` (absent) list passes unchecked: the client is preregistered for this grant, and the
- * server's own error surfaces if it disagrees. Any other non-array value, JSON `null` included,
- * is malformed. */
 function requireListed(
   as: AuthServerMetadata,
   field:
@@ -121,8 +105,6 @@ function requireCompatible(as: AuthServerMetadata, alg: string): void {
   )
 }
 
-/** Runs `run`, rejecting with `signal.reason` instead of whatever error a step that noticed the
- * abort threw. */
 async function reasonOnAbort<T>(
   signal: AbortSignal | undefined,
   run: () => Promise<T>,
@@ -135,17 +117,6 @@ async function reasonOnAbort<T>(
   }
 }
 
-/**
- * Obtain tokens with the OAuth client credentials grant, authenticating with a signed
- * `private_key_jwt` assertion, and attach them as bearer tokens.
- *
- * A stored token is attached when it was obtained from the pinned `issuer`. Near expiry the grant
- * runs again at the stored token endpoint. On `401` the middleware discovers the pinned
- * authorisation server, checks its metadata is compatible, grants, stores and retries once; a
- * second `401` is returned. A `403` passes through. Tokens are stored under
- * {@link clientCredentialsStoreKey}, apart from authorisation-code tokens, and every middleware
- * sharing a store shares one in-flight grant per key.
- */
 export function createClientCredentialsMiddleware(
   config: ClientCredentialsConfig,
 ): FetchMiddleware {
@@ -154,16 +125,10 @@ export function createClientCredentialsMiddleware(
   const now = config.now ?? (() => Math.floor(Date.now() / 1000))
   const runtime = config.runtime ?? createRuntime()
   const skew = config.clockSkewSeconds ?? DEFAULT_CLOCK_SKEW_SECONDS
-  // A per-request default store would never retain a token.
   const store = config.store ?? createMemoryTokenStore()
 
-  /** Only a record obtained from the pinned issuer is ever used. */
   const isPinned = (tokens: StoredTokens): boolean => tokens.issuer === config.issuer
 
-  /** One grant per key at a time, through the flights shared with every middleware on `store`.
-   * Every record obtained, from the store or a joined flight, is checked against the pin: a
-   * foreign one is never used, and the grant runs once more in its place. The wait is bounded by
-   * `signal`: a joiner that aborts stops waiting and leaves the starter's flight running. */
   function obtain(
     key: string,
     staleAccessToken: string | undefined,
@@ -195,8 +160,6 @@ export function createClientCredentialsMiddleware(
     return obtained
   }
 
-  /** Signs a fresh assertion (new `jti`), requests a token at `tokenEndpoint` and stores it under
-   * `key`. Nothing is stored once `signal` has aborted. */
   async function grantAndStore(params: {
     next: FetchLike
     key: string
@@ -237,7 +200,6 @@ export function createClientCredentialsMiddleware(
 
   return (next) => {
     return async (url, init) => {
-      // Threaded through every OAuth subrequest so aborting the caller's request cancels the grant.
       const signal = init?.signal ?? undefined
       const oauthNext = oauthFetchFor(next, init)
       requireSecureTransportURL(url)
@@ -265,10 +227,7 @@ export function createClientCredentialsMiddleware(
               ),
             signal,
           )
-        } catch {
-          // Deliberately best-effort: any failure, an abort included, is left to `next()` below,
-          // which sends the current token (and rejects on an aborted signal); a 401 recovers.
-        }
+        } catch {}
       }
 
       const attach = (requestInit: RequestInit | undefined): RequestInit =>
@@ -276,7 +235,6 @@ export function createClientCredentialsMiddleware(
 
       const response = await next(url, tokens != null ? attach(init) : init)
       if (response.status !== 401) return response
-      // An SSE/unbounded 401 body would pin the socket for the whole grant.
       await response.body?.cancel().catch(() => {})
 
       const wwwAuthenticate = response.headers.get('WWW-Authenticate')
@@ -311,27 +269,9 @@ export function createClientCredentialsMiddleware(
   }
 }
 
-/**
- * The shared `clientCredentials` wiring behind `createHTTPClient` and the host's
- * `addHTTPContext`. It is public so that other code building an `HTTPTransport` itself can offer
- * the same option with the same rules.
- *
- * With `clientCredentials` set, it builds a {@link createClientCredentialsMiddleware} to use as
- * the transport's `fetchMiddleware`, and returns `oauthClientCredentials: true` so the client
- * declares the extension. When `clientCredentials.runtime` is unset, the caller's `runtime` is
- * used, so the assertion `jti` draws on the same randomness as the rest of the connection.
- *
- * Combining `clientCredentials` with `fetchMiddleware` throws: the client credentials middleware
- * owns the `Authorization` header, and a second middleware would wrap or replace it. Without
- * `clientCredentials`, `fetchMiddleware` is returned unchanged.
- *
- * Call it once per connection, not per reconnect, so every generation shares one token store and
- * its in-flight grants.
- */
 export function resolveClientCredentials(params: {
   clientCredentials?: ClientCredentialsConfig
   fetchMiddleware?: FetchMiddleware
-  /** The connection's runtime, used when `clientCredentials.runtime` is unset. */
   runtime?: Runtime
 }): { fetchMiddleware?: FetchMiddleware; oauthClientCredentials?: true } {
   const { clientCredentials, fetchMiddleware, runtime } = params

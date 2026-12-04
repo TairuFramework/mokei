@@ -11,7 +11,6 @@ import {
 import { toAnthropicError } from './errors.js'
 import type { Message, Model, StreamEvent, Tool } from './types.js'
 
-/** Retry for idempotent requests (model listing); messages are retried by the caller. */
 export const IDEMPOTENT_RETRY: RetryOptions = {
   limit: 2,
   methods: ['get'],
@@ -40,9 +39,7 @@ function toResponseStream<T>(response: ResponsePromise<T>): Promise<ReadableStre
             if (message.data?.trim()) {
               try {
                 controller.enqueue(JSON.parse(message.data.trim()))
-              } catch {
-                // Ignore parse errors for non-JSON events
-              }
+              } catch {}
             }
           },
         }),
@@ -51,9 +48,7 @@ function toResponseStream<T>(response: ResponsePromise<T>): Promise<ReadableStre
 }
 
 export type ListModelParams = RequestParams & {
-  /** Return the page after this model ID (the previous page's `last_id`). */
   afterID?: string
-  /** Models per page, 1 to 1000 (API default 20). */
   limit?: number
 }
 
@@ -85,7 +80,6 @@ export type MessagesParams = RequestParams & {
 }
 
 export type AnthropicClientParams = AnthropicConfiguration & {
-  /** Fetch implementation for every request, e.g. one that rejects redirects. Defaults to the global fetch. */
   fetch?: typeof fetch
 }
 
@@ -118,9 +112,6 @@ export class AnthropicClient {
     return this.#baseURL
   }
 
-  /**
-   * List available models via the Anthropic `GET /v1/models` endpoint
-   */
   async listModels(params: ListModelParams = {}): Promise<ListModelResult> {
     return await this.#api
       .get('models', {
@@ -135,9 +126,6 @@ export class AnthropicClient {
       .catch(rethrow)
   }
 
-  /**
-   * Create a message with streaming
-   */
   messages(params: MessagesParams & { stream: true }): StreamReplyRequest<StreamEvent>
   messages(params: MessagesParams): StreamReplyRequest<StreamEvent> {
     const controller = new AbortController()
@@ -153,11 +141,8 @@ export class AnthropicClient {
     } = params
     const request = this.#api.post<StreamEvent>('messages', {
       json: {
-        // sampling / tuning (temperature, top_p, top_k, max_tokens,
-        // stop_sequences, metadata) -- overridable
         ...samplingRest,
         ...providerOptions,
-        // structural / transport -- asserted last so providerOptions cannot override them
         model,
         messages,
         tools,

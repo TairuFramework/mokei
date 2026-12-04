@@ -1,5 +1,3 @@
-// Type-only re-exports of every published entry point, so `tsc` with `skipLibCheck: false`
-// checks the emitted declarations as a consumer sees them. Package builds skip that check.
 export type * as anthropicProvider from '@mokei/anthropic-provider'
 export type * as contextClient from '@mokei/context-client'
 export type * as contextProtocol from '@mokei/context-protocol'

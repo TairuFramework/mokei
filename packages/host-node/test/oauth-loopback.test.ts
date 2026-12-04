@@ -4,7 +4,6 @@ import { browserOpenCommand, createLoopbackAuthorizationHandler } from '../src/o
 
 test('captures code+state from the loopback redirect', async () => {
   const handler = createLoopbackAuthorizationHandler({
-    // Instead of opening a real browser, immediately GET the redirect URI with a fake code.
     openBrowser: async (authURL) => {
       const url = new URL(authURL)
       const redirect = new URL(url.searchParams.get('redirect_uri') as string)
@@ -46,8 +45,6 @@ test('rejects on OAuth error response', async () => {
   ).rejects.toThrow(/access_denied/)
 })
 
-// an already-aborted signal must reject the flow immediately -- without ever opening a
-// browser -- and leave no loopback server behind (settle() closes it idempotently).
 test('an already-aborted signal rejects immediately without opening the browser', async () => {
   let openBrowserCalls = 0
   const handler = createLoopbackAuthorizationHandler({
@@ -55,10 +52,6 @@ test('an already-aborted signal rejects immediately without opening the browser'
       openBrowserCalls += 1
     },
   })
-  // Count listening loopback servers so we can prove none is leaked. A pre-aborted flow must not
-  // bind a socket at all: settle()'s server.close() is a no-op while the server is not yet
-  // listening, so if the code fell through to server.listen() the socket would stay open forever
-  // (the timer is already cleared) -- exactly the leak this guards against.
   const listeningServers = (): number =>
     (process as unknown as { _getActiveHandles(): Array<unknown> })
       ._getActiveHandles()
@@ -76,20 +69,15 @@ test('an already-aborted signal rejects immediately without opening the browser'
         `https://as.example.com/authorize?redirect_uri=${encodeURIComponent(r)}`,
     }),
   ).rejects.toThrow(/cancelled by caller/)
-  // Give the (already-settled) flow's listen callback a turn to run, if it was going to.
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(openBrowserCalls).toBe(0)
   expect(listeningServers()).toBe(before)
 })
 
-// a signal that aborts mid-flight (after the loopback server is already listening and
-// waiting on the redirect) must also reject, rather than hanging until `timeoutMs`.
 test('a signal aborted mid-flight rejects the in-progress authorization', async () => {
   const controller = new AbortController()
   const handler = createLoopbackAuthorizationHandler({
     openBrowser: async () => {
-      // Simulate the user cancelling instead of completing the browser flow: abort once the
-      // server is listening (buildAuthorizationURL was already called to get here).
       controller.abort(new Error('user cancelled'))
     },
   })
@@ -103,10 +91,6 @@ test('a signal aborted mid-flight rejects the in-progress authorization', async 
   ).rejects.toThrow(/user cancelled/)
 })
 
-// C1: the win32 browser opener must never route through cmd.exe -- `cmd.exe /c start` is a
-// shell builtin that re-parses metacharacters (&, |, ^, %) in the command line, and OAuth
-// authorisation URLs always contain `&` (query-param separators). Assert rundll32 receives the
-// full URL, `&`s intact, as a single discrete argv element.
 test('browserOpenCommand: win32 uses rundll32 FileProtocolHandler with the URL as one arg (not cmd.exe)', () => {
   const url = 'https://as.example/auth?a=1&b=2&state=x'
   expect(browserOpenCommand('win32', url)).toEqual({

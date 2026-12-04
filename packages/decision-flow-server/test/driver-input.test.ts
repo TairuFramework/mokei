@@ -381,7 +381,6 @@ async function suspendedAt(flow: FlowDefinition, deadline?: number) {
   return { graph, run, resumeData, lookup, key: `${state.runID}:${invocation}:input:0` }
 }
 
-/** Persists a task with the given input history, then resumes it with `startRun`. */
 async function recoverInput(params: {
   flow: FlowDefinition
   deadline?: number
@@ -586,7 +585,6 @@ test('an input deadline timer firing early re-arms before taking the timeout edg
     const completed = startRun({ handle, graph, run, resumeData, caller, lookup })
     await vi.advanceTimersByTimeAsync(0)
     expect(asked).toBeDefined()
-    // Move the clock back 1 ms: the 100 ms timer then fires 1 ms before the deadline.
     vi.setSystemTime(Date.now() - 1)
     await vi.advanceTimersByTimeAsync(100)
     expect(asked?.aborted).toBe(false)

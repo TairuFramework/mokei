@@ -318,7 +318,6 @@ describe('watch: reconnects and gaps', () => {
   })
 
   test('truncated yields a gap item', async () => {
-    // A restarted server does not know the cursor: it replays what it retains, flagged truncated.
     const { events, catalog } = realSetup()
     await catalog.emit(ORDER.name, { orderId: 'o-1' }, { eventId: 'e1' })
     await catalog.emit(ORDER.name, { orderId: 'o-2' }, { eventId: 'e2' })

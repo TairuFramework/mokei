@@ -4,50 +4,21 @@ import { isInputRequiredResult } from '@mokei/context-protocol'
 export type { InputRequiredResult }
 export { isInputRequiredResult }
 
-/**
- * The multi round-trip driver (MRTR, SEP-2322).
- *
- * MRTR is a request-level retry loop, not a stream: a server answers `tools/call`, `prompts/get`
- * or `resources/read` with a terminal `input_required` result, the client fulfils the embedded
- * requests, and the client re-sends the *same* request with `inputResponses` and the echoed
- * `requestState`. Nothing here touches the RPC layer's exchange registry -- every round is an
- * ordinary request.
- *
- * Every effect is injected. The module has no transport, no clock and no handler table of its own,
- * which is what lets the loop, the cap and the pacing be tested on their own.
- */
-
-/** Default rounds a single call may take before the flow fails. Matches SDK v2's own default. */
 export const DEFAULT_MAX_ROUNDS = 10
 
-/**
- * The methods SEP-2322 allows to suspend. Everything else must answer terminally.
- *
- * A client-side copy of `@mokei/context-server`'s own `MRTR_METHODS`, not an import of it: the
- * client package must not depend on the server package, and this table is small and pinned to the
- * specification rather than to either package's internals, so the duplication is cheap and the
- * two cannot drift without a spec change prompting both.
- */
 export const MRTR_METHODS: ReadonlySet<string> = new Set([
   'tools/call',
   'prompts/get',
   'resources/read',
 ])
 
-/**
- * Pacing applied before retrying a `requestState`-only leg: one carrying no embedded requests, so
- * no handler work slows the loop down naturally. A server sends these to shed load or to report
- * that it is still working, and without the delay the client would spin against it.
- */
 export const REQUEST_STATE_ONLY_PACING_MS = 250
 
-/** The two fields a retry adds to the original request's params. */
 export type InputRequiredRetryParams = {
   inputResponses?: Record<string, InputResponse>
   requestState?: string
 }
 
-/** Thrown when a single call still needs input after its round cap is spent. */
 export class InputRequiredRoundsExceededError extends Error {
   #method: string
   #rounds: number
@@ -82,7 +53,6 @@ export type InputRequiredRoundsExceededErrorParams = {
   cause?: unknown
 }
 
-/** Thrown when `maxTotalTimeout` is spent before the flow reaches a complete result. */
 export class InputRequiredTotalTimeoutError extends Error {
   constructor(params: InputRequiredTotalTimeoutErrorParams) {
     super(
@@ -100,25 +70,16 @@ export type InputRequiredTotalTimeoutErrorParams = {
 }
 
 export type RunInputRequiredFlowParams = {
-  /** The originating request's method, used only in error messages. */
   method: string
-  /** The suspension the first wire leg came back with. */
   first: Omit<InputRequiredResult, 'resultType'>
   maxRounds: number
-  /** Per-leg timeout, passed through to `retry` unchanged. */
   timeout?: number
-  /** Budget for the whole flow, including the leg that produced `first`. */
   maxTotalTimeout?: number
-  /** When the originating request was issued. Defaults to the moment the flow starts. */
   startedAt?: number
   signal?: AbortSignal
-  /** Fulfils one embedded request. Rejecting fails the whole flow. */
   dispatch: (key: string, request: InputRequest, signal: AbortSignal) => Promise<InputResponse>
-  /** Re-sends the originating request. Must return the raw result, suspended or complete. */
   retry: (params: InputRequiredRetryParams, timeout?: number) => Promise<unknown>
-  /** Injected for tests; defaults to a real, abortable delay. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
-  /** Injected for tests; defaults to `Date.now`. */
   now?: () => number
 }
 
@@ -140,12 +101,6 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-/**
- * An abort linked to every given signal. The flow links the caller's signal to the client's own
- * close, and each round links to the flow, so sibling dispatches share one abort and the first
- * failure cancels the others rather than leaving a sampling call running for a round whose result
- * is already thrown away.
- */
 export function linkedAbort(outers: Array<AbortSignal | undefined>): {
   signal: AbortSignal
   abort: (reason?: unknown) => void
@@ -172,14 +127,12 @@ export function linkedAbort(outers: Array<AbortSignal | undefined>): {
   }
 }
 
-/** Rejects with the signal's reason once it aborts, so a handler ignoring it cannot hold a round. */
 function rejectOnAbort(signal: AbortSignal): { promise: Promise<never>; dispose: () => void } {
   let onAbort = () => {}
   const promise = new Promise<never>((_resolve, reject) => {
     onAbort = () => reject(signal.reason)
     if (signal.aborted) onAbort()
   })
-  // Only raced; never left unhandled once the round settles first.
   promise.catch(() => {})
   signal.addEventListener('abort', onAbort, { once: true })
   return { promise, dispose: () => signal.removeEventListener('abort', onAbort) }
@@ -197,10 +150,6 @@ export async function runInputRequiredFlow(params: RunInputRequiredFlowParams): 
   while (true) {
     round += 1
     if (round > maxRounds) {
-      // `payload` is `Omit<InputRequiredResult, 'resultType'>`, so both its fields are optional at
-      // the type level -- but it always originates from a wire-validated `InputRequiredResult`
-      // (`params.first`, or a prior round's checked `result`), so the schema's at-least-one
-      // invariant already holds here at runtime.
       throw new InputRequiredRoundsExceededError({
         method: method,
         rounds: maxRounds,
@@ -230,7 +179,6 @@ export async function runInputRequiredFlow(params: RunInputRequiredFlowParams): 
             }),
           ),
         ])
-        // A handler may answer its abort (e.g. `cancel`) rather than reject; that round is void.
         if (roundAbort.signal.aborted) {
           throw roundAbort.signal.reason
         }
@@ -240,7 +188,6 @@ export async function runInputRequiredFlow(params: RunInputRequiredFlowParams): 
         roundAbort.dispose()
       }
     } else {
-      // Nothing to fulfil, so nothing paces the loop but this.
       await sleep(REQUEST_STATE_ONLY_PACING_MS, signal)
     }
 

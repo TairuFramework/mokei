@@ -22,7 +22,6 @@ const METRIC_KEYS = [
   'server.port',
 ] as const
 
-/** Keep only low-cardinality attributes; ids, URIs and `mokei.*` keys never reach metrics. */
 export function metricAttributes(spanAttributes: Attributes): Attributes {
   const attributes: Attributes = {}
   for (const key of METRIC_KEYS) {
@@ -35,7 +34,6 @@ export function metricAttributes(spanAttributes: Attributes): Attributes {
 let histograms = new Map<string, Histogram>()
 let histogramsProvider: MeterProvider | undefined
 
-/** False while no MeterProvider is registered; callers skip building attributes then. */
 export function mcpMetricsEnabled(): boolean {
   return getMokeiMeter('context-client') !== createNoopMeter()
 }

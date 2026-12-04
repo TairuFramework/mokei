@@ -410,7 +410,6 @@ test('adapter disposal failure still drains notifications before rejecting shutd
       },
     },
   })
-  // This deliberately failing adapter is disposed here, rather than in the common cleanup.
   cleanup.pop()
   controller.restored([first])
   let done = false
@@ -446,7 +445,6 @@ test.each(['active', 'caller-cancelled'] as const)(
         },
       },
     })
-    // The failing disposer is observed here instead of by the common cleanup.
     cleanup.pop()
     const caller = new AbortController()
     const answer = controller.prompt(item.id, caller.signal).catch((error: unknown) => error)
@@ -549,11 +547,9 @@ test('click prompt errors never escape and expected ones are not reported', asyn
   const onClick = notifyOptions(adapter).onClick
   onClick?.()
   await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1))
-  // A second click while the prompt is open hits the in-progress guard
   onClick?.()
   await Promise.resolve()
   gate.resolve({ action: 'accept', content: {} })
-  // Invalid content rejects the prompt: reported, not thrown
   await vi.waitFor(() => expect(errors).toHaveLength(1))
   expect(errors[0]).toBeInstanceOf(InboxAnswerInvalidError)
   expect(host.inbox.get(item.id)).toEqual(item)
@@ -565,7 +561,6 @@ test('a click on an unpromptable item is ignored', async () => {
   controller.restored([item])
   notifyOptions(adapter).onClick?.()
   await vi.waitFor(() => expect(canPrompt).toHaveBeenCalledTimes(1))
-  // Let the rejected click prompt reach its handler before asserting
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(adapter.prompt).not.toHaveBeenCalled()
   expect(errors).toEqual([])

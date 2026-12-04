@@ -38,7 +38,6 @@ export function useTestMetrics(): {
   beforeAll(() => {
     metrics.setGlobalMeterProvider(provider)
   })
-  // Delta temporality: drain whatever earlier tests recorded.
   beforeEach(async () => {
     await collect()
   })

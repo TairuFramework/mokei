@@ -24,8 +24,6 @@ import { connectMokeiHTTPClient } from '../support/interop/servers.ts'
 
 type EventsHTTPServer = { url: string; fixture: EventsFixture; dispose: () => Promise<void> }
 
-// The hub attaches the extension by identity, so hub and per-POST servers share one object. The
-// inert `ContextServer` only provides an `EventsSource`, avoiding a `@sozai/event` dependency.
 async function startEventsHTTPServer(): Promise<EventsHTTPServer> {
   const fixture = createEventsFixture()
   const eventsSource = new ContextServer({
@@ -90,13 +88,11 @@ async function readItems(stream: ReadableStream<WatchItem>, count: number) {
   return items
 }
 
-/** Reads a JSON-RPC response from a JSON or single-message SSE body. */
 async function readRPCResponse(response: Response): Promise<Record<string, unknown>> {
   const text = await response.text()
   if (!(response.headers.get('Content-Type') ?? '').includes('text/event-stream')) {
     return JSON.parse(text) as Record<string, unknown>
   }
-  // Skips empty `data:` lines, such as a priming event's.
   const data = text
     .split('\n')
     .filter((line) => line.startsWith('data:') && line.slice('data:'.length).trim() !== '')
@@ -136,7 +132,6 @@ describe('Events over Streamable HTTP', () => {
   }, 30_000)
 
   test('events/* over a 2025-11-25 HTTP session is METHOD_NOT_FOUND like an unknown method', async () => {
-    // Raw fetch: a 2025-11-25 `ContextClient` refuses `events/*` locally.
     const { server } = await setup()
     const headers = {
       'Content-Type': 'application/json',
@@ -196,7 +191,6 @@ describe('Events over Streamable HTTP', () => {
       id++
     }
 
-    // Bad params on a served method: INVALID_PARAMS; malformed envelope: INVALID_REQUEST.
     for (const [frame, code] of [
       [{ method: 'tools/call', params: { arguments: {} } }, INVALID_PARAMS],
       [{ method: 'tools/list', params: [] }, INVALID_REQUEST],
@@ -221,7 +215,6 @@ describe('Events over Streamable HTTP', () => {
     await vi.waitFor(() => {
       expect(client.subscriptionFilter).toMatchObject({ eventsListChanged: true })
     })
-    // Listen may still be opening server-side; retry until a notification lands.
     await vi.waitFor(
       () => {
         server.fixture.catalog.define(LATE_DEFINITION)

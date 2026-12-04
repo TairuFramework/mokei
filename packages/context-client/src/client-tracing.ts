@@ -17,20 +17,15 @@ import {
 } from './observation.js'
 import { endSpanError, errorTypeOf, getMokeiTracer, resolveContentCapture } from './semconv.js'
 
-/** Where incoming request spans take their parent from: the bound context span, or `_meta.traceparent`. */
 export type TraceParentFrom = 'context' | 'meta'
 export type TerminationReason = 'stopped' | 'lost'
 export type ClientTracing = {
   contextID: string
   contextSpan?: Span
-  /** Payload capture is opt-in. Defaults to 'off'. */
   payloads?: PayloadCapture
-  /** Read the current negotiated session at request start. */
   getSessionID?: () => string | undefined
-  /** Read the negotiated protocol revision at request start. */
   getProtocolVersion?: () => string | undefined
   network?: NetworkInfo
-  /** Where incoming request spans take their parent from. Defaults to the bound context. */
   parentFrom?: TraceParentFrom
 }
 export type ExchangeSpan = {
@@ -39,7 +34,6 @@ export type ExchangeSpan = {
   setID(id: RequestID): void
   succeed(result: unknown): void
   fail(errorType: string, message?: string): void
-  /** Settle from a JSON-RPC error response; classification depends on the exchange direction. */
   failRPC(error: { code: number; message?: string }): void
 }
 
@@ -62,7 +56,6 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
       {
         kind: direction === 'client' ? SpanKind.CLIENT : SpanKind.SERVER,
         links,
-        // The no-op tracer never reads attributes. SDK processors receive payloads at start.
         get attributes() {
           return {
             ...requestAttributes({
@@ -112,7 +105,6 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
           }),
         })
       if (statusCode !== undefined) span.setAttribute('rpc.response.status_code', statusCode)
-      // A suspended leg driven without an explicit round is the first one.
       span.setAttributes(
         settleAttributes({
           method,
@@ -208,11 +200,6 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
         options?.round,
       )
     },
-    /**
-     * A call that fails locally after a round settled as `input_required` (embedded request
-     * failure, round cap, total timeout, abort) sent no final wire round: record the failed
-     * `execute_tool` so failed logical calls stay visible to span-based counts.
-     */
     recordLocalFailure(params: {
       method: string
       params: unknown
@@ -220,7 +207,6 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
       traceAttributes?: Record<string, string>
       round: number
       error: unknown
-      /** Overrides the `errorTypeOf` classification, e.g. `cancelled` for a caller abort reason. */
       errorType?: string
     }): void {
       const toolName =

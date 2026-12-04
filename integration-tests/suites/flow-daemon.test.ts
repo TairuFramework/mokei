@@ -343,7 +343,6 @@ test('remote settlement aborts a dialog and prevents its late answer', async () 
       timeout: 10_000,
       param: { id: item.id, content: { value: 'remote' } },
     })
-    // Every prompt resolves from the item's settlement, wherever it was answered
     expect(await prompting).toEqual({ action: 'accept' })
     await fixture.wait('dialog aborted', () =>
       fixture.desktopRecords().some((record) => record.type === 'aborted'),

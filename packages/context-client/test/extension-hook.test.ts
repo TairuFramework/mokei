@@ -20,7 +20,6 @@ import {
   requireClientExtension,
 } from '../src/index.js'
 
-/** Claims a real `2026-07-28` wire method, so the outbound validators accept it. */
 const TEST_EXT: ExtensionDefinition = {
   id: 'test/ext',
   protocolVersions: new Set(['2026-07-28']),
@@ -52,7 +51,6 @@ type FakeOptions = {
   declared?: boolean
 }
 
-/** A server answering every request itself, after a discover declaring `test/ext` (unless told not to). */
 function fake(reply: Reply, options: FakeOptions = {}) {
   const pair = new DirectTransports<ServerMessage, ClientMessage>()
   cleanup.push(() => pair.dispose())
@@ -120,7 +118,6 @@ describe('requireClientExtension', () => {
     await expect(requireClientExtension(client, TEST_EXT, 'skills/list')).rejects.toBeInstanceOf(
       MethodNotInRevisionError,
     )
-    // Only setup's own discover: the local gate sends nothing.
     expect(methods(received)).toEqual(['server/discover'])
   })
 

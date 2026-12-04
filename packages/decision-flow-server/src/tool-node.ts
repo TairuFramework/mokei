@@ -127,7 +127,6 @@ function next(node: ToolNode, ctx: ExecuteContext) {
   return node.cases?.find((item) => ctx.evaluate(item.when))?.to ?? node.default ?? ''
 }
 
-/** Create a tool kind bound to one run's catalogue, approval, and call depth. */
 export function toolKind(params: {
   caller: ToolCaller
   catalogue: Array<CatalogTool>
@@ -161,7 +160,6 @@ export function toolKind(params: {
       const values = Object.fromEntries(
         constantArgs.map(([key, value]) => [key, (value as { value: JSONValue }).value]),
       )
-      // With references present, only the constant arguments are known, so drop `required`.
       const schema =
         constantArgs.length === Object.keys(node.args).length
           ? entry.inputSchema
@@ -269,7 +267,6 @@ export function toolKind(params: {
     resume(node, ctx, event) {
       if (event.type === 'timeout')
         throw new ToolNodeError('tool_call_failed', 'Tool task timed out', true)
-      // Tool tasks resume with their outcome, never with an input decline.
       if (event.type === 'decline') throw new FlowNodeFailure({ code: 'invalid_suspend' })
       const value = event.value as ToolResumeValue
       if (value.ok) return finish(node, ctx, value.result)

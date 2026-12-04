@@ -3,15 +3,6 @@ import { createServer } from 'node:http'
 import type { AuthorizationHandler } from '@mokei/http-client'
 import spawn from 'nano-spawn'
 
-/**
- * Picks the OS-appropriate command/args to open `url` in a browser. Pure, so the choice is
- * unit-testable without spawning.
- *
- * The win32 case avoids `cmd.exe /c start`: `start` is a cmd builtin and cmd re-parses
- * metacharacters (`&`, `|`, `%`, …) regardless of array args. OAuth URLs always contain `&`, so
- * that form breaks legitimate URLs and lets a malicious `authorization_endpoint` inject shell
- * commands. `rundll32`'s `FileProtocolHandler` takes the URL as a single non-shell argv element.
- */
 export function browserOpenCommand(
   platform: NodeJS.Platform,
   url: string,
@@ -31,16 +22,10 @@ async function defaultOpenBrowser(url: string): Promise<void> {
 }
 
 export type LoopbackAuthorizationHandlerOptions = {
-  /** How long to wait for the browser redirect before rejecting. Defaults to 5 minutes. */
   timeoutMs?: number
-  /** Opens the given authorisation URL in a browser. Defaults to the OS-appropriate opener. */
   openBrowser?: (url: string) => Promise<void>
 }
 
-/**
- * Creates an {@link AuthorizationHandler} that completes the OAuth authorisation-code flow via a
- * local loopback HTTP server, per RFC 8252 (OAuth for native apps).
- */
 export function createLoopbackAuthorizationHandler(
   options: LoopbackAuthorizationHandlerOptions = {},
 ): AuthorizationHandler {
@@ -95,24 +80,17 @@ export function createLoopbackAuthorizationHandler(
           }
           settled = true
           clearTimeout(timer)
-          // Idempotent, covering every settle path (timeout, error, mismatch, bind/open failure,
-          // abort). Removing the abort listener here stops a signal that outlives this flow from
-          // re-triggering `onAbort` against a closed server.
           signal?.removeEventListener('abort', onAbort)
           server.close()
           run()
         }
 
-        // Lets an in-flight (or not-yet-started) authorisation be cancelled from outside, e.g.
-        // when the outbound request it belongs to is aborted. `settle` already closes the server
-        // and clears the timer idempotently, so this only needs to supply the rejection.
         function onAbort(): void {
           settle(() => reject(signal?.reason ?? new Error('aborted')))
         }
 
         if (signal != null) {
           if (signal.aborted) {
-            // No 'abort' event fires for an already-aborted signal -- settle immediately.
             onAbort()
           } else {
             signal.addEventListener('abort', onAbort, { once: true })
@@ -123,16 +101,11 @@ export function createLoopbackAuthorizationHandler(
           settle(() => reject(err))
         })
 
-        // Already settled before binding (e.g. aborted before `authorize` ran): do NOT open a
-        // socket. `settle`'s `server.close()` is a no-op while not listening, so binding here
-        // would leak a server nothing closes.
         if (settled) {
           return
         }
 
         server.listen(0, '127.0.0.1', () => {
-          // An abort raced the listen callback: the socket is now open, so close it here (a bare
-          // `return` would leave it listening with no timer left to reap it).
           if (settled) {
             server.close()
             return

@@ -4,7 +4,6 @@ import type { FlowDefinition } from '@sozai/flow-graph'
 import type { PredictorFactory } from './predictor.js'
 import { type FlowLookup, reachableFlows } from './registry.js'
 
-/** Tools a run may call across the flow and every flow it references, independent of which branches it takes. */
 export function flowPlan(
   definition: FlowDefinition,
   predictor: Predictor | PredictorFactory,

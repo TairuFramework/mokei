@@ -27,7 +27,6 @@ describe('LlamaProvider load caching', () => {
     })
 
     await expect(provider.getContext('m')).rejects.toThrow('load failed')
-    // Second call must re-invoke loadModel (entry cleared), not return the cached rejection.
     await expect(provider.getContext('m')).resolves.toBeDefined()
     expect(mockLoadModel).toHaveBeenCalledTimes(2)
   })

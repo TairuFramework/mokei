@@ -30,7 +30,6 @@ export function ConnectionBanner() {
             {status.error.path == null ? null : ` (${status.error.path})`}
           </Text>
           {status.error.issues?.map((issue, index) => (
-            // Sanitized issues can repeat, so the position disambiguates them.
             <Text key={`${index}:${issue}`} size="sm" ff="monospace">
               {issue}
             </Text>

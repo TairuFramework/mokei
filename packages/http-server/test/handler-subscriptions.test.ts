@@ -14,10 +14,6 @@ import { describe, expect, test } from 'vitest'
 import { createHTTPHandler, type HTTPHandlerParams } from '../src/handler.js'
 import { mcpHeaders } from './mcp-headers.js'
 
-/**
- * A `2026-07-28`-capable server config with resources declared, so that `resources.subscribe`
- * can be advertised whenever a hub is also present (both halves of a served subscription).
- */
 const SERVER_CONFIG: ServerConfig = {
   name: 'listen-test-server',
   version: '1.0.0',
@@ -36,10 +32,6 @@ const SERVER_CONFIG: ServerConfig = {
   },
 }
 
-/**
- * A hub bound to its own `EventEmitter`, standing in for the durable business-logic side of
- * subscriptions that a deployment supplies. The handler only ever borrows it.
- */
 function createStubDurableHub(): {
   hub: SubscriptionHub
   emitResourceUpdated: (uri: string) => Promise<void>
@@ -63,7 +55,6 @@ const META = {
   'io.modelcontextprotocol/clientInfo': { name: 'test-client', version: '1.0.0' },
 }
 
-/** A `subscriptions/listen` POST, stamped with the `2026-07-28` protocol `_meta`. */
 function listenRequest(id: string | number, filter: Record<string, unknown> = {}): Request {
   return new Request('http://localhost/mcp', {
     method: 'POST',
@@ -82,7 +73,6 @@ function listenRequest(id: string | number, filter: Record<string, unknown> = {}
   })
 }
 
-/** A stateless `server/discover` POST on `2026-07-28`. */
 function discoverRequest(id: string | number = 1): Request {
   return new Request('http://localhost/mcp', {
     method: 'POST',
@@ -103,7 +93,6 @@ function discoverRequest(id: string | number = 1): Request {
 
 type SSEFrame = { id?: string; data: string }
 
-/** Reads raw SSE frames one at a time, so a stream expected to stay open can be observed. */
 function createSSEFrameReader(response: Response): { next: () => Promise<SSEFrame | undefined> } {
   const body = response.body
   if (body == null) {
@@ -141,7 +130,6 @@ function createSSEFrameReader(response: Response): { next: () => Promise<SSEFram
   return { next }
 }
 
-/** Resolves with `'timeout'` rather than a frame when nothing arrives within `ms`. */
 function raceTimeout(
   promise: Promise<SSEFrame | undefined>,
   ms: number,
@@ -152,7 +140,6 @@ function raceTimeout(
   ])
 }
 
-/** Collect the `data:` payloads of an SSE response body, ignoring priming events. */
 async function readSSEData(response: Response): Promise<Array<Record<string, unknown>>> {
   const text = await response.text()
   const out: Array<Record<string, unknown>> = []
@@ -299,8 +286,6 @@ describe('subscriptions/listen routing', () => {
     const ack = JSON.parse((ackFrame as SSEFrame).data) as Record<string, unknown>
     expect(ack.method).toBe('notifications/subscriptions/acknowledged')
 
-    // A listen exchange never closes on its own initiative: unlike runStatelessExchange, neither
-    // the ack nor a held terminal is treated as this request's cue to end the stream.
     const result = await raceTimeout(frames.next(), 100)
     expect(result).toBe('timeout')
 
@@ -347,16 +332,12 @@ describe('handler.dispose() awaits in-flight listen disposal', () => {
 
     const response = await handler.handleRequest(listenRequest(1))
     const frames = createSSEFrameReader(response)
-    await frames.next() // priming
-    await frames.next() // ack
+    await frames.next()
+    await frames.next()
     expect(capturedServer).toBeDefined()
 
-    // Registration into the hub is chained after the ack write (ack-first), so let that
-    // microtask/macrotask settle before completing -- otherwise the entry is not yet retained.
     await new Promise((resolve) => setTimeout(resolve, 0))
 
-    // The durable side gracefully completes the subscription, resolving the held terminal and
-    // writing it through the per-POST server's SSE stream.
     await hub.endAllGracefully()
     const terminalFrame = await frames.next()
     const terminal = JSON.parse((terminalFrame as SSEFrame).data) as {
@@ -366,12 +347,10 @@ describe('handler.dispose() awaits in-flight listen disposal', () => {
     expect(terminal.id).toBe(1)
     expect(terminal.result).toBeDefined()
 
-    // dispose is async and awaits the per-POST server's disposal.
     const disposePromise = handler.dispose()
     expect(typeof (disposePromise as Promise<void>).then).toBe('function')
     await disposePromise
 
-    // By the time dispose() resolves, the in-flight listen's server has been disposed.
     expect(serverDisposed).toBe(true)
 
     await hub.dispose()
@@ -403,19 +382,15 @@ describe('subscriptions/listen writer-failure teardown', () => {
     )
     expect(response.status).toBe(200)
     const frames = createSSEFrameReader(response)
-    await frames.next() // priming
-    await frames.next() // ack (registers the entry)
+    await frames.next()
+    await frames.next()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(capturedServer).toBeDefined()
 
-    // Synchronous burst: all 600 enqueue before the writer drains one, so `#pending` blows past its
-    // 256 bound and the writer fails -- the borrower then tears down its own exchange. (Exercises a
-    // fast producer, not a slow reader: the SSE stream doesn't yet propagate reader backpressure.)
     for (let i = 0; i < 600; i++) {
       void emitter.emit('resourceUpdated', { uri: 'file:///x' })
     }
 
-    // The borrower disposes itself; without the fix this never resolves (leak until dispose()).
     await capturedServer?.disposed
 
     await handler.dispose()
@@ -428,14 +403,12 @@ describe('subscriptions/listen concurrency cap', () => {
     const { hub } = createStubDurableHub()
     const handler = createHandler({ subscriptionHub: hub, maxSubscriptionExchanges: 1 })
 
-    // First listen occupies the only slot and stays held open.
     const first = await handler.handleRequest(listenRequest(1))
     expect(first.status).toBe(200)
     const frames = createSSEFrameReader(first)
-    await frames.next() // priming
-    await frames.next() // ack
+    await frames.next()
+    await frames.next()
 
-    // Second listen is refused before anything is built for it.
     const second = await handler.handleRequest(listenRequest(2))
     expect(second.status).toBe(503)
     expect(second.headers.get('Retry-After')).toBe('1')

@@ -1,6 +1,5 @@
 import type { QuestionMap } from '../../src/types.js'
 
-/** Which model tier should handle this input. */
 export function routerQuestions(): QuestionMap {
   return {
     tier: {
@@ -14,7 +13,6 @@ export function routerQuestions(): QuestionMap {
   }
 }
 
-/** Prompt-injection / jailbreak detection. */
 export function guardQuestions(): QuestionMap {
   return {
     jailbreak: {
@@ -25,7 +23,6 @@ export function guardQuestions(): QuestionMap {
   }
 }
 
-/** Content moderation. */
 export function moderationQuestions(): QuestionMap {
   return {
     unsafe: {
@@ -41,7 +38,6 @@ export function moderationQuestions(): QuestionMap {
   }
 }
 
-/** Support-ticket triage. */
 export function triageQuestions(): QuestionMap {
   return {
     department: {

@@ -12,7 +12,6 @@ export type Runner = {
   dispose(): Promise<void>
 }
 
-/** Grace period between SIGTERM and SIGKILL for a timeout, an abort or dispose. */
 const KILL_ESCALATION_MS = 1000
 
 export function createRunner(): Runner {
@@ -30,7 +29,6 @@ export function createRunner(): Runner {
     const { timeoutMs, signal } = options
     signal?.throwIfAborted()
 
-    // No shell: the command and each argument are passed as they are
     const child = execa(command, args, {
       timeout: timeoutMs,
       cancelSignal: signal,
@@ -43,7 +41,6 @@ export function createRunner(): Runner {
     children.add(child)
     let result: Awaited<typeof child>
     try {
-      // Settles only once the process has exited, after any SIGKILL escalation
       result = await child
     } finally {
       children.delete(child)
@@ -58,7 +55,6 @@ export function createRunner(): Runner {
       !result.timedOut &&
       !result.isTerminated
     ) {
-      // A spawn failure (ENOENT, EACCES...): `reject: false` returns the error as the result
       throw result
     }
     return {
@@ -73,7 +69,6 @@ export function createRunner(): Runner {
     disposed = true
     const live = [...children]
     for (const child of live) {
-      // `kill()` applies `forceKillAfterDelay`: SIGTERM, then SIGKILL after the grace period
       child.kill()
     }
     await Promise.allSettled(live)

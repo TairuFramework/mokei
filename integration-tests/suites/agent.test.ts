@@ -46,7 +46,6 @@ describe.skipIf(!hasChatBackend)('AgentSession', { retry: TOOL_CALL_RETRY }, () 
     }
 
     const types = events.map((e) => e.type)
-    // Tool-call lifecycle surfaces through the stream.
     expect(types).toContain('tool-call-start')
     expect(types).toContain('tool-call-complete')
     expect(types).toContain('complete')
@@ -56,7 +55,6 @@ describe.skipIf(!hasChatBackend)('AgentSession', { retry: TOOL_CALL_RETRY }, () 
     const result = complete.result
 
     expect(result.finishReason).toBe('complete')
-    // At least one model call to request the tool, another to answer with it.
     expect(result.iterations).toBeGreaterThanOrEqual(2)
     expect(result.text).not.toBe('')
 
@@ -71,11 +69,6 @@ describe.skipIf(!hasChatBackend)('AgentSession', { retry: TOOL_CALL_RETRY }, () 
   }, 90_000)
 
   test('turn timeout interrupts a turn instead of hanging', async () => {
-    // Tiny turn budget: the model cannot finish in time, so the turn must
-    // abort the in-flight (possibly stalled) provider read and emit a timeout
-    // rather than blocking until generation ends on its own. Regression guard
-    // for the parked-stream hang -- if it regressed, this would block until the
-    // suite timeout instead of resolving promptly.
     const agent = new AgentSession({ session, provider: CHAT_PROVIDER_KEY, model, timeout: 250 })
 
     const events: Array<AgentEvent<ChatProviderTypes>> = []
@@ -85,9 +78,7 @@ describe.skipIf(!hasChatBackend)('AgentSession', { retry: TOOL_CALL_RETRY }, () 
       })) {
         events.push(event)
       }
-    } catch {
-      // The agent rethrows the abort after emitting the timeout event.
-    }
+    } catch {}
 
     const types = events.map((e) => e.type)
     expect(types).toContain('timeout')

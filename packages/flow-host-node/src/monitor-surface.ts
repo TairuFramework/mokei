@@ -15,9 +15,7 @@ export function createMonitorSurface(
   function withdraw(tabKey: string, attemptID: string): void {
     try {
       presence.withdraw(tabKey, attemptID)
-    } catch {
-      // A broken channel must not prevent fallback or delivery cleanup.
-    }
+    } catch {}
   }
 
   function latestNotificationTab(tabs: Array<MonitorTabState>): MonitorTabState | undefined {

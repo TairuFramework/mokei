@@ -433,7 +433,6 @@ describe('ContextHost client elicitation', () => {
       dispose: () => server.dispose(),
     })
     await client.initialize()
-    // ContextServer does not type this notification yet: `2026-07-28` forbids it.
     const notify = server.notify.bind(server) as (method: string, params: unknown) => Promise<void>
     await notify('elicitation/complete', { elicitationId: 'elicitation-123' })
 

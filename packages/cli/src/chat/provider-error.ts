@@ -22,7 +22,6 @@ const KIND_HINT: Partial<Record<ProviderErrorKind, string>> = {
   timeout: 'try again, or raise the provider timeout',
 }
 
-/** One-line description of a provider failure, with a hint for what to do about it. */
 export function describeProviderError(error: ProviderError): string {
   const status = error.status != null ? ` (${error.status})` : ''
   const hint = KIND_HINT[error.kind]
@@ -34,7 +33,6 @@ function formatDelay(ms: number): string {
   return `${Math.round(ms / 100) / 10}s`
 }
 
-/** The transcript line for a retry, such as `rate limited — retrying in 4s (1/2)`. */
 export function retryNotice(event: AgentRetryEvent): string {
   const reason =
     event.error instanceof ProviderError

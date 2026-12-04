@@ -112,10 +112,6 @@ export const tracesGetParamsSchema = {
   additionalProperties: false,
 } as const satisfies Schema
 
-/**
- * A request span in another trace that called into this one: a span carrying
- * `mokei.context.trace_id` set to this trace's ID, such as a flow's tool call into a context.
- */
 export const traceCallSchema = {
   type: 'object',
   properties: {
@@ -124,7 +120,6 @@ export const traceCallSchema = {
     name: { type: 'string' },
     startTime: { type: 'number' },
     endTime: { type: 'number' },
-    /** `null` while the call is still open. */
     outcome: { type: ['string', 'null'], enum: ['ok', 'error', null] },
   },
   required: ['traceID', 'spanID', 'name', 'startTime', 'outcome'],
@@ -140,7 +135,6 @@ export const tracesGetResultSchema = {
     spans: { type: 'array', items: { anyOf: [storedSpanSchema, openSpanSchema] } },
     logs: { type: 'array', items: traceLogSchema },
     logsTruncated: { type: 'boolean' },
-    /** Calls into this trace from other traces, newest first. */
     calls: { type: 'array', items: traceCallSchema },
     callsTruncated: { type: 'boolean' },
   },
@@ -153,9 +147,7 @@ export const tracesLogsParamsSchema = {
   type: 'object',
   properties: {
     traceID: { type: 'string' },
-    /** Only logs recorded under this span. */
     spanID: { type: 'string' },
-    /** Only logs at or before this time (milliseconds), to page back from logs already held. */
     before: { type: 'number' },
     limit: { type: 'integer' },
     cursor: { type: 'string' },
@@ -169,9 +161,7 @@ export const tracesLogsResultSchema = {
   definitions: jsonDefinitions,
   type: 'object',
   properties: {
-    /** Newest first. */
     logs: { type: 'array', items: traceLogSchema },
-    /** Pass back to read the next, older page; absent on the last page. */
     cursor: { type: 'string' },
   },
   required: ['logs'],

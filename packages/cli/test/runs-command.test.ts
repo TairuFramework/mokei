@@ -85,7 +85,6 @@ async function writeJSON(value: unknown): Promise<string> {
   return file
 }
 
-/** Lets pending promise callbacks and subscription events run. */
 async function flush(times = 20) {
   for (let i = 0; i < times; i++) await new Promise((resolve) => setImmediate(resolve))
 }
@@ -231,7 +230,6 @@ test('followRun abort closes an open prompt, rejects and leaves the item pending
   const decline = vi.spyOn(memory.control.inbox, 'decline')
   const cancel = vi.spyOn(memory.control.inbox, 'cancel')
   const closed = vi.fn()
-  // A prompt blocked on user input that honours the signal, as the real prompts do.
   vi.mocked(promptForm).mockImplementation(
     (_item, options) =>
       new Promise((_resolve, reject) => {
@@ -335,7 +333,6 @@ test('followRun Esc leaves the item pending and keeps watching', async () => {
   })
   await vi.waitFor(() => expect(promptForm).toHaveBeenCalledTimes(1))
   await flush()
-  // Still watching: not re-prompted for the skipped item, and the item stays pending.
   expect(promptForm).toHaveBeenCalledTimes(1)
   expect(answer).not.toHaveBeenCalled()
   expect(await memory.control.inbox.list({ runID: 'r1' })).toHaveLength(1)
@@ -375,7 +372,6 @@ test('followRun non-interactive prints each change once and does not loop on a p
   expect(statuses[0]).toMatchObject({ runID: 'r1', state: 'input_required' })
   expect(statuses[0].pending).toHaveLength(1)
   expect(statuses.at(-1)).toMatchObject({ state: 'completed' })
-  // Each printed status differs from the one before it.
   for (let i = 1; i < lines.length; i++) expect(lines[i]).not.toBe(lines[i - 1])
 })
 

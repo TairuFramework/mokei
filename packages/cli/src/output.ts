@@ -61,7 +61,6 @@ export function formatInboxRow(item: InboxItem): Record<string, string> {
   }
 }
 
-/** Span tree indented by `parentSpanID` with durations in ms, followed by the logs. */
 export function formatTrace(trace: RunTrace): string {
   const lines: Array<string> = []
   const visit = (nodes: Array<SpanTreeNode>, depth: number) => {

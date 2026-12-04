@@ -251,7 +251,6 @@ describe('session elicitation across protocol revisions', () => {
         signal: expect.any(AbortSignal),
       })
       const calls = sent.filter((item) => item.method === 'tools/call')
-      // The initial call and the MRTR retry each declare the capability.
       expect(calls).toHaveLength(2)
       for (const call of calls) {
         expect(

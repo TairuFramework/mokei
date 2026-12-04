@@ -24,9 +24,7 @@ describe('SSEWriter', () => {
     let openGate!: () => void
     writer.deferLiveWritesUntil(new Promise<void>((resolve) => (openGate = resolve)))
 
-    // Replay bypasses the gate -- the resumption snapshot is written first.
     await writer.writeRawEvent({ id: 'r1', data: 'replay' })
-    // A live event submitted during replay must not reach the stream until the gate opens.
     const livePromise = writer.writeEvent({ data: 'live' })
     await Promise.resolve()
 
@@ -52,9 +50,6 @@ describe('SSEWriter', () => {
       onEvent: (event) => recorded.push(event),
     })
 
-    // A gate that never opens: models a live write held while the stream is superseded and closed
-    // before its replay finishes. The wire write is dropped, but the event must still be recorded
-    // so a later resumption can recover it.
     writer.deferLiveWritesUntil(new Promise<void>(() => {}))
     void writer.writeEvent({ data: 'held' })
     await Promise.resolve()
@@ -168,7 +163,6 @@ describe('SSEWriter', () => {
     await writer.writeEvent({ data: 'e4' })
     await writer.writeEvent({ data: 'e5' })
 
-    // Buffer size is 3, so only last 3 events should remain
     const events = writer.getEventsAfter('nonexistent')
     expect(events).toHaveLength(3)
     expect(events[0]).toEqual({ id: 'stream-6-3', data: 'e3' })
@@ -228,11 +222,6 @@ describe('SSEWriter', () => {
 })
 
 describe('SSEWriter teardown on a faulted stream', () => {
-  /**
-   * Collects anything Node reports as an unhandled rejection while `run` executes. The two
-   * macrotask turns matter: a rejection is only "unhandled" once a turn has passed with no
-   * handler attached, so asserting immediately would pass whatever the code does.
-   */
   async function unhandledDuring(run: () => void | Promise<void>): Promise<Array<unknown>> {
     const seen: Array<unknown> = []
     const onUnhandled = (reason: unknown): void => {
@@ -249,11 +238,6 @@ describe('SSEWriter teardown on a faulted stream', () => {
     return seen
   }
 
-  // `close()` is synchronous because every caller is a teardown path with nothing left to await,
-  // so the promise it starts is nobody's to handle. Closing an *errored* writable rejects, and
-  // every route into this method -- a client hanging up mid-stream, a stateless sink throwing
-  // after it settled -- is a route taken because something already went wrong. Uncaught, that is
-  // a process-level crash originating in cleanup code.
   test('close() on an errored stream raises no unhandled rejection', async () => {
     const writable = new WritableStream<string>({
       write() {
@@ -270,9 +254,6 @@ describe('SSEWriter teardown on a faulted stream', () => {
     expect(seen).toEqual([])
   })
 
-  // The rejection must not just be swallowed: without a logger, a genuinely diagnosable
-  // stream fault vanishes. This is the boundary described in the backlog note -- a faulted
-  // writer is constructible here even though `createSSEStream`'s own sink never throws.
   test('close() on an errored stream logs the rejection', async () => {
     const writable = new WritableStream<string>({
       write() {
@@ -294,8 +275,6 @@ describe('SSEWriter teardown on a faulted stream', () => {
     )
   })
 
-  // The ordinary path must still actually close the stream, or the guard above would be
-  // satisfied by a `close()` that quietly does nothing.
   test('close() still closes a healthy stream', async () => {
     let closed = false
     const writable = new WritableStream<string>({

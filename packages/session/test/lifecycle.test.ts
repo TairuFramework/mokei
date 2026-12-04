@@ -13,16 +13,12 @@ import { Session } from '../src/session.js'
 type FakeProviderTypes = ProviderTypes
 
 function hangingProvider(): ModelProvider<FakeProviderTypes> {
-  // Minimal provider: streamChat returns a StreamChatRequest (a Promise with
-  // .abort) that resolves to an empty stream only after abort.
   const makeRequest = (): StreamChatRequest<unknown, unknown> => {
     let abortFn: () => void = () => {}
     const promise = new Promise<ReadableStream<MessagePart<unknown, unknown>>>((resolve) => {
       abortFn = () => resolve(new ReadableStream({ start: (c) => c.close() }))
     })
     ;(promise as unknown as { abort: () => void }).abort = abortFn
-    // Partial mock: `Session.chat()` only ever calls `abort()` on the request, so the
-    // rest of the AbortController surface (`signal`) is deliberately not implemented.
     return promise as unknown as StreamChatRequest<unknown, unknown>
   }
   return {
@@ -49,14 +45,11 @@ describe('Session.chat active-request guard', () => {
 
     const chatA = session.chat(base).catch(() => 'A-done')
     await new Promise((r) => setTimeout(r, 5))
-    // B replaces A by aborting it.
     const chatB = session.chat({ ...base, abortActiveRequest: true }).catch(() => 'B-done')
     await new Promise((r) => setTimeout(r, 5))
 
-    // C must see B still active and be rejected.
     await expect(session.chat(base)).rejects.toThrow('already active')
 
-    // Cleanup: abort B.
     session.activeChatRequest?.abort()
     await Promise.all([chatA, chatB])
   })

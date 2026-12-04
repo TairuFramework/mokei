@@ -237,7 +237,6 @@ test('records calls into a trace and prunes them with either end', async () => {
     call('s2', 'flow-b', 'ctx', 20),
     call('s3', 'flow-a', 'other', 30),
   ])
-  // A re-recorded call replaces its row.
   await store.addCalls([{ ...call('s2', 'flow-b', 'ctx', 20), outcome: 'error' }])
   expect(await store.listCalls('ctx', 10)).toEqual([
     {
@@ -259,11 +258,9 @@ test('records calls into a trace and prunes them with either end', async () => {
   ])
   expect(await store.listCalls('ctx', 1)).toHaveLength(1)
   expect(await store.listCalls('ctx', 0)).toEqual([])
-  // Deleting the calling trace removes its calls into any trace.
   await store.deleteByTrace(['flow-a'])
   expect((await store.listCalls('ctx', 10)).map((entry) => entry.spanID)).toEqual(['s2'])
   expect(await store.listCalls('other', 10)).toEqual([])
-  // Retention keeps calls whose context trace is kept, and ages out the rest.
   await store.addCalls([call('s4', 'flow-c', 'kept', 5)])
   await store.deleteBefore(100, { keepTraceIDs: ['kept'] })
   expect(await store.listCalls('ctx', 10)).toEqual([])

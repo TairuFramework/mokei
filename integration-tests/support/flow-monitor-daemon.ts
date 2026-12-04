@@ -103,7 +103,6 @@ export async function startFlowMonitorDaemon() {
     clients.clear()
     if (current != null && current.exitCode == null && current.signalCode == null)
       current.kill('SIGTERM')
-    // Exiting is expected here, so wait independently of the startup liveness check.
     await poll(() => current == null || current.exitCode != null || current.signalCode != null, {
       timeoutMs: 15_000,
       intervalMs: 20,

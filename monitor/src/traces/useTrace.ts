@@ -13,14 +13,12 @@ import {
   toCall,
 } from './trace-merge.js'
 
-/** Logs fetched per "load older" page. */
 const OLDER_LOGS_PAGE = 500
 
 type TraceEvent = Extract<HostEvent, { type: 'span:start' | 'span:end' | 'log' | 'trace:summary' }>
 
 function applyEvent(state: TraceState, event: TraceEvent, traceID: string): TraceState {
   if (event.data.traceID !== traceID) {
-    // Another trace's request span calling into this one.
     if (event.type !== 'span:start' && event.type !== 'span:end') return state
     const call = toCall(event.data, traceID)
     return call == null ? state : applyCall(state, call)
@@ -45,7 +43,6 @@ export function useTrace(traceID: string | undefined): {
   notFound: boolean
   error: Error | undefined
   retry(): void
-  /** Fetches the page of logs before the oldest one held; clears `logsTruncated` at the start. */
   loadOlderLogs(): void
   loadingLogs: boolean
 } {
@@ -116,7 +113,6 @@ export function useTrace(traceID: string | undefined): {
         }
       } finally {
         if (!stopped) {
-          // Finish reconciliation in the same turn so settlement-time events apply live.
           pending = false
           buffered.length = 0
           setLoading(false)
@@ -128,7 +124,6 @@ export function useTrace(traceID: string | undefined): {
       loadingOlder = true
       setLoadingLogs(true)
       try {
-        // The first page starts at the oldest log held; later ones follow the cursor.
         const oldest = Math.min(...[...current.logs.values()].map((log) => log.timestamp))
         const result = await client.request('traces.logs', {
           param: {

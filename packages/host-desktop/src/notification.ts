@@ -28,17 +28,12 @@ export function defaultCreateBackend(appName: string) {
 }
 
 export type DesktopNotifyOptions = {
-  /** Aborts delivery and, once delivered, removes a notification that is still live. */
   signal?: AbortSignal
-  /** Notifications sharing a group replace each other (alerter only). */
   group?: string
-  /** Called at most once when the user clicks the notification (alerter only). */
   onClick?: () => void
 }
 export type DesktopNotifier = {
-  /** Resolves once the notification is delivered; a click is reported later through `onClick`. */
   notify(message: string, options?: DesktopNotifyOptions): Promise<void>
-  /** Aborts deliveries and removes live notifications. */
   dispose(): Promise<void>
 }
 
@@ -55,7 +50,6 @@ export function createDesktopNotifier(options: DesktopElicitOptions = {}): Deskt
   const backends = new Map<BackendName, DesktopBackend>()
   const disposal = new AbortController()
   const deliveries = new Set<Promise<unknown>>()
-  // Exits of notifications still showing after delivery
   const live = new Set<Promise<void>>()
   let disposing: Promise<void> | undefined
 
@@ -127,7 +121,6 @@ export function createDesktopNotifier(options: DesktopElicitOptions = {}): Deskt
   }
   function dispose(): Promise<void> {
     if (disposing == null) {
-      // Aborting the lifetime signal also removes notifications that are still live
       disposal.abort(new Error('Desktop notifier disposed'))
       disposing = (async () => {
         await settleAll(

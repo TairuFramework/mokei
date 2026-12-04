@@ -28,8 +28,6 @@ type SpawnContext = ChannelHandlerContext<BaseProtocol, 'spawn'>
 
 const { exporter } = useTestTracing()
 
-// Tejika owns socket permissions and pid ownership.
-
 describe('killChildren', () => {
   test('kills every tracked child and empties the map', async () => {
     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e9)'])
@@ -39,7 +37,7 @@ describe('killChildren', () => {
     killChildren(children)
 
     expect(children.size).toBe(0)
-    await exited // resolves only if the child was actually killed
+    await exited
   })
 })
 
@@ -62,8 +60,6 @@ describe('spawn handler child-exit cleanup', () => {
 
     const stops: Array<Record<string, unknown>> = []
     const events = client.createStream('events', { param: {} })
-    // StreamCall is also a Promise; events.close() rejects it with 'Close'.
-    // Attach a no-op catch so the expected teardown rejection stays silent.
     void events.catch(() => {})
     void (async () => {
       for await (const event of events.readable) {
@@ -73,8 +69,6 @@ describe('spawn handler child-exit cleanup', () => {
       }
     })()
 
-    // Spawn a child that exits immediately on its own. Discard the channel promise
-    // so the fire-and-forget close/dispose doesn't leave an unhandled rejection.
     client
       .createChannel('spawn', {
         param: { command: process.execPath, args: ['-e', 'process.exit(0)'] },
@@ -211,7 +205,6 @@ test('validates unsigned start requests before dispatch over the production sock
       '{"flow":"registered","definition":{},"input":7,"extra":"unexpected"}',
       '{"flow":"registered","input":7}',
       '{"flow":"registered","extra":"unexpected"}',
-      // JSON parsing preserves this as Infinity, which is not a JSON value.
       '{"flow":"registered","input":{"nested":[{"number":1e400}]}}',
     ]
     for (const [index, param] of malformed.entries()) {
@@ -219,7 +212,6 @@ test('validates unsigned start requests before dispatch over the production sock
         `{"header":{"typ":"JWT","alg":"none"},"payload":{"typ":"request","rid":"invalid-${index}","prc":"runs.start","prm":${param}}}\n`,
       )
     }
-    // Rejections travel the real socket; slow CI runners need more than the 1s default.
     await vi.waitFor(() => expect(responses).toHaveLength(malformed.length), { timeout: 10_000 })
     expect(responses.map(({ payload }) => payload.code)).toEqual(malformed.map(() => 'EK08'))
     expect(start).not.toHaveBeenCalled()
@@ -274,7 +266,6 @@ test('proxied traffic is forwarded unchanged', async () => {
     const reader = channel.readable.getReader()
     const response = await reader.read()
     reader.releaseLock()
-    // Redaction applies to what is observed (spans), never to the forwarded traffic.
     expect(response.value).toMatchObject({ result: { receivedToken: 't' } })
     expect(request.params.token).toBe('t')
   } finally {
@@ -285,10 +276,6 @@ test('proxied traffic is forwarded unchanged', async () => {
   }
 })
 
-/**
- * A child that answers each line it reads with a progress notification and never exits, so a
- * test can tell the proxy has forwarded a request by reading that notification back.
- */
 const ACK_CHILD =
   "require('node:readline').createInterface({input:process.stdin}).on('line', () => process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/progress',params:{progressToken:'ack',progress:1}})+'\\n')); setInterval(() => {}, 1e9)"
 
@@ -339,7 +326,6 @@ test('a types filter subscribes to those event types only', async () => {
     ),
   )
   await vi.waitFor(() => expect(events.listenerCount('run:state')).toBe(1))
-  // No listener at all for unrequested types, so the recorder builds no event for them.
   expect(events.listenerCount('span:start')).toBe(0)
   expect(events.listenerCount('log')).toBe(0)
   expect(events.listenerCount('context:stop')).toBe(1)
@@ -540,7 +526,6 @@ test('real Enkaku events stream disconnects at 2000 pending writes with a stalle
     })
     await vi.waitFor(() => expect(writer).toBeDefined())
     expect(writer?.desiredSize).toBe(1)
-    // Yield between events so only transport backpressure can accumulate pending writes.
     for (let index = 0; index < 2004 && writer?.desiredSize !== -1999; index++) {
       dispatch(index)
       await new Promise<void>((resolve) => setImmediate(resolve))
@@ -549,7 +534,6 @@ test('real Enkaku events stream disconnects at 2000 pending writes with a stalle
     expect(ended).toBe(false)
     dispatch(2004)
     await vi.waitFor(() => expect(ended).toBe(true))
-    // Resume transport reads to observe the protocol end message after disconnect.
     let message: HostServerMessage | undefined
     do {
       const result = await output.read()
@@ -610,7 +594,6 @@ test('daemon shutdown ends a proxied context root as stopped', async () => {
     const writer = proxy.writable.getWriter()
     await writer.write({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'pending' } })
     writer.releaseLock()
-    // The child's acknowledgement means the proxy forwarded (and traced) the request.
     const reader = proxy.readable.getReader()
     await reader.read()
     reader.releaseLock()
@@ -663,7 +646,6 @@ test('proxy transport errors end the context and open requests as lost', async (
   void pending.catch(() => {})
   try {
     input.enqueue({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'pending' } })
-    // The child's acknowledgement means the proxy forwarded (and traced) the request.
     await acknowledged
     input.error(failure)
     await expect(pending).rejects.toBe(failure)

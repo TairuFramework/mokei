@@ -43,21 +43,15 @@ export function getMokeiMeter(scope: string): Meter {
   return meterFactory(scope)
 }
 
-/**
- * Env opt-in only applies when `payloads` is unset or `'off'`, never over `'never'`; Node-free
- * env access.
- */
 export function resolveContentCapture(payloads: PayloadCapture | undefined): PayloadCapture {
   if (payloads !== undefined && payloads !== 'off') {
     return payloads
   }
-  // No Node types in this package; process is absent on React Native.
   const nodeGlobal = globalThis as { process?: { env?: Record<string, string | undefined> } }
   const value = nodeGlobal.process?.env?.[CONTENT_ENV_VAR]
   return value?.toLowerCase() === 'true' ? 'on' : 'off'
 }
 
-/** Ends `span` as failed. Under `capture: 'never'` the message text is dropped. */
 export function endSpanError(
   span: Span,
   errorType: string,
@@ -69,10 +63,6 @@ export function endSpanError(
   span.end()
 }
 
-/**
- * `error.type` of a thrown value: aborts are `cancelled`, errors with a specific name keep it,
- * everything else is `_OTHER`.
- */
 export function errorTypeOf(error: unknown): string {
   if (!(error instanceof Error)) return '_OTHER'
   if (error.name === 'AbortError') return 'cancelled'

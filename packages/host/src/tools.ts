@@ -25,10 +25,6 @@ export function getContextToolInfo(id: string): [string, string] {
   return [id.slice(0, index), id.slice(index + 1)]
 }
 
-/**
- * Merges a fresh tool list into a context's tools: each surviving tool keeps its
- * `enabled`/`allow` state by name, new tools are enabled, vanished tools are dropped.
- */
 export function mergeContextTools(
   key: string,
   previous: Array<ContextTool>,

@@ -11,7 +11,6 @@ import {
 import { useTestTracing } from './support/otel.js'
 
 const ENV_KEY = 'OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT'
-// Package has no Node types.
 const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } })
   .process.env
 const originalEnv = env[ENV_KEY]

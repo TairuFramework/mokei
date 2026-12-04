@@ -5,8 +5,6 @@ import { expect, test, vi } from 'vitest'
 
 import { createFileTokenStore } from '../src/oauth/file-store.js'
 
-// `rename` is spied (delegating to the real implementation by default) so a single test can
-// force it to fail once, without disturbing every other test's real filesystem behaviour.
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   return { ...actual, rename: vi.fn(actual.rename) }
@@ -25,7 +23,6 @@ test('persists tokens to disk, owner-only, and round-trips', async () => {
     const mode = (await stat(file)).mode & 0o777
     expect(mode).toBe(0o600)
   }
-  // no plaintext key names leaked beyond the token value structure is fine; just assert JSON parses
   JSON.parse(await readFile(file, 'utf8'))
 })
 
@@ -82,21 +79,18 @@ test('a top-level JSON array is treated as empty', async () => {
   expect(await store.get('anything')).toBeUndefined()
 })
 
-// The keyed queue must remain usable after its per-path entry drains.
 test('repeated sequential ops against the same path keep working after the tail entry is reclaimed', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'mokei-oauth-'))
   const file = join(dir, 'tokens.json')
   const store = createFileTokenStore(file)
 
   await store.set('k1', { accessToken: 'first', tokenType: 'Bearer' })
-  // Allow the keyed queue's drained entry to be reclaimed.
   await new Promise((r) => setTimeout(r, 0))
 
   await store.set('k2', { accessToken: 'second', tokenType: 'Bearer' })
   expect((await store.get('k1'))?.accessToken).toBe('first')
   expect((await store.get('k2'))?.accessToken).toBe('second')
 
-  // A later concurrent pair against the same path must still serialise correctly post-reclamation.
   await Promise.all([
     store.set('k3', { accessToken: 'third', tokenType: 'Bearer' }),
     store.set('k4', { accessToken: 'fourth', tokenType: 'Bearer' }),
@@ -122,13 +116,11 @@ test('the temp file is removed if rename fails, and the error propagates', async
   const leftoverTmp = entries.filter((name) => name.endsWith('.tmp'))
   expect(leftoverTmp).toEqual([])
 
-  // The store must still be usable afterwards (the mock only fails the one call).
   await store.set('https://mcp.example.com/mcp', { accessToken: 'b', tokenType: 'Bearer' })
   expect((await store.get('https://mcp.example.com/mcp'))?.accessToken).toBe('b')
 })
 
 test('a non-ENOENT read error propagates instead of being masked as empty', async () => {
-  // Point the store at a directory path so `readFile` throws EISDIR rather than ENOENT.
   const dir = await mkdtemp(join(tmpdir(), 'mokei-oauth-'))
   const dirAsFile = join(dir, 'a-directory')
   await mkdir(dirAsFile)

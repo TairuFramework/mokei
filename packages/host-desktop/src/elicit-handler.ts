@@ -22,7 +22,6 @@ export type DesktopElicitOptions = {
   platform?: NodeJS.Platform
   env?: Record<string, string | undefined>
   onUnsupported?: (reason: string) => void
-  /** Test seam: replaces adapter construction. */
   createBackend?: (name: BackendName, runner: Runner) => DesktopBackend
 }
 
@@ -33,10 +32,6 @@ export type DesktopElicitHandler = ((request: DesktopElicitRequest) => Promise<E
 const CANCEL: ElicitResult = { action: 'cancel' }
 const DECLINE: ElicitResult = { action: 'decline' }
 
-/**
- * An abort whose reason is a TaskInputWithdrawnError records the inbox entry as withdrawn;
- * the returned promise still rejects with that reason, and the caller that aborted owns the rejection.
- */
 export function createDesktopElicitHandler(
   options: DesktopElicitOptions = {},
 ): DesktopElicitHandler {
@@ -47,7 +42,6 @@ export function createDesktopElicitHandler(
   const { planSteps, showDialogs, notifyAdded, describeSource, disposal, dispose } =
     createDialogSurface(options)
 
-  /** Inbox path: adds a pending entry, starts a notification and returns the entry's answer. */
   function addToInbox(inbox: InputInbox, request: DesktopElicitRequest): Promise<ElicitResult> {
     if (isUrlMode(request.params)) {
       report(options.onUnsupported, URL_MODE_REASON)
@@ -61,7 +55,6 @@ export function createDesktopElicitHandler(
       )
       return Promise.resolve(CANCEL)
     }
-    // Promptable when the form maps to dialogs and a dialog backend can show every one of them
     const canPrompt = planSteps(request).ok
     const prompt = canPrompt
       ? (promptSignal: AbortSignal) => {
@@ -72,9 +65,7 @@ export function createDesktopElicitHandler(
         }
       : undefined
     const answer = inbox.add(request, { prompt })
-    // A disposed inbox or handler has rejected the request already; nobody needs the notification
     if (!request.signal.aborted && !inbox.disposed && !disposal.signal.aborted) {
-      // Delivery never holds up the answer; failures are reported by notifyAdded
       void notifyAdded(request, source)
     }
     return answer

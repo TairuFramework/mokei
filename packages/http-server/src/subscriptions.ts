@@ -13,11 +13,6 @@ import { createSSEStream, SSE_RESPONSE_HEADERS } from './sse-stream.js'
 import { SSEWriter } from './sse-writer.js'
 import { BAD_REQUEST_CODES } from './stateless.js'
 
-/**
- * Same classification `runStatelessExchange` applies (see `./stateless.ts`'s
- * `isEnvelopeFailure` for the full rationale) -- duplicated rather than imported because it is
- * not exported: this exchange is a fork, not a wrapper, of that one.
- */
 function isEnvelopeFailure(error: { code?: unknown; data?: unknown }): boolean {
   if (error.code === INVALID_PARAMS) {
     return (
@@ -31,55 +26,21 @@ function isEnvelopeFailure(error: { code?: unknown; data?: unknown }): boolean {
 
 export type SubscriptionExchangeParams = {
   message: ClientMessage
-  /** The `id` of the `subscriptions/listen` request being exchanged. */
   requestID: string | number | null
-  /**
-   * Builds the transport-isolated `ContextServer` for this exchange. Takes the factory-object
-   * form deliberately, with the minimal shape `ContextServer` accepts for this exchange:
-   * its isolated `transport`, the borrowed
-   * `subscriptionHub`, and the `connectionID` minted for it.
-   */
   createServer: (params: {
     transport: ServerTransport
     subscriptionHub: SubscriptionHub
     connectionID: string
   }) => ContextServer
-  /**
-   * The shared hub this exchange's throwaway server borrows. Owned, and disposed, by whoever
-   * drives the durable side of subscriptions -- this exchange only ever registers
-   * against it via the server it builds, never creates or tears it down itself.
-   */
   subscriptionHub: SubscriptionHub
   replayBufferSize: number
-  /**
-   * RN-safe id source (`@sozai/runtime`) this exchange mints its `connectionID` from. Defaults
-   * via `createRuntime()` when omitted; the handler threads its own instance through.
-   */
   runtime?: Partial<Runtime>
-  /**
-   * The incoming request's abort signal. As with `runStatelessExchange`, the client hanging up
-   * is this exchange's cancellation channel -- but here it is the *only* teardown trigger short
-   * of a graceful `complete()` on the subscription itself: there is no response timeout to fall
-   * back on (see `runSubscriptionExchange`'s own doc comment).
-   */
   signal?: AbortSignal
-  /**
-   * Called with this exchange's teardown function once it is running, and again with the same
-   * function when it ends, so the handler can track what is in flight and end it on shutdown.
-   */
   onStart?: (teardown: () => void) => void
   onEnd?: (teardown: () => void) => void
-  /** Optional logger (defaults to the `mokei:http-server` logger) */
   logger?: Logger
 }
 
-/**
- * Run `subscriptions/listen` on a transport-isolated server borrowing the shared hub.
- * Unlike `runStatelessExchange`, a listen has no response deadline: its ack is a
- * notification, while only graceful teardown (`hub.endAllGracefully()`) writes
- * the terminal response. Disconnects and write failures abort without a terminal;
- * they dispose the server and settle any pending response promise with 503.
- */
 export function runSubscriptionExchange(params: SubscriptionExchangeParams): Promise<Response> {
   const {
     message,
@@ -95,8 +56,6 @@ export function runSubscriptionExchange(params: SubscriptionExchangeParams): Pro
   } = params
 
   if (signal?.aborted) {
-    // The client is already gone: standing a server up for it would only create work to
-    // tear straight back down.
     return Promise.resolve(new Response(null, { status: 499 }))
   }
 
@@ -137,15 +96,8 @@ export function runSubscriptionExchange(params: SubscriptionExchangeParams): Pro
     sse?.close()
     try {
       controller.close()
-    } catch {
-      // Already closed by a concurrent finish(); nothing to release.
-    }
-    void server?.dispose().catch(() => {
-      // The exchange is over either way; a dispose failure has nobody to report to.
-    })
-    // Settle unconditionally, same rationale as `runStatelessExchange`: a caller awaiting the
-    // response promise must not hang forever when the exchange ends before anything was ever
-    // written -- the client hung up, or the handler was disposed, before the ack.
+    } catch {}
+    void server?.dispose().catch(() => {})
     settle(new Response(null, { status: 503 }))
     onEnd?.(finish)
   }
@@ -160,14 +112,9 @@ export function runSubscriptionExchange(params: SubscriptionExchangeParams): Pro
         const record = outgoing as unknown as Record<string, unknown>
         const isOwnResponse = requestID != null && record.id === requestID && !('method' in record)
 
-        // Held in a local: `sse` is a closure variable from an enclosing scope, which
-        // TypeScript will not keep narrowed across the assignment below.
         let writer = sse
         if (writer == null) {
           if (finished) {
-            // The exchange already tore down -- the client hung up or the handler was
-            // disposed -- and whoever was waiting on `response` has already gotten an answer.
-            // Building a fresh SSE stream here would create one nobody will ever read.
             return
           }
           if (isOwnResponse) {
@@ -197,9 +144,6 @@ export function runSubscriptionExchange(params: SubscriptionExchangeParams): Pro
         }
 
         await writer.writeEvent({ data: JSON.stringify(outgoing) })
-        // The terminal (own response) is the definitive end of the subscription: close the exchange
-        // so a standalone `endAllGracefully()` doesn't leak the borrower until handler shutdown.
-        // Ack/notifications carry a `method` and are never `isOwnResponse`; `finish()` is idempotent.
         if (isOwnResponse) {
           finish()
         }
@@ -208,8 +152,6 @@ export function runSubscriptionExchange(params: SubscriptionExchangeParams): Pro
         throw error
       }
     },
-    // A borrower disposes itself on writer failure, closing its transport's writer -- that reaches
-    // here, so finish the exchange (close the SSE body, settle the response).
     close() {
       finish()
     },
@@ -234,9 +176,6 @@ export function runSubscriptionExchange(params: SubscriptionExchangeParams): Pro
   }
 
   if (requestID == null) {
-    // An id-less frame -- unreachable for a real `subscriptions/listen` request, which always
-    // carries an id, but handled the same way `runStatelessExchange` handles a notification for
-    // consistency: acknowledged and discarded rather than left to hang.
     finish()
     return Promise.resolve(new Response(null, { status: 202 }))
   }

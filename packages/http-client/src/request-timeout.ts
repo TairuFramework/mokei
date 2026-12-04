@@ -1,16 +1,9 @@
 import type { FetchLike } from './transport.js'
 
-/**
- * Internal `RequestInit` field carrying a time-to-headers budget in milliseconds. The transport
- * tags its MCP POST and schema-refresh requests; the base fetch applies the timer per network
- * call, so an interactive sign-in inside a `fetchMiddleware` is never under it. A middleware keeps
- * the tag by spreading `init`.
- */
 export const REQUEST_TIMEOUT: unique symbol = Symbol('dev.mokei/request-timeout')
 
 export type TimedRequestInit = RequestInit & { [REQUEST_TIMEOUT]?: number }
 
-/** Thrown by the base fetch when a tagged request gets no response headers in time. */
 export class RequestTimeoutError extends Error {
   #timeout: number
 
@@ -20,23 +13,15 @@ export class RequestTimeoutError extends Error {
     this.#timeout = timeout
   }
 
-  /** The budget that elapsed, in milliseconds. */
   get timeout(): number {
     return this.#timeout
   }
 }
 
-/** The timeout tag of `init`, if any. */
 export function requestTimeoutOf(init: RequestInit | undefined): number | undefined {
   return (init as TimedRequestInit | undefined)?.[REQUEST_TIMEOUT]
 }
 
-/**
- * A signal aborted by any of `signals`, or with `timeoutReason` once `timeoutMs` elapses.
- * `clearTimer` stops only the timer: the link to `signals` stays, so a later cancellation still
- * reaches a streaming body. Built on `AbortController` and `setTimeout` alone (no
- * `AbortSignal.any` / `AbortSignal.timeout`, which React Native runtimes may lack).
- */
 export function linkSignals(
   signals: Array<AbortSignal | null | undefined>,
   timeoutMs?: number,
@@ -58,11 +43,6 @@ export function linkSignals(
   return { signal: controller.signal, clearTimer: () => clearTimeout(timer) }
 }
 
-/**
- * Wraps `fetch` so a request tagged with {@link REQUEST_TIMEOUT} fails with
- * {@link RequestTimeoutError} when headers take longer than the tag. Untagged requests pass
- * through unchanged.
- */
 export function withRequestTimeout(fetch: FetchLike): FetchLike {
   return async (url, init) => {
     const timeout = requestTimeoutOf(init)

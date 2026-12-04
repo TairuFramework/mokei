@@ -6,7 +6,6 @@ export type RegisteredFlowErrorParams = {
   message: string
 }
 
-/** A registered flow definition was rejected at registration time. */
 export class RegisteredFlowError extends Error {
   #flowID: string
   #issues: ReadonlyArray<FlowIssue>
@@ -22,7 +21,6 @@ export class RegisteredFlowError extends Error {
     return this.#flowID
   }
 
-  /** The blocking issues that rejected the flow. */
   get issues(): Array<FlowIssue> {
     return structuredClone([...this.#issues])
   }

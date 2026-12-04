@@ -31,8 +31,6 @@ export type UseSlashCommandsParams = {
   getLastErrorDetail: () => string | null
 }
 
-// Parses input and dispatches slash commands, leaving the actual UI state
-// (modals, transcript, the turn) to the callbacks ChatApp wires in.
 export function useSlashCommands(params: UseSlashCommandsParams): (raw: string) => Promise<void> {
   const {
     model,
@@ -99,12 +97,6 @@ export function useSlashCommands(params: UseSlashCommandsParams): (raw: string) 
               text: contexts.length === 0 ? 'no contexts' : `contexts: ${contexts.join(', ')}`,
             })
           } else if (sub === 'add') {
-            // `--protocol <version>` may lead the positional arguments, so a user can pin a
-            // server that would otherwise be probed. Defaults to `'auto'` to match
-            // `mokei inspect`: both point at arbitrary third-party servers, many of which
-            // serve `2025-11-25` only. Passed explicitly rather than left to the host, whose
-            // own default is `'auto'` too, so the CLI's attach path does not silently follow
-            // the host if that default ever changes.
             let positional = rest
             let protocolVersion: ProtocolVersion | 'auto' = 'auto'
             if (positional[0] === '--protocol' || positional[0] === '-p') {
@@ -145,7 +137,6 @@ export function useSlashCommands(params: UseSlashCommandsParams): (raw: string) 
               pushEntry({ kind: 'notice', variant: 'error', text: (err as Error).message })
             }
           } else if (sub === 'add-http') {
-            // Same leading `--protocol`/`-p` parsing as `add`.
             let positional = rest
             let protocolVersion: ProtocolVersion | 'auto' = 'auto'
             if (positional[0] === '--protocol' || positional[0] === '-p') {

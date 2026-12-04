@@ -3,7 +3,6 @@ import type { FromSchema, Schema } from '@sozai/schema'
 import { notification, request, result } from './rpc.js'
 import { primitiveSchemaDefinition } from './schema.js'
 
-// Form-based elicitation (original mode)
 export const elicitRequestFormParams = {
   properties: {
     message: {
@@ -42,7 +41,6 @@ export const elicitRequestFormParams = {
   type: 'object',
 } as const satisfies Schema
 
-// URL-based elicitation (new in 2025-11-25)
 export const elicitRequestURLParams = {
   properties: {
     elicitationId: {

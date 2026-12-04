@@ -1,7 +1,3 @@
-// Typechecks the published declarations as a consumer, with `skipLibCheck: false`.
-// Third-party declarations are checked too, but their errors are outside our control:
-// node-llama-cpp 3.19.0 ships a `.d.ts` that references a missing `LlamaOptions.tempDir`
-// and the untyped `async-retry`. Only errors outside node_modules fail the check.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'

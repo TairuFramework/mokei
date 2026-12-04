@@ -616,7 +616,6 @@ describe('TaskWaiter', () => {
       })
       const request = vi.fn(async (method: string) => {
         if (method === 'tasks/update') {
-          // The server accepts the answer and pushes the resumed task before replying.
           state.notify?.({ ...working, lastUpdatedAt: at(1) })
           return {}
         }
@@ -663,7 +662,6 @@ describe('TaskWaiter', () => {
         },
         fulfil: async () => ({ roots: [] }),
         validate: vi.fn(),
-        // Hold the poll until the dispatch path has re-read, so only that read can reach `working`.
         delay: () => rereadDone,
       })
       expect(await waiter.wait({ taskID: base.taskId })).toEqual(completed.result)

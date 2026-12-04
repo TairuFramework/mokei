@@ -8,10 +8,6 @@ import {
   type Response,
 } from '@mokei/context-protocol'
 
-/**
- * Checks a response carries a well-formed JSON-RPC error object, so a peer sending
- * `error: null` or an error missing its `code`/`message` is not read as one.
- */
 export function isErrorResponse(response: Response): response is ErrorResponse {
   if (!('error' in response)) {
     return false
@@ -25,7 +21,6 @@ export function isErrorResponse(response: Response): response is ErrorResponse {
   )
 }
 
-/** Same key as `TRANSPORT_FAILURE` in `@mokei/context-client`. */
 const TRANSPORT_FAILURE_KEY = Symbol.for('dev.mokei/transport-failure')
 
 export class RPCError extends Error {
@@ -35,7 +30,6 @@ export class RPCError extends Error {
       message: response.error.message,
       data: response.error.data,
     })
-    // A local transport brands the error body (not its `data`, which stays as the server sent it).
     const brand = (response.error as Record<PropertyKey, unknown>)[TRANSPORT_FAILURE_KEY]
     if (brand != null) {
       Object.defineProperty(error, TRANSPORT_FAILURE_KEY, { value: brand, enumerable: false })
@@ -44,9 +38,6 @@ export class RPCError extends Error {
   }
 
   #code: number
-  // `unknown`, not `Record<string, unknown>`: JSON-RPC says only that `error.data` is "defined
-  // by the Server", so a peer may put a string, a number, an array or `null` there. Narrowing it
-  // here would have made this class unable to carry what the wire schema now admits.
   #data?: unknown
 
   constructor(params: RPCErrorParams) {
@@ -90,9 +81,6 @@ export class RPCError extends Error {
 
 export type RPCErrorParams = { code: number; message: string; data?: unknown; cause?: unknown }
 
-/**
- * `cause` as an `RPCError`: itself, else an `INTERNAL_ERROR` with its message or `fallbackMessage`.
- */
 export function toRPCError(cause: unknown, fallbackMessage = 'Unknown error'): RPCError {
   if (cause instanceof RPCError) {
     return cause

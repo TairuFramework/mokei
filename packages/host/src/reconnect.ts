@@ -10,13 +10,9 @@ import {
 } from './errors.js'
 
 export type ReconnectOptions = {
-  /** Attempts before giving up (default 5). */
   maxAttempts?: number
-  /** First backoff delay, doubled after each failed attempt (default 250 ms, full jitter). */
   initialDelayMs?: number
-  /** Backoff delay cap (default 5 000 ms). */
   maxDelayMs?: number
-  /** How long a call waits at the gate during a reconnect (default 10 000 ms). */
   gateTimeoutMs?: number
 }
 
@@ -36,7 +32,6 @@ function withDefaults(options: ReconnectOptions): Required<ReconnectOptions> {
   }
 }
 
-/** Resolves an `add*Context` `reconnect` param to options, or `undefined` when reconnect is off. */
 export function resolveReconnectOptions(
   reconnect: boolean | ReconnectOptions | undefined,
 ): Required<ReconnectOptions> | undefined {
@@ -44,23 +39,17 @@ export function resolveReconnectOptions(
   return withDefaults(reconnect === true ? {} : reconnect)
 }
 
-/** Tells the host whether the network is reachable, so a reconnect waits instead of failing. */
 export type ContextConnectivity = {
   isOnline(): boolean | Promise<boolean>
   subscribe?(listener: (online: boolean) => void): () => void
 }
 
-/** One generation of a context: a client and what tears it down. */
 export type HostedContextParts = {
   client: ContextClient
   disposer: Disposer
   transport?: HTTPTransport
 }
 
-/**
- * Builds a fresh, non-interactive generation of a context. Throwing a
- * {@link ReconnectDeclinedError} gives up on the loss at once.
- */
 export type ContextFactory = () => Promise<HostedContextParts>
 
 export type ReconnectEvents = {
@@ -70,19 +59,13 @@ export type ReconnectEvents = {
 }
 
 export type ReconnectHooks = {
-  /**
-   * Swaps the candidate in when the registration is still current. Returns `null` when it is
-   * not (the controller then disposes the candidate), else whether the tool list changed.
-   */
   commit(
     parts: HostedContextParts,
     tools: Array<Tool>,
     generation: number,
     attempt: number,
   ): { toolsChanged: boolean } | null
-  /** The reconnect gave up: emit `context:failed`, then remove the context. */
   fail(error: Error): void
-  /** Detaches and disposes the lost generation. Runs synchronously inside `lose()`. */
   quiesce(error: Error): void
   emit<N extends keyof ReconnectEvents>(name: N, payload: ReconnectEvents[N]): void
 }
@@ -97,7 +80,6 @@ export type ReconnectControllerParams = {
 
 export type WaitForGateParams = {
   signal?: AbortSignal
-  /** Absolute time (`Date.now()` scale) after which the wait fails. */
   deadline: number
 }
 
@@ -114,7 +96,6 @@ function createGate(): Gate {
     resolve = res
     reject = rej
   })
-  // A gate nobody waits on must not surface as an unhandled rejection.
   promise.catch(() => {})
   return { promise, resolve, reject }
 }
@@ -123,14 +104,12 @@ function toError(cause: unknown): Error {
   return cause instanceof Error ? cause : new Error(String(cause))
 }
 
-/** An attempt failure that a retry cannot fix without a sign-in. */
 function isAuthFailure(error: unknown): boolean {
   if (error instanceof AuthRequiredError) return true
   const failure = transportFailureOf(error)
   return failure?.kind === 'auth-required' || (failure?.kind === 'http' && failure.status === 401)
 }
 
-/** Resolves after `ms`, or as soon as `signal` aborts. Never rejects. */
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve()
@@ -146,11 +125,6 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-/**
- * Per-registration reconnect state for one context: whether it is armed, the current
- * generation, the call gate and the attempt loop. The host owns the registration; the
- * controller tells it when to swap (`commit`), give up (`fail`) or tear down (`quiesce`).
- */
 export class ReconnectController {
   #key: string
   #options: Required<ReconnectOptions>
@@ -179,7 +153,6 @@ export class ReconnectController {
         jitter: true,
       },
     }
-    // Invalid options fail the add, not the first reconnect.
     assertRetryPolicy(this.#policy)
     this.#factory = params.factory
     this.#connectivity = params.connectivity
@@ -202,15 +175,10 @@ export class ReconnectController {
     return this.#options.gateTimeoutMs
   }
 
-  /** Enables reconnect; called once `setup()` commits tools on the current registration. */
   arm(): void {
     if (!this.#aborted) this.#armed = true
   }
 
-  /**
-   * Reports that `generation`'s client is gone. Ignored unless armed and connected on that
-   * generation (a second report for a lost generation, or one during a reconnect, is a no-op).
-   */
   lose(generation: number, error: Error): void {
     if (
       !this.#armed ||
@@ -229,11 +197,6 @@ export class ReconnectController {
     void this.#run(this.#generation, error, loop.signal)
   }
 
-  /**
-   * Waits until the context is connected. Fails with the signal's reason on abort, and with
-   * {@link ContextUnavailableError} on timeout (`min(gateTimeoutMs, deadline)`) or when the
-   * context is removed or gives up.
-   */
   async waitForGate(params: WaitForGateParams): Promise<void> {
     const { signal, deadline } = params
     if (signal?.aborted) throw signal.reason
@@ -262,11 +225,9 @@ export class ReconnectController {
       clearTimeout(timer)
       if (onAbort != null) signal?.removeEventListener('abort', onAbort)
     }
-    // The abort wins a race with the gate opening.
     if (signal?.aborted) throw signal.reason
   }
 
-  /** Stops for good: ends the loop, disposes any candidate and fails gate waiters. */
   abort(reason: Error): void {
     if (this.#aborted) return
     this.#aborted = true
@@ -320,7 +281,6 @@ export class ReconnectController {
         this.#gate = undefined
         gate?.resolve()
         this.#hooks.emit('context:reconnected', { key: this.#key, attempts: attempt })
-        // `context:reconnected` listeners run synchronously and may have removed the context.
         if (committed.toolsChanged && this.#owns(generation)) {
           this.#hooks.emit('tools:changed', { key: this.#key })
         }
@@ -334,7 +294,6 @@ export class ReconnectController {
           return
         }
         if (isAuthFailure(cause)) {
-          // Consumers see why it ended as one type, whatever layer reported the 401.
           this.#giveUp(
             cause instanceof AuthRequiredError
               ? cause
@@ -375,7 +334,6 @@ export class ReconnectController {
     }
   }
 
-  /** Waits until connectivity reports online, without limit. Returns early on abort. */
   async #waitOnline(attempt: number, signal: AbortSignal): Promise<void> {
     const connectivity = this.#connectivity
     if (connectivity == null || signal.aborted) return
@@ -399,11 +357,9 @@ export class ReconnectController {
             if (online) done()
           })
         } catch {
-          // A throwing hook counts as online.
           done()
           return
         }
-        // Checked after subscribing so a change in between is not missed.
         void this.#isOnline().then((online) => {
           if (online) done()
         })
@@ -411,9 +367,7 @@ export class ReconnectController {
     } finally {
       try {
         unsubscribe?.()
-      } catch {
-        // Best-effort.
-      }
+      } catch {}
     }
   }
 }

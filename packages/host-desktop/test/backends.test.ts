@@ -78,7 +78,6 @@ describe('alerter', () => {
   const json = (activationType: string, activationValue?: string) =>
     result({ stdout: JSON.stringify({ activationType, activationValue }) })
 
-  // `--json` output captured from alerter 26.5 on macOS.
   const captured = {
     replied: `{
   "activationAt" : "2026-09-30 17:43:52 +0100",
@@ -184,7 +183,6 @@ describe('alerter', () => {
     ).toEqual(dash)
     expect(alerterCanShow({ ...confirm, title: '-T' })).toEqual(dash)
     expect(alerterCanShow({ ...confirm, text: '--sender' })).toEqual(dash)
-    // A dash inside a value, or in a later label of the actions list, is not an option
     expect(alerterCanShow({ ...text, default: 'a-b' })).toEqual({ ok: true })
     expect(
       alerterCanShow({ ...choice, choices: [...choices, { value: 'c', label: '-c' }] }),
@@ -313,7 +311,6 @@ describe('alerter', () => {
     expect(signals[0]?.aborted).toBe(false)
     lifetime.abort(new Error('Settled'))
     expect(signals[0]?.aborted).toBe(true)
-    // `closed` settles without rejecting once the killed process has exited
     await expect(delivered?.closed).resolves.toBeUndefined()
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(onClick).not.toHaveBeenCalled()
@@ -619,7 +616,6 @@ describe('leading dash values', () => {
       25,
     )
     const tail = args.slice(args.indexOf('--') + 1)
-    // Title, text, default label and the one choice label
     expect(tail).toEqual([v, v, v, v])
     expect(args.slice(0, args.indexOf('--')).includes(v)).toBe(false)
   })
@@ -638,8 +634,6 @@ describe('leading dash values', () => {
     expect(args).toEqual(['--app-name', 'mokei', '--', v, v])
   })
 
-  // zenity 4 passes entry --text through g_strcompress and mnemonic parsing, and list --text
-  // through g_strcompress and Pango markup; titles, column headers and rows are plain text.
   const Special = 'a & b < c > d _e \\f "g" \'h\''
 
   test('zenity escapes entry --text for g_strcompress and mnemonics', () => {

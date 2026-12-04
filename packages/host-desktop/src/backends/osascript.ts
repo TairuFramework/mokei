@@ -13,10 +13,6 @@ import {
   unexpectedExit,
 } from './types.js'
 
-// Fixed AppleScript per kind. Every user string arrives through `argv`, never in the source.
-// argv for text/confirm: title, text, default, native timeout seconds.
-// argv for choice: title, text, default label, then one item per choice label.
-// Output: `gave up:<bool>` then the answer on following lines, or `false` for a dismissed list.
 export const OSASCRIPT_ASK_SCRIPTS: Record<AskKind, string> = {
   text: [
     'on run argv',
@@ -41,7 +37,6 @@ export const OSASCRIPT_ASK_SCRIPTS: Record<AskKind, string> = {
   ].join('\n'),
 }
 
-// argv: title, message, subtitle, "1" when a sound is wanted.
 export const OSASCRIPT_NOTIFY_SCRIPT: string = [
   'on run argv',
   'if (item 4 of argv) is "1" then',

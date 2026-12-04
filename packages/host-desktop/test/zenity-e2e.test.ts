@@ -20,11 +20,6 @@ const REQUESTS: Array<AskRequest> = [
   },
 ]
 
-/**
- * Waits for the zenity window, gives it the X input focus (xvfb runs no window manager), then
- * sends the keys through XTEST. `alt+o` is the `_OK` button mnemonic, so it answers a list
- * wherever the focus is inside the dialog.
- */
 function answerWithKeys(keys: Array<string>): Promise<unknown> {
   return run(
     'xdotool',
@@ -44,13 +39,11 @@ function answerWithKeys(keys: Array<string>): Promise<unknown> {
   )
 }
 
-// CI only: real zenity and xdotool under xvfb (see .github/workflows/build-test.yml)
 describe.runIf(process.env.DESKTOP_E2E)('zenity end to end', () => {
   const runner = createRunner()
   const backend = createZenityBackend(runner)
 
   function ask(request: AskRequest, timeoutMs: number): Promise<AskResult> {
-    // Fails clearly instead of comparing an undefined result
     expect(backend.ask, 'zenity backend must implement ask').toBeTypeOf('function')
     const call = backend.ask as NonNullable<typeof backend.ask>
     return call(request, { timeoutMs, signal: new AbortController().signal })
@@ -63,7 +56,6 @@ describe.runIf(process.env.DESKTOP_E2E)('zenity end to end', () => {
   test.each(REQUESTS)(
     'an unanswered $kind dialog times out',
     async (request) => {
-      // 6 s runner budget gives a 1 s native zenity timeout
       const result = await ask(request, 6_000)
       expect(result).toEqual({ status: 'timeout' })
     },
@@ -77,12 +69,10 @@ describe.runIf(process.env.DESKTOP_E2E)('zenity end to end', () => {
   }
 
   test('a text entry answered with typed text', async () => {
-    // The entry takes the initial focus and activates the default OK response on Return
     const result = await answer({ kind: 'text', title: 'mokei e2e', text: 'Type something' }, [
       'type',
       '--delay',
       '50',
-      // Without --args, type takes every remaining argument as text
       '--args',
       '1',
       'hello e2e',

@@ -12,7 +12,6 @@ export type FlowTraceIndex = {
 }
 
 export type FlowTraceStoreParams = {
-  // Resolve against the transaction provider so all three stores commit atomically.
   index?: (provider: StoreProvider) => FlowTraceIndex | Promise<FlowTraceIndex>
 }
 
@@ -26,7 +25,6 @@ export function createFlowTraceStore(
       return index == null ? [] : index.listActiveIDs()
     },
     async addSpans(spans) {
-      // Mokei's unknown attribute values cross the boundary as persisted JSON.
       const stored = JSON.parse(JSON.stringify(spans)) as Array<StoredSpan>
       await (await getTelemetryStore(provider)).addSpans(stored)
     },

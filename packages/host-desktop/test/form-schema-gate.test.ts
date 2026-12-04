@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type FieldPlan, type FormParams, planForm } from '../src/form.js'
 import { createInputInbox, InboxAnswerInvalidError } from '../src/inbox.js'
 
-// Counts compiles made by any validator cache
 const createValidator = vi.hoisted(() => vi.fn())
 
 vi.mock('@sozai/schema', async (importOriginal) => {
@@ -49,7 +48,6 @@ function bad(schema: unknown, answer: string): string | null {
 }
 
 let uniqueKey = 0
-/** A schema no earlier test compiled, so the cache cannot already hold it. */
 function fresh(extra: Record<string, unknown> = {}): Record<string, unknown> {
   uniqueKey += 1
   return { type: 'string', maxLength: 1000 + uniqueKey, ...extra }

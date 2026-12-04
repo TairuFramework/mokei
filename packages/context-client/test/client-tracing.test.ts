@@ -997,7 +997,6 @@ test('binding protocol version and network are read into span attributes', () =>
   })
 })
 test('no-op tracer computes no attributes', () => {
-  // beforeEach re-registers the test provider.
   trace.disable()
   const getProtocolVersion = vi.fn(() => '2026-07-28')
   const exchange = createExchangeTracer(() => ({ ...binding(), getProtocolVersion })).startOutgoing(

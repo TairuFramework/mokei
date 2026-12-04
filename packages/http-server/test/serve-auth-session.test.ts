@@ -184,7 +184,6 @@ describe('2025-11-25 session auth', () => {
     const del = await fetch(url, { method: 'DELETE', headers: headers('bob', sessionID) })
     expect(del.status).toBe(404)
 
-    // The owner still has a working session.
     await readResult(await callTool(url, 'alice-write', sessionID, 2))
     expect(seen).toHaveLength(1)
     expect(seen[0]?.subject).toBe('alice')

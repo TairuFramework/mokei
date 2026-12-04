@@ -1,17 +1,3 @@
-/**
- * `subscriptions/listen` interop (SEP-1391 / SEP-2575, `2026-07-28`) in both
- * client/server directions over stdio and Streamable HTTP.
- *
- * Two SDK clients can both mint `listen:0`; the stateless HTTP hub must key
- * subscriptions by `(connectionID, subscriptionID)` to avoid cross-delivery.
- * On HTTP, `createMcpHandler.notify` publishes through its shared bus and
- * `handler.close()` writes terminals. On stdio, `serveStdio` routes the pinned
- * server's notifications; closing fixture stdin writes the terminal.
- *
- * Mokei-client rows tap wire frames to verify terminal subscription ids,
- * since a graceful result has no client-side event. SDK-client rows assert
- * its public `McpSubscription` filter, notifications, and `closed` result.
- */
 import {
   type Client,
   type ResourceUpdatedNotificationParams,
@@ -36,7 +22,6 @@ import {
 } from '../support/interop/servers.ts'
 import { EMIT_TOOL_NAME, WATCHED_URI } from '../support/interop/subscriptions-fixture.ts'
 
-/** A frame the SDK server wrote to a listen stream, decoded from whichever transport carried it. */
 type WireFrame = {
   id?: string | number
   method?: string
@@ -44,18 +29,10 @@ type WireFrame = {
   params?: { _meta?: Record<string, unknown> }
 }
 
-/** The graceful terminal listen results seen on the wire (a `result` carrying a subscription id). */
 function terminalFrames(frames: ReadonlyArray<WireFrame>): Array<WireFrame> {
   return frames.filter((frame) => frame.result?._meta?.[META_SUBSCRIPTION_ID] != null)
 }
 
-/**
- * The per-transport seams the shared body drives. `emit` triggers exactly one
- * `notifications/resources/updated` for {@link WATCHED_URI} and one
- * `notifications/resources/list_changed`; `gracefulTeardown` triggers the server-side graceful
- * close that writes the terminal listen result; `frames` returns the listen-stream frames tapped so
- * far.
- */
 type SubscriptionHarness = {
   client: ContextClient
   emit: () => Promise<void>
@@ -64,13 +41,6 @@ type SubscriptionHarness = {
   dispose: () => Promise<void>
 }
 
-/**
- * Wrap `globalThis.fetch`, teeing the SSE body of every `subscriptions/listen` POST and parsing its
- * frames into `frames`. Restores the original `fetch` on `restore`.
- *
- * Patching a global is safe only because vitest runs the tests within a file serially (the same
- * reasoning `interop-sdk-server.test.ts`'s `captureFetch` relies on).
- */
 function captureListenFrames(): { frames: Array<WireFrame>; restore: () => void } {
   const frames: Array<WireFrame> = []
   const original = globalThis.fetch
@@ -101,18 +71,13 @@ function captureListenFrames(): { frames: Array<WireFrame>; restore: () => void 
               if (json.length > 0) {
                 try {
                   frames.push(JSON.parse(json) as WireFrame)
-                } catch {
-                  // A non-JSON data line (there are none in this fixture's frames) is ignored.
-                }
+                } catch {}
               }
             }
             index = buffer.indexOf('\n')
           }
         }
-      } catch {
-        // The client aborting the listen fetch (a superseded generation, or dispose) errors this
-        // tee branch; there is nothing left to capture.
-      }
+      } catch {}
     })()
     return new Response(toClient, {
       status: response.status,
@@ -140,13 +105,9 @@ const ROWS: ReadonlyArray<TransportRow> = [
       const spawned = await spawnMokeiStdioSubscriptionClient(SDK_STDIO_SERVER_SUBSCRIPTIONS_PATH)
       return {
         client: spawned.client,
-        // The pinned stdio instance emits both notifications; `serveStdio` reroutes them onto the
-        // open subscription. Reaching the tool at all requires the earlier `subscribeResource` to
-        // have opened the listen the notifications are delivered on.
         emit: async () => {
           await spawned.client.callTool({ name: EMIT_TOOL_NAME, arguments: {} })
         },
-        // Closing the child's stdin is what the entry turns into a graceful `serveStdio` teardown.
         gracefulTeardown: async () => {
           spawned.endInput()
         },
@@ -167,8 +128,6 @@ const ROWS: ReadonlyArray<TransportRow> = [
           httpServer.notify.resourceUpdated(WATCHED_URI)
           httpServer.notify.resourcesChanged()
         },
-        // `handler.close()` runs the listen router's `closeAll()`, writing the graceful terminal
-        // result to each open stream before ending it.
         gracefulTeardown: () => httpServer.closeHandler(),
         frames: () => capture.frames,
         dispose: async () => {
@@ -195,13 +154,9 @@ describe.each(ROWS)('mokei subscriptions client against the SDK v2 server $name'
     harness = await row.setup()
     const { client } = harness
 
-    // The server advertises resource subscriptions; without it mokei never opens a listen.
     const discovered = await client.discover()
     expect(discovered.capabilities.resources).toMatchObject({ subscribe: true, listChanged: true })
 
-    // Subscribe: resolves once the server acknowledges, and the honoured filter it echoed back is
-    // exactly the requested one -- the listChanged bits the server advertises plus the watched URI.
-    // Asserting the whole filter (not a subset) is what proves the server HONOURED the request.
     await client.subscribeResource({ uri: WATCHED_URI })
     expect(client.subscriptionFilter).toEqual({
       toolsListChanged: true,
@@ -210,9 +165,6 @@ describe.each(ROWS)('mokei subscriptions client against the SDK v2 server $name'
       resourceSubscriptions: [WATCHED_URI],
     })
 
-    // Arm every delivery path before triggering: the client-wide `resourceUpdated` event, the
-    // per-URI `onResourceUpdated` listener (which also carries the subscription id we cross-check
-    // the terminal against), and the `resourcesListChanged` event.
     const resourceUpdatedEvent = client.events.once('resourceUpdated')
     const listChangedEvent = client.events.once('resourcesListChanged')
     let deliveredSubscriptionID: unknown
@@ -229,15 +181,10 @@ describe.each(ROWS)('mokei subscriptions client against the SDK v2 server $name'
     expect(await resourceUpdatedEvent).toEqual({ uri: WATCHED_URI })
     await perUriDelivered
     await listChangedEvent
-    // The delivered notification carried the active subscription's id in its `_meta`.
     expect(
       typeof deliveredSubscriptionID === 'string' || typeof deliveredSubscriptionID === 'number',
     ).toBe(true)
 
-    // Graceful teardown: the SDK server writes the terminal listen result, which carries no
-    // client-side event, so assert it on the wire. Exactly one subscription is open (the promoted
-    // generation retired its predecessor), and its terminal `result._meta` names the same
-    // subscription id the delivered notifications carried.
     await harness.gracefulTeardown()
     const timeoutMs = 5_000
     const terminals = await poll(
@@ -257,17 +204,9 @@ describe.each(ROWS)('mokei subscriptions client against the SDK v2 server $name'
   })
 })
 
-/**
- * The other direction: the official SDK v2 CLIENT against mokei's `subscriptions/listen`
- * SERVER, over stdio (`subscriptions: true`, mokei owns the hub) and stateless Streamable HTTP
- * (`createMokeiSubscriptionConfig` served with a durable hub each per-POST server borrows).
- */
 type MokeiServerHarness = {
   client: Client
-  /** Triggers exactly one `notifications/resources/updated` for {@link WATCHED_URI} and one
-   * `notifications/resources/list_changed`. */
   emit: () => Promise<void>
-  /** Triggers the server-side graceful close that writes the terminal listen result. */
   gracefulTeardown: () => Promise<void>
   dispose: () => Promise<void>
 }
@@ -293,9 +232,6 @@ const MOKEI_SERVER_ROWS: ReadonlyArray<MokeiServerRow> = [
         emit: async () => {
           await client.callTool({ name: EMIT_TOOL_NAME, arguments: {} })
         },
-        // `StdioClientTransport#close()` ends the child's stdin before ever signalling it, which
-        // `mokei-stdio-server-subscriptions.ts` turns into a graceful `ContextServer#dispose()` --
-        // flushing the terminal listen result before the process actually exits.
         gracefulTeardown: () => client.close(),
         dispose: () => client.close(),
       }
@@ -337,9 +273,6 @@ describe.each(MOKEI_SERVER_ROWS)('SDK v2 client against the mokei server $name',
     harness = await row.setup()
     const { client } = harness
 
-    // The server advertises resource subscriptions; without it the SDK client would refuse to
-    // open a listen at all (`listen()` itself does not gate on the capability, but a real
-    // consumer would check this the same way the mokei-client rows do on the other side).
     expect(client.getServerCapabilities()?.resources).toMatchObject({
       subscribe: true,
       listChanged: true,
@@ -360,8 +293,6 @@ describe.each(MOKEI_SERVER_ROWS)('SDK v2 client against the mokei server $name',
       resourceSubscriptions: [WATCHED_URI],
       resourcesListChanged: true,
     })
-    // The whole filter, not a subset: mokei echoes `params.notifications` back verbatim (no
-    // capability-based narrowing), so an exact match is what proves the request was honoured.
     expect(subscription.honoredFilter).toEqual({
       resourceSubscriptions: [WATCHED_URI],
       resourcesListChanged: true,
@@ -372,24 +303,11 @@ describe.each(MOKEI_SERVER_ROWS)('SDK v2 client against the mokei server $name',
     expect(await resourceUpdated).toMatchObject({ uri: WATCHED_URI })
     await listChanged
 
-    // Graceful teardown: mokei writes the terminal listen result (a JSON-RPC RESULT response for
-    // the listen request's own id), which the SDK client's transport-level demux recognizes and
-    // settles `closed` to `'graceful'` -- no wire tap needed, unlike the mokei-client rows above.
     await harness.gracefulTeardown()
     expect(await subscription.closed).toBe('graceful')
   })
 })
 
-/**
- * THE key case: two concurrent SDK v2 clients, both minting the same JSON-RPC request id for their
- * `subscriptions/listen` (`Client#listen`'s own `` `listen:${this._nextListenId++}` `` counter --
- * each fresh `Client` instance's FIRST listen call is `listen:0`), against ONE mokei
- * stateless-HTTP server with a durable hub. Every `subscriptions/listen` POST on `2026-07-28` is
- * served by its own transport-isolated per-POST `ContextServer` that borrows the durable hub and
- * mints its own `connectionID` (`runSubscriptionExchange`) -- so this is exactly two subscriptions
- * sharing one `subscriptionID` value under two different `connectionID`s, the case the hub's
- * `Map<connectionID, Map<subscriptionID, …>>` keying (`createSubscriptionHub`) exists for.
- */
 describe('two SDK v2 clients sharing a JSON-RPC request id (stateless HTTP, durable hub)', () => {
   test('each subscriber receives exactly its own delivery — no cross-delivery, no duplication', async () => {
     let httpServer: MokeiSubscriptionsHTTPServer | null = null
@@ -418,27 +336,20 @@ describe('two SDK v2 clients sharing a JSON-RPC request id (stateless HTTP, dura
         })
       })
 
-      // Overlapping filters: both watch the same URI, so one emission matches both.
       const filter = { resourceSubscriptions: [WATCHED_URI] }
       const subscriptionA = await clientA.listen(filter)
       const subscriptionB = await clientB.listen(filter)
 
-      // Emit ONE `resourceUpdated` matching both filters.
       httpServer.notify.resourceUpdated(WATCHED_URI)
 
       await firstA
       await firstB
 
-      // Exactly one copy each: no duplication (a second copy on its own stream) and no
-      // cross-delivery (the other client's copy) from this single emission.
       expect(receivedA).toHaveLength(1)
       expect(receivedB).toHaveLength(1)
       expect(receivedA[0]).toMatchObject({ uri: WATCHED_URI })
       expect(receivedB[0]).toMatchObject({ uri: WATCHED_URI })
 
-      // Both notifications carry the SAME subscription id -- proof the two subscriptions really do
-      // share one `subscriptionID` (not that the test accidentally picked distinct ones) and still
-      // route correctly to their own stream, distinguished only by the per-POST `connectionID`.
       expect(receivedA[0]?._meta?.[SUBSCRIPTION_ID_META_KEY]).toBe('listen:0')
       expect(receivedB[0]?._meta?.[SUBSCRIPTION_ID_META_KEY]).toBe('listen:0')
 

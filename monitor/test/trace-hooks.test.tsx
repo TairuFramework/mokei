@@ -574,7 +574,6 @@ test('spans from other traces that call into the selected trace become live call
     endTime: 130,
     outcome: 'ok',
   })
-  // An unrelated span from another trace changes nothing.
   const before = hook.result.current.state
   env.emit({ type: 'span:start', meta, data: { ...open, traceID: 'other', spanID: 'x' } })
   expect(hook.result.current.state).toBe(before)

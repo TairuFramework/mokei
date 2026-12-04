@@ -18,7 +18,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createHTTPHandler, type HTTPHandler, type HTTPHandlerParams } from '../src/handler.js'
 import { mcpHeaders } from './mcp-headers.js'
 
-/** The real `EVENTS` registry entry: `events/stream` is the streaming method under test. */
 const STREAM_METHOD = 'events/stream'
 
 const META = {
@@ -31,7 +30,6 @@ type Opened = { stream: ExtensionStream; signal: AbortSignal }
 
 type StreamContext = { handler: HTTPHandler; nextOpened: () => Promise<Opened> }
 
-/** Test Events extension: `events/stream` hands its stream to the test; `attachHub` is spied. */
 function createExtension(overrides: Partial<ServerExtension> = {}) {
   const opened: Array<Opened> = []
   const waiters: Array<(value: Opened) => void> = []
@@ -84,7 +82,6 @@ function setup(
   const servers: Array<ContextServer> = []
   const handler: HTTPHandler = createHTTPHandler({
     subscriptionHub: hub,
-    // Short: a stream outliving it shows no stateless deadline applies.
     statelessTimeoutMs: 50,
     createServer: ({ transport, subscriptionHub, connectionID }) => {
       const server = new ContextServer({
@@ -213,9 +210,6 @@ function raceTimeout<T>(promise: Promise<T>, ms: number): Promise<T | 'timeout'>
   ])
 }
 
-/**
- * Starts a stream POST; `response` settles on the first write, so write or end before awaiting it.
- */
 async function openStream(
   context: StreamContext,
   id: string | number,
@@ -479,7 +473,6 @@ describe('streaming extension methods on shutdown', () => {
 
   test('a stream server whose dispose rejects does not fail shutdown', async () => {
     const context = setup()
-    // A session, whose server only the `sessions.dispose()` after the stream servers disposes.
     const initialized = await context.handler.handleRequest(initializeRequest())
     expect(initialized.status).toBe(200)
     const session = context.servers.at(-1) as ContextServer

@@ -28,7 +28,6 @@ const DISPOSED_MESSAGE = 'Desktop elicit handler disposed'
 const CANCEL: ElicitResult = { action: 'cancel' }
 const DECLINE: ElicitResult = { action: 'decline' }
 
-/** One dialog to show: a form field, or the single confirm of an empty form. */
 type Step = { ask: AskRequest; backend: AskBackendName; field?: FieldPlan }
 
 type Content = NonNullable<ElicitResult['content']>
@@ -41,7 +40,6 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Returns a timeout option in seconds, or throws unless it is a finite number greater than 0. */
 export function timeoutSecondsOption(
   name: string,
   value: number | undefined,
@@ -54,7 +52,6 @@ export function timeoutSecondsOption(
   return seconds
 }
 
-/** FIFO gate allowing one open dialog at a time. */
 function createDialogQueue() {
   let busy = false
   const waiting: Array<() => void> = []
@@ -78,7 +75,6 @@ function createDialogQueue() {
     }
   }
 
-  /** Resolves with a release function once this caller's turn comes; rejects on abort. */
   function acquire(signal: AbortSignal): Promise<() => void> {
     if (signal.aborted) {
       return Promise.reject(signal.reason)
@@ -142,7 +138,6 @@ export function createDialogSurface(options: DesktopElicitOptions) {
     return backend
   }
 
-  /** Plans every dialog up front so an unsupported request declines before any dialog opens. */
   function planSteps(
     request: DesktopElicitRequest,
   ): { ok: true; steps: Array<Step> } | { ok: false; reason: string } {
@@ -181,10 +176,6 @@ export function createDialogSurface(options: DesktopElicitOptions) {
     return { ok: true, steps }
   }
 
-  /**
-   * Shows one dialog. `onOpen` receives the backend call so the queue slot is held until the
-   * dialog process has exited, even after an abort has already settled this request.
-   */
   function askOnce(
     step: Step,
     ask: AskRequest,
@@ -225,7 +216,6 @@ export function createDialogSurface(options: DesktopElicitOptions) {
           return CANCEL
         }
         if (step.field == null) {
-          // The single confirm of an empty form
           return result.value === true ? { action: 'accept', content: {} } : CANCEL
         }
         const converted = step.field.toValue(result.value)
@@ -245,22 +235,12 @@ export function createDialogSurface(options: DesktopElicitOptions) {
     return { action: 'accept', content }
   }
 
-  /**
-   * Blocking path: queues the request and shows its dialogs. The budget starts at this call
-   * and covers queue time, every field and every retry. Rejects with `request.signal.reason`
-   * on abort; budget expiry gives `cancel`.
-   *
-   * An outcome no person chose (no dialog backend, an unsupported request, a backend failure)
-   * gives `decline` or `cancel` with `failure: 'result'`, and rejects with `failure: 'reject'`,
-   * so an inbox prompt leaves its entry pending.
-   */
   async function showDialogs(
     request: DesktopElicitRequest,
     failure: 'result' | 'reject' = 'result',
   ): Promise<ElicitResult> {
     const { signal } = request
     signal.throwIfAborted()
-    // A fresh error per later call, so callers never share one instance
     if (disposal.signal.aborted) {
       throw new Error(DISPOSED_MESSAGE)
     }
@@ -285,8 +265,6 @@ export function createDialogSurface(options: DesktopElicitOptions) {
           lastDialog = dialog
         })
       } finally {
-        // An abort settles this request at once; the next dialog opens only once the killed one
-        // has exited (the runner escalates to SIGKILL, so this always happens)
         if (lastDialog == null) {
           release()
         } else {
@@ -298,13 +276,11 @@ export function createDialogSurface(options: DesktopElicitOptions) {
         throw signal.reason
       }
       if (disposal.signal.aborted) {
-        // Each request gets its own error, never the shared disposal reason
         throw new Error(DISPOSED_MESSAGE, { cause: error })
       }
       if (budget.signal.aborted) {
         return CANCEL
       }
-      // A backend failure (unknown exit code, missing binary...) ends the request as cancel
       report(options.onUnsupported, messageOf(error))
       if (failure === 'reject') {
         throw error
@@ -315,7 +291,6 @@ export function createDialogSurface(options: DesktopElicitOptions) {
     }
   }
 
-  /** Best-effort notification about a new inbox entry; failures are reported, never thrown. */
   async function notifyAdded(request: DesktopElicitRequest, source: string): Promise<void> {
     try {
       let message = `${source} needs your input`
@@ -333,7 +308,6 @@ export function createDialogSurface(options: DesktopElicitOptions) {
   function dispose(): Promise<void> {
     if (disposing == null) {
       disposal.abort(new Error(DISPOSED_MESSAGE))
-      // This surface owns native cleanup through its runner, not injected backend lifetimes.
       void notifier.dispose()
       disposing = ownsRunner ? runner.dispose() : Promise.resolve()
     }

@@ -9,27 +9,18 @@ import type { DesktopElicitRequest } from './inbox.js'
 import { createRunner, type Runner } from './runner.js'
 
 export type DesktopToolsOptions = {
-  /** The handler `ask_user` calls. Without it, `ask_user` is not returned. */
   elicit?: (request: DesktopElicitRequest) => Promise<ElicitResult>
-  /** `false` leaves `notify` out. Default `true`. */
   notify?: boolean
-  /** `ask_user`'s overall limit. Default 90. */
   timeoutSeconds?: number
   appName?: string
   backends?: ForcedBackends
   runner?: Runner
   platform?: NodeJS.Platform
   env?: Record<string, string | undefined>
-  /** Test seam: replaces adapter construction. */
   createBackend?: (name: BackendName, runner: Runner) => DesktopBackend
 }
 
-/** The tools, plus `dispose()` for the runner they created themselves. */
 export type DesktopTools = Array<LocalToolDefinition> & {
-  /**
-   * Disposes the runner `createDesktopTools` created on demand, killing a running notification;
-   * `notify` then returns an error. An injected `runner` stays the caller's to dispose.
-   */
   dispose(): Promise<void>
 }
 
@@ -103,7 +94,6 @@ type AskInput = {
   answer: AnswerSchema
 }
 
-/** Validates the flat input and builds the `answer` property schema. */
 function parseAskInput(input: Record<string, unknown>): AskInput | CallToolResult {
   const { question, kind, choices, default: defaultValue } = input
   if (!isNonEmptyString(question)) {
@@ -169,7 +159,6 @@ export function createDesktopTools(options: DesktopToolsOptions): DesktopTools {
   const tools: Array<LocalToolDefinition> = []
   let ownRunner: Runner | undefined
   let disposed = false
-  // Removes notifications still showing after delivery, including on an injected runner
   const lifetime = new AbortController()
   const live = new Set<Promise<void>>()
 
@@ -275,7 +264,6 @@ export function createDesktopTools(options: DesktopToolsOptions): DesktopTools {
           return parsed
         }
 
-        // Its own reason object, so only this timeout's rejection reads as a timeout
         const timeoutReason = new DOMException('ask_user timed out', 'TimeoutError')
         const timeout = new AbortController()
         const timer = setTimeout(() => timeout.abort(timeoutReason), timeoutMs)

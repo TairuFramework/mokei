@@ -20,7 +20,6 @@ const rootsRequest = { method: 'roots/list' as const }
 const rootsResponse = { roots: [{ uri: 'file:///answer' }] }
 const result = { content: [{ type: 'text' as const, text: 'done' }] }
 
-/** Starts a task whose worker asks once, then hangs so the task stays active across restart. */
 async function startTask(
   store: TaskStore,
   signal?: AbortSignal,
@@ -33,7 +32,6 @@ async function startTask(
     clientCapabilities: { roots: {} },
     work: (task) => {
       input = task.requestInput({ ask: rootsRequest }, { signal })
-      // The first instance's waiter rejects on disposal.
       input.catch(() => {})
       return new Promise(() => {})
     },
@@ -42,16 +40,11 @@ async function startTask(
   return { manager, taskID: created.taskId, input: input as Promise<unknown> }
 }
 
-/**
- * Recovers the task on a second instance whose worker repeats `requests`. With a `signal`, the
- * worker hangs once the input settles either way, so every write comes from the input lifecycle.
- */
 async function recoverTask(
   store: TaskStore,
   requests: Record<string, InputRequest>,
   signal?: AbortSignal,
 ): Promise<{ manager: TaskManager; input: Promise<Record<string, InputResponse>> }> {
-  // Wrapped, so resolving does not adopt the input promise's own outcome.
   const started = Promise.withResolvers<{ input: Promise<Record<string, InputResponse>> }>()
   const manager = createTaskManager({
     store,
@@ -122,7 +115,6 @@ describe('task input recovery', () => {
     await second.manager.update(first.taskID, { ask: rootsResponse })
     await expect(second.input).resolves.toEqual({ ask: rootsResponse })
     await expect.poll(async () => (await second.manager.get(first.taskID)).status).toBe('completed')
-    // Re-attaching made no new request.
     expect((await store.get(first.taskID))?.inputs).toHaveLength(1)
     await second.manager.dispose()
   })
@@ -185,9 +177,6 @@ describe('task input recovery', () => {
       const first = await startTask(store)
       await first.manager.dispose()
 
-      // The same request re-attaches, the aborted signal withdraws it, and the waiter reports
-      // the committed outcome (spec requestInput steps 1-3); the abort reason is only thrown for a
-      // request that was never issued.
       const second = await recoverTask(store, { ask: rootsRequest }, AbortSignal.abort(deadline))
       await expect(second.input).rejects.toMatchObject({ taskID: first.taskID, id: 1 })
       await expect(second.input).rejects.toBeInstanceOf(InputRequestWithdrawnError)

@@ -42,12 +42,6 @@ function constList(value: unknown): Array<string> | undefined {
   return stringList(value.map((item) => (item as { const?: unknown } | null)?.const))
 }
 
-/**
- * The part of a server property schema that validation compiles: only the keywords MCP
- * elicitation primitives allow, each with a value of the right type. Everything else (`$ref`,
- * `not`, `allOf`, unknown formats, a `minLength` that is not a count...) is dropped, as the
- * dialogs ignore it. `false` (nothing is valid) for a kind no primitive has.
- */
 export function elicitPropertyValidationSchema(schema: unknown): SchemaObject | false {
   if (schema == null || typeof schema !== 'object') return false
   const s = schema as SchemaObject
@@ -89,7 +83,6 @@ export function elicitPropertyValidationSchema(schema: unknown): SchemaObject | 
 }
 
 function contentValidationSchema(schema: RequestedSchema): SchemaObject {
-  // fromEntries defines own properties, so a property named __proto__ stays a property
   const properties: Record<string, SchemaObject | false> = Object.fromEntries(
     Object.entries(schema.properties ?? {}).map(([name, property]) => {
       return [name, elicitPropertyValidationSchema(property)]
@@ -104,12 +97,6 @@ function contentValidationSchema(schema: RequestedSchema): SchemaObject {
   }
 }
 
-/**
- * Compiled validators (or the compile error) for whitelisted schemas, least recently used first.
- * Repeated forms reuse one compile. Validators come from isolated factories instead of the AJV
- * instance `@sozai/schema` shares process-wide, whose code-gen scope keeps every compiled function
- * for the life of the process; each factory is replaced after its compile budget is spent.
- */
 const compiled = createValidatorCache({ factory: { draft: '2020-12', strict: false } })
 
 export type ElicitValidator = Validator<unknown>
@@ -122,7 +109,6 @@ export function elicitValidatorStats(): { generation: number; compiles: number; 
   return compiled.stats()
 }
 
-/** Reset the cache and factory. Tests only. */
 export function resetElicitValidators(): void {
   compiled.clear()
 }
@@ -139,7 +125,6 @@ function plural(count: number, word: string): string {
   return `${count} ${count === 1 ? word : `${word}s`}`
 }
 
-/** A message a person can act on, for one AJV issue about a property value. */
 export function elicitDescribeIssue(issue: ValidationErrorObject): string {
   const { keyword, params, message } = issue.details
   switch (keyword) {
@@ -180,7 +165,6 @@ export function elicitDescribeIssue(issue: ValidationErrorObject): string {
   }
 }
 
-/** Describes one issue with elicitation content, with the property it is about ('' for none). */
 function describeContentIssue(
   issue: ValidationErrorObject,
   content: Record<string, unknown>,
@@ -195,7 +179,6 @@ function describeContentIssue(
     return { name: '', text: `content ${elicitDescribeIssue(issue)}` }
   }
   if (index != null) {
-    // An item of a multi-select array
     if (keyword === 'type') return { name, text: 'must be an array of strings' }
     const item = (content[name] as Array<unknown>)[Number(index)]
     return { name, text: `${JSON.stringify(item)} is not an offered choice` }
@@ -208,11 +191,6 @@ function describeContentIssue(
 
 export type ElicitContentValidator = (content: unknown) => Array<string>
 
-/**
- * Compiles a validator for elicitation content, returning issues as `name: problem` (empty
- * means valid). A schema that cannot be compiled gives a validator reporting that as its one
- * issue, so it is caught when the validator is created, not when an answer arrives.
- */
 export function createElicitContentValidator(schema: RequestedSchema): ElicitContentValidator {
   let validator: Validator<unknown>
   try {
@@ -225,11 +203,9 @@ export function createElicitContentValidator(schema: RequestedSchema): ElicitCon
     if (content == null || typeof content !== 'object' || Array.isArray(content)) {
       return ['content must be an object']
     }
-    // A key holding `undefined` is absent once serialised; validate it as absent
     const record = Object.fromEntries(
       Object.entries(content as Record<string, unknown>).filter(([, value]) => value !== undefined),
     )
-    // One problem per property, the first AJV reports
     const byName = new Map<string, string>()
     for (const issue of elicitIssuesOf(validator, record)) {
       const described = describeContentIssue(issue, record)
@@ -244,12 +220,10 @@ export function createElicitContentValidator(schema: RequestedSchema): ElicitCon
   }
 }
 
-/** Converts a thrown validation error into a readable message. */
 export function elicitMessageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Validates elicitation content against the requested schema. Empty result means valid. */
 export function validateElicitContent(schema: RequestedSchema, content: unknown): Array<string> {
   return createElicitContentValidator(schema)(content)
 }

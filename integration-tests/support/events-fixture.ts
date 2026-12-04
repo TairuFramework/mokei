@@ -1,10 +1,3 @@
-/**
- * Events fixture shared by the stdio entry (CLI suite) and the Streamable HTTP suite. Each tick
- * emits a `tick` then a `poll-only` event with deterministic ids (`tick-1`, `poll-only-1`, ...).
- *
- * The memory store's cursors carry a random per-store epoch, so `createStableStore` maps them to
- * `c<n>` by append order: a cursor from one fixture process resumes another seeded alike.
- */
 import type { EventOccurrence } from '@mokei/context-protocol'
 import type { ServerConfig, ServerExtension } from '@mokei/context-server'
 import {
@@ -21,7 +14,6 @@ export const TICK_TYPE = 'tick'
 export const POLL_ONLY_TYPE = 'poll-only'
 export const LATE_TYPE = 'late'
 
-// Below the client's 1 s poll floor, so polling runs at that floor.
 const NEXT_POLL_MS = 100
 
 const PAYLOAD_SCHEMA = {
@@ -47,7 +39,6 @@ const TYPES: Array<EventTypeDefinition> = [
   },
 ]
 
-/** Defined by a test after startup, to fire `notifications/events/list_changed`. */
 export const LATE_DEFINITION: EventTypeDefinition = {
   name: LATE_TYPE,
   description: 'Defined after startup.',
@@ -55,7 +46,6 @@ export const LATE_DEFINITION: EventTypeDefinition = {
   payloadSchema: PAYLOAD_SCHEMA,
 }
 
-/** Wraps `store` with cursors numbered by append order, stable across fixture processes. */
 function createStableStore(store: EventStore): EventStore {
   const toOuter = new Map<string, string>()
   const toInner = new Map<string, string>()
@@ -104,7 +94,6 @@ export type EventsFixture = {
   extension: ServerExtension
   config: Omit<ServerConfig, 'transport'>
   tick: () => Promise<void>
-  /** Returns a function that stops the timer. */
   startTicking: (intervalMs: number) => () => void
 }
 
@@ -115,7 +104,6 @@ export function createEventsFixture(): EventsFixture {
   })
   const extension = eventsServerExtension(catalog, { nextPollMs: NEXT_POLL_MS })
   let count = 0
-  // Chained so overlapping timer callbacks still append in order.
   let pending = Promise.resolve()
 
   const tick = (): Promise<void> => {

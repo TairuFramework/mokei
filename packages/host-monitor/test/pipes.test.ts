@@ -93,7 +93,7 @@ describe('wireMonitorStreams', () => {
     const socket = passthrough()
     const bridge = passthrough()
 
-    const idleReadable = new ReadableStream({ start() {} }) // never closes
+    const idleReadable = new ReadableStream({ start() {} })
 
     const pipes = wireMonitorStreams({
       socketReadable: idleReadable,

@@ -20,9 +20,6 @@ import type { ExtensionHandlerRequest, ServerExtension } from '../src/extension.
 import type { ExtensionStream, ExtensionStreamOptions } from '../src/held-stream.js'
 import { ContextServer } from '../src/server.js'
 
-// The validator admits only real wire methods: claim two `2026-07-28` methods the core leaves to an
-// extension.
-
 const STREAM_METHOD = 'skills/list'
 const PLAIN_METHOD = 'skills/get'
 
@@ -103,7 +100,6 @@ function streamingHandler(options?: ExtensionStreamOptions): {
   return { handler, opened: opened.promise }
 }
 
-/** Holds notification writes of `server` until `release()` lets the oldest through. */
 function gateFrames(server: ContextServer): { release: () => void; held: () => number } {
   const write = server._write.bind(server)
   const gates: Array<() => void> = []
@@ -256,7 +252,6 @@ describe('extension request.stream()', () => {
       }
       await writer.close()
     })()
-    // Slow consumer: producer waits on `ready`, never hits a bound.
     let sawFull = false
     const received: Array<number> = []
     for (let n = 1; n <= total; n++) {
@@ -284,7 +279,6 @@ describe('extension request.stream()', () => {
     await settle()
     expect(writer.desiredSize).toBe(-1)
     expect(gate.held()).toBe(1)
-    // Queued past the bound is not a failure: draining the backlog lets the queue recover.
     for (const n of [1, 2, 3]) {
       gate.release()
       expect((await read(transports)).params.data).toBe(n)
@@ -320,7 +314,6 @@ describe('extension request.stream()', () => {
   test('graceful dispose awaits an error answer written after the handler returned', async () => {
     const { handler, opened } = streamingHandler()
     const { server, transports, send } = serve({ [STREAM_METHOD]: handler })
-    // Holds error responses so the dispose below races a write in flight.
     const write = server._write.bind(server)
     const gate = defer<void>()
     server._write = async (message) => {

@@ -6,15 +6,11 @@ export type TurnStateName = 'idle' | 'streaming' | 'awaiting-approval' | 'callin
 export type TurnState<T extends ProviderTypes = ProviderTypes> = {
   state: TurnStateName
   currentText: string
-  // Live reasoning (thinking) for the current model response, shown ephemerally
-  // while the model reasons before producing text or a tool call.
   currentReasoning: string
   lastAssistantText: string
   messages: Array<Message<T['MessagePart'], T['ToolCall']>>
   pendingCall: FunctionToolCall<unknown> | null
   activeToolCall: { call: FunctionToolCall<unknown>; startedAt: number } | null
-  // When the current model response began (start / each iteration-start). Drives
-  // the elapsed + hang display while waiting for the first token.
   streamStartedAt: number | null
   lastError: string | null
   iteration: number
@@ -90,10 +86,8 @@ export function turnReducer<T extends ProviderTypes = ProviderTypes>(
     case 'tool-call-error':
       return { ...state, state: 'streaming', pendingCall: null, activeToolCall: null }
     case 'retry':
-      // The request starts over: restart the wait-for-first-token display.
       return { ...state, currentReasoning: '', streamStartedAt: event.timestamp }
     case 'iteration-complete':
-    // The CLI does not enable elicitation, so these events never reach the chat turn.
     case 'elicitation-request':
     case 'elicitation-response':
     case 'elicitation-error':

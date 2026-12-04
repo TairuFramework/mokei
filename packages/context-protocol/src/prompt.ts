@@ -11,7 +11,6 @@ import {
   result,
 } from './rpc.js'
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1296
 export const promptArgument = {
   description: 'Describes an argument that a prompt can accept.',
   properties: {
@@ -71,7 +70,6 @@ export const prompt = {
 } as const satisfies Schema
 export type Prompt = FromSchema<typeof prompt>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1341
 export const promptMessage = {
   description:
     'Describes a message returned as part of a prompt.\n\nThis is similar to `SamplingMessage`, but also supports the embedding of\nresources from the MCP server.',
@@ -83,7 +81,6 @@ export const promptMessage = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L483
 export const getPromptRequest = {
   description: 'Used by the client to get a prompt provided by the server.',
   allOf: [
@@ -119,7 +116,6 @@ export const getPromptRequest = {
 } as const satisfies Schema
 export type GetPromptRequest = FromSchema<typeof getPromptRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L516
 export const getPromptResult = {
   description: "The server's response to a prompts/get request from the client.",
   allOf: [
@@ -142,7 +138,6 @@ export const getPromptResult = {
 } as const satisfies Schema
 export type GetPromptResult = FromSchema<typeof getPromptResult>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L825
 export const listPromptsRequest = {
   description:
     'Sent from the client to request a list of prompts and prompt templates the server has.',
@@ -162,7 +157,6 @@ export const listPromptsRequest = {
 } as const satisfies Schema
 export type ListPromptsRequest = FromSchema<typeof listPromptsRequest>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L847
 export const listPromptsResult = {
   description: "The server's response to a prompts/list request from the client.",
   allOf: [
@@ -182,7 +176,6 @@ export const listPromptsResult = {
 } as const satisfies Schema
 export type ListPromptsResult = FromSchema<typeof listPromptsResult>
 
-// https://github.com/modelcontextprotocol/specification/blob/bb5fdd282a4d0793822a569f573ebc36804d38f8/schema/schema.json#L1317
 export const promptListChangedNotification = {
   description:
     'An optional notification from the server to the client, informing it that the list of prompts it offers has changed. This may be issued by servers without any previous subscription from the client.',

@@ -4,17 +4,12 @@ import { createSystemOneClient, type QuestionMap } from '@mokei/system-one-clien
 import getPort from 'get-port'
 import spawn, { type Subprocess } from 'nano-spawn'
 
-/** A System One server the suites run against. */
 export type SystemOneTarget = {
-  /** Display name, used in `describe.each` titles. */
   name: 'laya-serve' | 'llama.cpp'
   url: string
   apiKey?: string
-  /** Value sent as the request `model`, or `undefined` to leave the server to pick. */
   model?: string
-  /** Whether the server rejects requests without `apiKey`. */
   enforcesAuth: boolean
-  /** Whether the server returns laya's `routing` extras and the english checkpoint's answers. */
   isLaya: boolean
 }
 
@@ -65,7 +60,6 @@ async function waitForHealth(
         if (response.ok) return
       } catch {
         healthSignal.throwIfAborted()
-        // not listening yet
       }
       await delay(500, undefined, { signal: healthSignal })
     }
@@ -87,10 +81,6 @@ async function stopServer(server: Subprocess): Promise<void> {
 
 type Cleanup = () => Promise<void>
 
-/**
- * Waits for a spawned server to answer `/health`, then warms it up: the first inference pays
- * one-off costs, so suites should not.
- */
 async function awaitReady(
   label: string,
   server: Subprocess | null,
@@ -157,11 +147,6 @@ async function startLaya(bin: string, cleanups: Array<Cleanup>): Promise<SystemO
   return target
 }
 
-/**
- * llama.cpp's decision-model endpoint (`/v1/systemone`), either one that is already running
- * (`MOKEI_LLAMA_DECISION_URL`) or one spawned from `llama-server` with a decision GGUF
- * (`MOKEI_LLAMA_DECISION_BIN` + `MOKEI_LLAMA_DECISION_MODEL`, a file path or a `-hf` repo).
- */
 async function startLlamaCpp(cleanups: Array<Cleanup>): Promise<SystemOneTarget | null> {
   const model = env('MOKEI_LLAMA_DECISION_REQUEST_MODEL')
   const externalURL = env('MOKEI_LLAMA_DECISION_URL')
@@ -202,7 +187,6 @@ async function startLlamaCpp(cleanups: Array<Cleanup>): Promise<SystemOneTarget 
       String(port),
       '--api-key',
       API_KEY,
-      // laya- and clef-family decision models evaluate the whole prompt in one batch.
       '--ubatch-size',
       '2048',
       '--batch-size',

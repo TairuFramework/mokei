@@ -52,8 +52,6 @@ export class OllamaProvider implements ModelProvider<OllamaTypes> {
     return this.#telemetry
   }
 
-  // Client APIs wrappers
-
   async listModels(params?: ListModelParams) {
     const models = await this.#client.listModels(params)
     return models.map((model) => ({ id: model.name, raw: model }))
@@ -94,7 +92,6 @@ export class OllamaProvider implements ModelProvider<OllamaTypes> {
       stream: true,
       tools: params.tools,
       options: Object.keys(options).length > 0 ? options : undefined,
-      // Use format parameter for structured output (Ollama accepts JSON schema directly)
       format: params.output ? (params.output.schema as Record<string, unknown>) : undefined,
     })
     const response = request.then((stream) => {
@@ -148,8 +145,6 @@ export class OllamaProvider implements ModelProvider<OllamaTypes> {
     })
     return Object.assign(response, { abort: request.abort, signal: request.signal })
   }
-
-  // Utilities
 
   aggregateMessage(
     parts: Array<ServerMessage<ChatResponse, ToolCall>>,

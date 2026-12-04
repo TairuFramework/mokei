@@ -19,11 +19,6 @@ const FETCH_MCP_SERVER_PATH = packageFile('@mokei/mcp-fetch', 'lib/serve.js')
 
 const model = CHAT_MODEL
 
-/**
- * One local server reached several ways. Both backends serve OpenAI- (`/v1/chat/completions`)
- * and Anthropic-compatible (`/v1/messages`) endpoints; ollama adds its own native API, which
- * llama-server has no equivalent of.
- */
 const providers: Array<[string, ModelProvider<ChatProviderTypes>]> = [
   [
     'OpenAI-compatible',

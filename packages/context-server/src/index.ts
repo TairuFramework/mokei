@@ -1,15 +1,3 @@
-/**
- * Mokei MCP server.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/context-server
- * ```
- *
- * @module context-server
- */
-
 export { MOKEI_VERSION } from '@mokei/context-protocol'
 export type { Schema } from '@sozai/schema'
 

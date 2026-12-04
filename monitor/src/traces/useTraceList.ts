@@ -5,10 +5,8 @@ import { useHostConnection } from '../host/useHostConnection.js'
 import { mergeSummaries } from './trace-merge.js'
 import { traceSearchText } from './trace-summary.js'
 
-/** Live summaries beyond this count drop the oldest inactive traces, so an open page stays bounded. */
 export const MAX_LIVE_TRACES = 1000
 
-/** Drop the oldest inactive summaries above `cap`; returns the pruned map and whether it changed. */
 export function pruneSummaries(
   current: Map<string, TraceSummary>,
   cap: number,
@@ -58,7 +56,6 @@ export function useTraceList(filters: TraceListFilters): {
     let pending = false
     let failed = false
     let cursor: string | undefined
-    // After pruning, paging resumes from the oldest kept trace instead of the server cursor.
     let resumeUntil: number | undefined
     let loaded = 0
     let current = new Map<string, TraceSummary>()
@@ -84,7 +81,6 @@ export function useTraceList(filters: TraceListFilters): {
       }
       setSummaries(current)
     }
-    // Keep nonmatching revisions too, so delayed events cannot restore filtered-out traces.
     const off = subscribe(['trace:summary'], (event, eventEpoch) => {
       if (stopped || eventEpoch !== epoch) return
       if (pending) buffered.push(event.data)

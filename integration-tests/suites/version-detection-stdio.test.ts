@@ -1,4 +1,3 @@
-/** Compatibility-matrix cases for the 'auto' probe over stdio (specification/2026-07-28/basic/versioning#compatibility-matrix). */
 import { UNSUPPORTED_PROTOCOL_VERSION } from '@mokei/context-protocol'
 import { spawnHostedContext } from '@mokei/host-node'
 import { describe, expect, test } from 'vitest'
@@ -75,12 +74,6 @@ describe('protocol version detection over stdio', () => {
     }
   })
 
-  // mokei's own '2025-11-25'-only server is a handshake-only implementation: it understands
-  // `initialize` but rejects any request whose `_meta` names a protocol version it does not
-  // serve (ContextServer#resolveProtocol). A 2026-07-28-pinned client decorates every request
-  // with that `_meta`, so the rejection here is deterministic and precisely identifiable. A
-  // third-party handshake-only server that ignores `_meta` instead of validating it might fail
-  // differently (or not at all) -- that's a property of this fixture, not of the protocol.
   test('a 2026-07-28-pinned client fails actionably against a handshake-only server', async () => {
     const context = await spawnHostedContext({
       command: process.execPath,
@@ -98,10 +91,6 @@ describe('protocol version detection over stdio', () => {
     }
   })
 
-  // A failed setup rejects `#ready`, which is `lazy()` -- the client is unusable from that point
-  // on and nothing will call `dispose()` for the caller. If the client does not dispose itself,
-  // the spawned server process outlives it. Note the test never disposes before asserting: the
-  // exit has to come from the client's own teardown.
   test('a client whose setup fails reaps the server process', async () => {
     let onExited: () => void = () => {}
     const exited = new Promise<void>((resolve) => {

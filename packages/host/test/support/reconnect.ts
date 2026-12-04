@@ -1,20 +1,3 @@
-/**
- * Shared harness for the reconnect tests. The `vi.mock` calls must stay in each test file (they
- * are hoisted per file); their factories delegate here:
- *
- * ```ts
- * vi.mock('@enkaku/transport', async (importOriginal) => {
- *   const { mockTransportModule } = await import('./support/reconnect.js')
- *   return await mockTransportModule(importOriginal)
- * })
- * vi.mock('@mokei/context-client', async (importOriginal) => {
- *   const { mockClientModule } = await import('./support/reconnect.js')
- *   return await mockClientModule(importOriginal)
- * })
- * ```
- *
- * Only type imports of the mocked modules are allowed in this file.
- */
 import type * as EnkakuTransport from '@enkaku/transport'
 import type * as ContextClientModule from '@mokei/context-client'
 import type { CallToolResult, ListToolsRequest } from '@mokei/context-protocol'
@@ -33,15 +16,12 @@ export type RecordedCall = {
 }
 
 export const tracked = {
-  // client transport -> its DirectTransports pair
   pairs: new WeakMap<object, unknown>(),
-  // client -> the transport it was built with
   transports: new WeakMap<object, unknown>(),
   clients: [] as Array<unknown>,
   calls: [] as Array<RecordedCall>,
   beforeListTools: undefined as ((client: unknown) => Promise<void>) | undefined,
   afterListTools: undefined as ((client: unknown) => Promise<void>) | undefined,
-  /** Wraps a client's `callTool` outcome, e.g. to stand in for a client-side error mapping. */
   mapCallTool: undefined as
     | ((client: unknown, outcome: Promise<unknown>) => Promise<unknown>)
     | undefined,
@@ -99,7 +79,6 @@ export async function mockClientModule(
       return result
     }
   }
-  // The overloads of the tracked methods are re-declared loosely; the runtime shape matches.
   return { ...original, ContextClient: TrackedClient } as unknown as typeof ContextClientModule
 }
 
@@ -108,7 +87,6 @@ export function pairOf(host: ContextHost, key: string): Pair {
   return tracked.pairs.get(tracked.transports.get(client) as object) as Pair
 }
 
-/** Simulates a lost connection: the current generation's server side goes away. */
 export async function loseServer(host: ContextHost, key: string): Promise<void> {
   await pairOf(host, key).server.dispose()
 }
@@ -178,7 +156,6 @@ export function deferred() {
   return { promise, resolve }
 }
 
-/** Holds the next successful `listTools` result of `client` until released. */
 export function holdNextListToolsResult(client: unknown) {
   const entered = deferred()
   const release = deferred()
@@ -191,7 +168,6 @@ export function holdNextListToolsResult(client: unknown) {
   return { entered: entered.promise, release: release.resolve }
 }
 
-/** Blocks the next `listTools` of a client other than `except` until released. */
 export function blockNextListTools(except?: unknown) {
   const entered = deferred()
   const release = deferred()

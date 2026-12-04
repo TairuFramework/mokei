@@ -7,7 +7,6 @@ function outcomeBadge(call: TraceCall) {
   return <Badge color={call.outcome === 'error' ? 'red' : 'green'}>{call.outcome}</Badge>
 }
 
-/** Calls into this trace from other traces (a flow's tool calls into a context), newest first. */
 export function TraceCalls({ calls, truncated }: { calls: Array<TraceCall>; truncated: boolean }) {
   if (calls.length === 0) return null
   const sorted = [...calls].sort((a, b) => b.startTime - a.startTime)

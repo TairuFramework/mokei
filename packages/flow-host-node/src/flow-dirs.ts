@@ -10,7 +10,6 @@ export type FlowFileErrorParams = {
   cause: unknown
 }
 
-/** A flow directory or flow file could not be read or parsed. */
 export class FlowFileError extends Error {
   #path: string
   #reason: FlowFileErrorReason

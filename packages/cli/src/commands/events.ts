@@ -18,12 +18,9 @@ import { fail, isObject, parseJSONArg, printNDJSON } from '../output.js'
 
 const WATCH_MODES: Array<WatchMode> = ['auto', 'stream', 'poll']
 
-/** How long a stdout write already started may still finish after the watch stops. */
 const WRITE_GRACE_MS = 500
-/** How long a closed-client ending waits for the server's exit, which says why it closed. */
 const SERVER_EXIT_GRACE_MS = 1_000
 
-/** Signals that reach both the CLI and its server on a terminal Ctrl-C. */
 const INTERRUPT_SIGNALS = ['SIGINT', 'SIGTERM']
 
 type ListOptions = { protocol: string }
@@ -39,10 +36,8 @@ type WatchOptions = {
 
 type ErrorLine = { code?: number; message: string; data?: unknown }
 
-/** How a watch ends; first cause wins. */
 type Ending = { exitCode: 0 | 1; error?: ErrorLine }
 
-/** The error to report when the negotiated revision lacks Events, else `null`. */
 function eventsUnsupported(client: ContextClient): Error | null {
   let version: ProtocolVersion
   try {
@@ -63,7 +58,6 @@ function spawnEventsContext(
   protocolVersion: ProtocolVersion | 'auto',
   onExit?: (error: Error | null) => void,
 ): Promise<HostedContext> {
-  // Not inherited: watch writes JSON lines to stderr.
   return spawnHostedContext({ command, args, protocolVersion, extensions: [EVENTS], onExit })
 }
 
@@ -76,7 +70,6 @@ async function parseWatchParams(name: string, options: WatchOptions): Promise<Wa
   }
   if (options.cursor != null) params.cursor = options.cursor
   if (options.maxAge != null) {
-    // `Number('')` is 0, so a blank value is rejected before conversion.
     const maxAgeMs = options.maxAge.trim() === '' ? Number.NaN : Number(options.maxAge)
     if (!Number.isInteger(maxAgeMs) || maxAgeMs < 0) {
       throw new Error('--max-age must be a non-negative integer of milliseconds')
@@ -97,14 +90,12 @@ function writeStderr(value: unknown): void {
   process.stderr.write(`${JSON.stringify(value)}\n`)
 }
 
-/** Writes one JSON line to stdout; resolves `true` once flushed, `false` if the write failed. */
 function writeStdout(value: unknown): Promise<boolean> {
   return new Promise((resolve) => {
     process.stdout.write(`${JSON.stringify(value)}\n`, (error) => resolve(error == null))
   })
 }
 
-/** Removes the stdout `error` listener; a no-op stays while writes are queued (late EPIPE). */
 function releaseStdout(listener: () => void): void {
   process.stdout.off('error', listener)
   if (process.stdout.writableLength > 0) process.stdout.on('error', () => {})
@@ -128,7 +119,6 @@ function toErrorLine(error: unknown, client: ContextClient | undefined): ErrorLi
 
 async function runList(command: string, args: Array<string>, options: ListOptions) {
   let hosted: HostedContext | undefined
-  // A closed stdout (`mokei events list | head -1`) ends the listing quietly.
   const onStdoutError = () => {}
   process.stdout.on('error', onStdoutError)
   try {
@@ -150,10 +140,6 @@ async function runList(command: string, args: Array<string>, options: ListOption
   }
 }
 
-/**
- * Prints one `{"event","cursor"}` line per event on stdout; gaps, recoverable errors and the last
- * cursor go to stderr. Resolves 0 on `signal` or closed stdout, 1 on a fatal error or lost server.
- */
 async function watchEvents(
   command: string,
   args: Array<string>,
@@ -169,17 +155,13 @@ async function watchEvents(
     stop.abort()
   }
   const offSignal = onAbort(signal, () => end({ exitCode: 0 }))
-  // Attached before the first write: EPIPE arrives as an `error` event, not a throw.
   const onStdoutError = () => end({ exitCode: 0 })
   process.stdout.on('error', onStdoutError)
 
-  // Resume is at-least-once: mid-batch poll events carry the pre-batch cursor.
   let cursor: string | null = params.cursor ?? null
   let hosted: HostedContext | undefined
   try {
     hosted = await spawnEventsContext(command, args, protocolVersion, (error) => {
-      // The server's exit says why the connection closed. Ctrl-C hits the whole process group, so
-      // the exit can precede our handler: an interrupt, not a lost server.
       if (isInterruptExit(error)) {
         end({ exitCode: 0 })
         return
@@ -191,7 +173,6 @@ async function watchEvents(
       const client = hosted.client
       const reader = createEventsClient(client).watch(params, { signal: stop.signal }).getReader()
       const stopped = whenAborted(stop.signal).then(() => null)
-      // A started write may finish; only a backpressure-blocked one is abandoned.
       const stoppedWithGrace = stopped.then(() => {
         return new Promise<false>((resolve) => {
           setTimeout(() => resolve(false), WRITE_GRACE_MS).unref()
@@ -202,7 +183,6 @@ async function watchEvents(
         try {
           next = await Promise.race([reader.read(), stopped])
         } catch (error) {
-          // The process exit, usually reported just after, gets a moment to give the real reason.
           if (client.closedSignal.aborted) {
             let timer: ReturnType<typeof setTimeout> | undefined
             try {

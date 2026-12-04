@@ -86,7 +86,6 @@ function parseChoices(
   return { ok: true, choices }
 }
 
-/** Describes the portable elicitation form subset without compiling validators. */
 export function elicitFormFields(schema: unknown): ElicitFormResult {
   if (!isRecord(schema) || schema.type !== 'object' || !isRecord(schema.properties)) {
     return { ok: false, reason: 'form is not an object form' }
@@ -110,7 +109,6 @@ export function elicitFormFields(schema: unknown): ElicitFormResult {
       return { ok: false, reason: `property "${name}" ${reason}` }
     }
     if (!isRecord(property)) return fail('is not a schema object')
-    // String oneOf is the supported titled-choice encoding, not general composition.
     const unsupported = COMPOSITION_KEYS.find((key) => {
       return key in property && !(key === 'oneOf' && property.type === 'string')
     })

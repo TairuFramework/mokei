@@ -48,7 +48,6 @@ afterEach(async () => {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
 })
 
-/** Yields one macrotask, letting pending writes and handler continuations run. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 type Setup = {
@@ -94,7 +93,6 @@ function setup(config: Setup = {}) {
     if (index >= 0) return Promise.resolve(inbox.splice(index, 1)[0] as Message)
     return new Promise((resolve) => waiters.push({ match, resolve }))
   }
-  /** Messages already received for request `id`, without waiting. */
   const pending = (id: number): Array<Message> => inbox.filter((m) => belongsTo(m, id))
 
   let nextID = 0
@@ -112,7 +110,6 @@ function setup(config: Setup = {}) {
     const id = send(method, params)
     return take((message) => message.id === id)
   }
-  /** The next frame (notification or terminal) of request `id`. */
   const frame = (id: number): Promise<Message> => take((message) => belongsTo(message, id))
   const cancel = (id: number): void => {
     transports.client.write({
@@ -125,10 +122,6 @@ function setup(config: Setup = {}) {
   return { catalog, server, send, call, frame, take, pending, cancel }
 }
 
-/**
- * Holds every notification write of `server` until released: a consumer that drains only as
- * fast as the test says. `open()` releases the held writes and stops gating.
- */
 function gateFrames(server: ContextServer) {
   const write = server._write.bind(server)
   const gates: Array<() => void> = []
@@ -140,7 +133,6 @@ function gateFrames(server: ContextServer) {
     await write(message)
   }
   return {
-    /** Resolves once at least one write is held. */
     async waitHeld(): Promise<void> {
       while (gates.length === 0) await settle()
     },
@@ -429,7 +421,6 @@ describe('events/stream', () => {
     const { send, frame, catalog, server } = setup({ store })
     const id = send('events/stream', stream(null))
     await frame(id)
-    // Hold frame writes so the consumer cannot drain the tail.
     const gate = gateFrames(server)
     await emitOrders(catalog, 1)
     await gate.waitHeld()
@@ -475,7 +466,6 @@ describe('events/stream', () => {
     const { send, frame, catalog, server, pending, cancel } = setup({ store })
     const emitted = await emitOrders(catalog, 50)
     const late = new Set(emitted.slice(2).map((event) => event.eventId))
-    // Hold frames so the replay is still in progress when the cancel lands.
     const gate = gateFrames(server)
     const id = send('events/stream', stream('unknown'))
     await gate.waitHeld()
@@ -567,8 +557,6 @@ describe('gating and list changes', () => {
   })
 
   test('events/* in a bare 2025-11-25 envelope is METHOD_NOT_FOUND', async () => {
-    // No protocol `_meta`: the frame fits no revision's request schema, yet the method is what is
-    // wrong. (`send` stamps the `2026-07-28` `_meta` unless `params` carries its own.)
     const { take, send } = setup({ protocolVersions: ['2025-11-25', '2026-07-28'] })
     const init = send('initialize', {
       protocolVersion: '2025-11-25',

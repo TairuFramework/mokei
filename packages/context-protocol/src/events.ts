@@ -10,10 +10,8 @@ import {
 } from './rpc.js'
 import { subscriptionMetadata } from './subscriptions.js'
 
-/** Extension identifier of the Events extension. */
 export const EVENTS_EXTENSION = 'io.modelcontextprotocol/events'
 
-/** Error codes of the Events extension. */
 export const EVENTS_ERROR = {
   NOT_FOUND: -32023,
   FORBIDDEN: -32024,
@@ -153,10 +151,6 @@ export const streamEventsParamsSchema = {
 } as const satisfies Schema
 export type StreamEventsParams = FromSchema<typeof streamEventsParamsSchema>
 
-/**
- * Deliberately not in the `serverResult` union: `{ resultType: 'complete' }` is already admitted by
- * its closed `emptyResult`, and `events/stream` is uncached. For consumers checking a terminal.
- */
 export const streamEventsResultSchema = {
   description: 'Terminal result of an events/stream request.',
   allOf: [
@@ -281,7 +275,6 @@ export const streamEventsRequest = {
 } as const satisfies Schema
 export type StreamEventsRequest = FromSchema<typeof streamEventsRequest>
 
-/** `params._meta` of an `events/stream` frame; names its exchange. */
 const streamFrameMeta = {
   properties: {
     _meta: subscriptionMetadata,
@@ -290,9 +283,6 @@ const streamFrameMeta = {
   type: 'object',
 } as const satisfies Schema
 
-/**
- * A notification on an `events/stream` exchange; `_meta.subscriptionId` is required for routing.
- */
 function streamFrameNotification<M extends string, P extends Schema>(method: M, params: P) {
   return {
     allOf: [
@@ -339,7 +329,6 @@ export const eventsTerminatedNotification = streamFrameNotification(
 )
 export type EventsTerminatedNotification = FromSchema<typeof eventsTerminatedNotification>
 
-/** Sent over `subscriptions/listen`; `params` optional like core `list_changed`. */
 export const eventsListChangedNotification = {
   allOf: [
     notification,

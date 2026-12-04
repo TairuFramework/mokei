@@ -40,20 +40,17 @@ export type RecorderSnapshot = {
   summaries: Array<TraceSummary>
 }
 
-// Logs share the queue and transaction with spans.
 export type TraceQueueEntry = { type: 'span'; data: StoredSpan } | { type: 'log'; data: TraceLog }
 
 function isRoot(span: ReadableSpan): boolean {
   return span.attributes['mokei.root'] === true
 }
 
-/** The trace a span calls into, when it is a call from another trace (a linked request span). */
 function calledTraceID(span: OpenSpan): string | undefined {
   const target = span.attributes['mokei.context.trace_id']
   return typeof target === 'string' && target !== span.traceID ? target : undefined
 }
 
-/** `span` as a call into another trace, or `undefined` when it is not one. */
 export function toTraceCall(span: OpenSpan | StoredSpan): IndexedTraceCall | undefined {
   const contextTraceID = calledTraceID(span)
   if (contextTraceID == null) return undefined
@@ -117,10 +114,7 @@ export class LocalTraceRecorder implements SpanProcessor {
   #retryDelaysMs: Array<number>
   #dirtySummaryLimit: number
   #timer: ReturnType<typeof setInterval>
-  // Live spans, not start-time copies: attributes set after start (a context's
-  // `mokei.server.name`) must reach snapshots and summaries before the span ends.
   #open = new Map<string, Span>()
-  // Traces whose lost child-only delta is being checked against the index.
   #verifying = new Set<string>()
   #queue: Array<TraceQueueEntry> = []
   #summaries = new Map<string, TraceSummary>()
@@ -264,7 +258,6 @@ export class LocalTraceRecorder implements SpanProcessor {
     if (pending == null) {
       if (this.#stopped || this.#pending.size >= this.#dirtySummaryLimit) {
         if (span?.attributes['mokei.root'] !== true) {
-          // A child-only delta is lost only if its trace is one this recorder indexes.
           if (!this.#stopped) this.#verifyLoss(traceID)
           return
         }
@@ -290,7 +283,6 @@ export class LocalTraceRecorder implements SpanProcessor {
   async #hydrate(traceID: string, pending: PendingSummary, attempt = 0): Promise<void> {
     try {
       const persisted = await (await getTraceIndexStore(this.#provider)).get(traceID)
-      // Shutdown or loss invalidates the read, including a late successful result.
       if (this.#pending.get(traceID) !== pending) return
       const local = pending.summary
       if (persisted == null && (!pending.hasRootStart || local == null)) {
@@ -328,8 +320,6 @@ export class LocalTraceRecorder implements SpanProcessor {
       this.#reportError('Failed to load trace summary', error)
       const delay = this.#retryDelaysMs[attempt]
       if (delay == null) {
-        // Hydration failed for good: whether the trace is indexed is unknown, so any delta it
-        // held counts as lost. The load error was reported above.
         this.#losePending(traceID, pending, { childDeltas: true })
       } else {
         pending.retryTimer = setTimeout(() => {
@@ -348,10 +338,6 @@ export class LocalTraceRecorder implements SpanProcessor {
     }
   }
 
-  /**
-   * Counts a child-only delta dropped at the hydration limit as lost when its trace is indexed.
-   * A trace the index does not hold is unrooted (no mokei root span), so nothing was lost.
-   */
   #verifyLoss(traceID: string): void {
     if (this.#unrooted.has(traceID) || this.#verifying.has(traceID)) return
     const lost = () => {
@@ -361,7 +347,6 @@ export class LocalTraceRecorder implements SpanProcessor {
         new Error(`Lost summary delta for ${traceID}`),
       )
     }
-    // Lookups are bounded like pending summaries. Past the bound, assume the delta mattered.
     if (this.#verifying.size >= this.#dirtySummaryLimit) {
       lost()
       return
@@ -458,7 +443,6 @@ export class LocalTraceRecorder implements SpanProcessor {
     })
   }
 
-  /** Calls into `contextTraceID` not yet in the index: open, or ended and still queued. */
   callsInto(contextTraceID: string): Array<TraceCall> {
     const calls: Array<TraceCall> = []
     const spans = [
@@ -474,7 +458,6 @@ export class LocalTraceRecorder implements SpanProcessor {
     return structuredClone(calls)
   }
 
-  /** Re-reads summary attributes set on open root spans after they started. */
   #refreshRoots(): void {
     for (const span of this.#open.values()) {
       if (!isRoot(span)) continue

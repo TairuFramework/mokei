@@ -23,7 +23,7 @@ import { PresenceProvider } from '../presence/PresenceProvider.js'
 
 const TanStackRouterDevtools =
   process.env.NODE_ENV === 'production'
-    ? () => null // Render nothing in production
+    ? () => null
     : lazy(() => {
         return import('@tanstack/router-devtools').then((res) => {
           return {

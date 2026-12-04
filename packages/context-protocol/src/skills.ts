@@ -10,7 +10,6 @@ import {
   result,
 } from './rpc.js'
 
-/** Extension identifier of the Skills extension. */
 export const SKILLS_EXTENSION = 'io.modelcontextprotocol/skills'
 
 export const skillResource = {

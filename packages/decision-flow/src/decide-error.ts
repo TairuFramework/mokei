@@ -15,12 +15,10 @@ function getRetryAfterMs(error: SystemOneConnectionError): number | undefined {
   return undefined
 }
 
-/** Decide whether a System One failure should be retried by the flow engine. */
 export function retryableDecision(error: unknown): RetryDecision {
   return retryableSystemOneError(error)
 }
 
-/** Describe a decision failure using only bounded, non-sensitive metadata. */
 export function describeDecisionError(error: unknown): ErrorMetadata {
   if (
     error instanceof Error &&
@@ -48,11 +46,6 @@ export function describeDecisionError(error: unknown): ErrorMetadata {
   return { type: error instanceof Error ? error.name : 'Error' }
 }
 
-/**
- * `error.type` of a thrown value: aborts are `cancelled`, errors with a specific name keep it,
- * everything else is `_OTHER`. Mirrors `errorTypeOf` in `@mokei/context-client`, which this
- * package does not depend on.
- */
 export function errorTypeOf(error: unknown): string {
   if (!(error instanceof Error)) return '_OTHER'
   if (error.name === 'AbortError') return 'cancelled'

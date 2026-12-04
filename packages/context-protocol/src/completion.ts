@@ -2,7 +2,6 @@ import type { FromSchema, Schema } from '@sozai/schema'
 
 import { request, result } from './rpc.js'
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1367
 export const promptReference = {
   description: 'Identifies a prompt.',
   properties: {
@@ -25,7 +24,6 @@ export const promptReference = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L1559
 export const resourceTemplateReference = {
   description: 'A reference to a resource or resource template definition.',
   properties: {
@@ -43,7 +41,6 @@ export const resourceTemplateReference = {
   type: 'object',
 } as const satisfies Schema
 
-// https://github.com/modelcontextprotocol/specification/blob/e19c2d5768c6b5f0c7372b9330a66d5a5cc22549/schema/schema.json#L244
 export const completeRequest = {
   description: 'A request from the client to the server, to ask for completion options.',
   allOf: [

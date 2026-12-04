@@ -22,21 +22,6 @@ function InspectError({ message }: { message: string }) {
   return <StatusMessage variant="error">{message}</StatusMessage>
 }
 
-/**
- * Asks the server to describe itself using whichever call its revision provides: the
- * `initialize` handshake on a revision that requires one, `server/discover` on a revision that
- * replaced it.
- *
- * Under `'auto'` the revision is not known until the client's probe settles, and the probe only
- * runs when a request is made -- so `discover()` is tried first and, if it fails, the resolved
- * revision (readable by then, because the failed call ran the probe) decides whether to fall
- * back or to report the failure. The catch is narrowed by that check rather than swallowing
- * every error.
- *
- * Reading `protocolVersion` is itself wrapped only defensively: the getter throws while an
- * `'auto'` probe is unresolved, and treating that as "no fallback" reports the original error,
- * which is the informative one.
- */
 async function describeContext(client: ContextClient): Promise<{ title: string; data: unknown }> {
   try {
     return { title: 'discovered', data: await client.discover() }
@@ -47,9 +32,6 @@ async function describeContext(client: ContextClient): Promise<{ title: string; 
     } catch {
       resolved = undefined
     }
-    // Derived from the revision's own definition rather than a version literal, matching how
-    // the client and both transports gate: every revision with a handshake answers
-    // `initialize`, and one added later inherits the fallback instead of silently losing it.
     if (resolved != null && isHandshakeRequired(PROTOCOLS[resolved])) {
       return { title: 'initialized', data: await client.initialize() }
     }
@@ -69,8 +51,6 @@ export function createInspectCommand(): Command {
     let hosted: HostedContext | undefined
     try {
       const protocolVersion = parseProtocolOption(opts.protocol)
-      // inspect is the debugging tool: surface the server's own stderr diagnostics
-      // instead of swallowing them behind a bare connection failure.
       hosted = await spawnHostedContext({ command, args, stderr: 'inherit', protocolVersion })
       const { title, data } = await describeContext(hosted.client)
       renderStatic(<InspectResult title={title} data={JSON.stringify(data, null, 2)} />)

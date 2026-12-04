@@ -9,10 +9,6 @@ import { packageFile } from '../support/packages.js'
 
 const FETCH_SERVER = packageFile('@mokei/mcp-fetch', 'lib/serve.js')
 
-// `mokei proxy` goes through the host daemon, which binds the per-user default socket. Point the
-// daemon's data, state and log dirs at a private temp dir so the test never reuses a daemon left
-// running by another checkout (a stale one silently drops the spawn channel), and never leaves
-// its own daemon behind on the user's socket.
 const profile = createTestProfile('mokei')
 const DAEMON_DIR = profile.dir
 const DAEMON_ENV = {
@@ -20,7 +16,6 @@ const DAEMON_ENV = {
   MOKEI_DATA_DIR: DAEMON_DIR,
   MOKEI_STATE_DIR: DAEMON_DIR,
   MOKEI_LOG_DIR: DAEMON_DIR,
-  // The daemon now loads mokei.json and opens mokei.db at boot; pin both against inherited overrides.
   MOKEI_CONFIG_PATH: join(DAEMON_DIR, 'mokei.json'),
   MOKEI_DATABASE_PATH: join(DAEMON_DIR, 'mokei.db'),
 }
@@ -38,13 +33,10 @@ afterAll(async () => {
   try {
     const state = JSON.parse(readFileSync(join(DAEMON_DIR, 'mokei.pid'), 'utf8')) as { pid: number }
     process.kill(state.pid, 'SIGTERM')
-    // Wait for the daemon's own cleanup, which would otherwise race the directory removal
     for (let i = 0; i < 50 && isAlive(state.pid); i++) {
       await new Promise((r) => setTimeout(r, 50))
     }
-  } catch {
-    // No daemon started, or it already exited
-  }
+  } catch {}
   await profile[Symbol.asyncDispose]()
 })
 
@@ -100,8 +92,6 @@ function proxyRoundTrip(
       resolve({ stdout, hasAnsi: stdout.includes(0x1b) })
     })
 
-    // The proxy transport (@enkaku/node-streams) frames messages as
-    // newline-delimited JSON (JSON Lines), not Content-Length framing.
     child.stdin.write(`${JSON.stringify(request)}\n`)
   })
 }

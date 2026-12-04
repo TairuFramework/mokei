@@ -86,15 +86,12 @@ import type {
   SetupParams,
 } from './types.js'
 
-/** Host-side state of one registration (one `add*Context` call), kept across reconnects. */
 type RegistrationState = {
   transport: ContextTransport
   subscriptions: ResourceSubscriptions
   url?: string
-  /** The current client's HTTP transport, set non-interactive when its generation is lost. */
   httpTransport?: HTTPTransport
   controller?: ReconnectController
-  /** The current client's `mcp.context` span; the next client's span links to it after a loss. */
   spanContext?: SpanContext
 }
 
@@ -105,14 +102,12 @@ type RegisterParams = {
   reconnect?: { options: ReconnectOptions; factory: ContextFactory }
 }
 
-/** The loss was the server dropping the session: there is no session left to terminate. */
 function isSessionExpiry(error: unknown): boolean {
   return (
     error instanceof SessionExpiredError || transportFailureOf(error)?.kind === 'session-expired'
   )
 }
 
-/** The error a transport connection event reports to the host. */
 function connectionLossError(event: ConnectionEvent): Error {
   return event.type === 'failed' ? event.error : new SessionExpiredError()
 }
@@ -126,8 +121,6 @@ export class ContextHost extends Disposer {
   #contextSettlers = new Map<string, (reason: TerminationReason) => void>()
   #localTools: Map<string, LocalTool> = new Map()
   #events: EventEmitter<HostEvents> = new EventEmitter<HostEvents>()
-  // Per-context teardown for the client subscription-event listeners wired on `2026-07-28`
-  // contexts (SEP-1391). Cleared in `remove()` so a listener never outlives its context.
   #subscriptionUnsubscribes: Map<string, Array<() => void>> = new Map()
   #elicit: HostElicitHandler | true | undefined
   #tasks: boolean
@@ -143,13 +136,11 @@ export class ContextHost extends Disposer {
     },
   })
 
-  /** Observe context lifecycle and subscription events. */
   get events(): EventEmitter<HostEvents> {
     return this.#events
   }
 
   constructor(params: ContextHostParams = {}) {
-    // Wire host cleanup into the Disposer lifecycle, so it runs on `dispose()` and on abort alike.
     super({
       dispose: async () => {
         await this.#disposeHost()
@@ -167,7 +158,6 @@ export class ContextHost extends Disposer {
     return this.#contexts
   }
 
-  /** Whether contexts created by this host declare the Tasks extension. */
   get tasksEnabled(): boolean {
     return this.#tasks
   }
@@ -192,7 +182,6 @@ export class ContextHost extends Disposer {
     }
   }
 
-  // Subclasses in `@mokei/host-node` bind this internal dispatcher for stdio contexts.
   // biome-ignore lint/style/useConsistentMemberAccessibility: subclasses must access this protected hook
   protected createElicitHandler(params: {
     key: string
@@ -205,7 +194,6 @@ export class ContextHost extends Disposer {
       this.#hostElicit({ key: params.key, params: requestParams, signal })
   }
 
-  /** The host-wide elicitation path: the `handleElicitation` override, then the base handler. */
   async #hostElicit(request: HostElicitRequest): Promise<ElicitResult> {
     const override = this.#elicitOverride
     if (override != null) {
@@ -219,7 +207,6 @@ export class ContextHost extends Disposer {
     return await this.#dispatchElicitation(request)
   }
 
-  /** Adapts a per-call handler to the client's per-request handler for one context. */
   #perCallElicit(key: string, elicit?: HostElicitOverride): ElicitHandler | undefined {
     if (elicit == null) return undefined
     return ({ params, signal }) =>
@@ -235,9 +222,6 @@ export class ContextHost extends Disposer {
     return { action: 'decline' }
   }
 
-  /**
-   * Get the map of registered local tools.
-   */
   get localTools(): Map<string, LocalTool> {
     return this.#localTools
   }
@@ -248,12 +232,10 @@ export class ContextHost extends Disposer {
     await Promise.all(Object.keys(this.#contexts).map((key) => this.remove(key)))
   }
 
-  /** Check whether a context key is already registered. */
   hasContext(params: HasContextParams): boolean {
     return this.#contexts[params.key] != null
   }
 
-  /** Register a hosted context created by a subclass. */
   registerHostedContext(params: RegisterHostedContextParams): void {
     if (this.hasContext({ key: params.key })) {
       throw new Error(`Context ${params.key} already exists`)
@@ -264,7 +246,6 @@ export class ContextHost extends Disposer {
     })
   }
 
-  /** Stores a registration and wires its first client. */
   #register(key: string, context: HostedContext, params: RegisterParams): void {
     const state: RegistrationState = {
       transport: params.transport,
@@ -304,14 +285,10 @@ export class ContextHost extends Disposer {
           state.spanContext = undefined
           this.#detachClient(key, 'lost')
           const transport = state.httpTransport
-          // Teardown of a lost generation never opens a sign-in.
           transport?.setInteractive(false)
           if (transport != null && isSessionExpiry(error)) {
-            // The server already dropped the session: no `DELETE` for it. Disposed ahead of the
-            // client so the client's own transport dispose below finds it done.
             void transport.dispose({ terminateSession: false }).catch(() => {})
           }
-          // In the background: disposal never waits on, or depends on, a replacement.
           void registration.disposer.dispose().catch(() => {})
         },
         commit: (parts, tools, generation, attempt) => {
@@ -342,21 +319,18 @@ export class ContextHost extends Disposer {
             return
           }
           void this.#events.emit('context:failed', { key, error }).catch(() => {})
-          // Listeners run synchronously and may have removed (and re-added) the key.
           if (this.#contexts[key] !== registration) {
             return
           }
           void this.remove(key, 'lost').catch(() => {})
         },
         emit: (name, payload) => {
-          // ReconnectEvents is a subset of HostEvents.
           void this.#events.emit(name, payload as HostEvents[typeof name]).catch(() => {})
         },
       },
     })
   }
 
-  /** Ends the current client's context span and detaches its host listeners. */
   #detachClient(key: string, reason: TerminationReason): void {
     this.#contextSettlers.get(key)?.(reason)
     this.#contextSettlers.delete(key)
@@ -366,15 +340,10 @@ export class ContextHost extends Disposer {
     this.#subscriptionUnsubscribes.delete(key)
   }
 
-  /** The reconnect generation of a registration (`undefined` without reconnect). */
   #generationOf(registration: HostedContext): number | undefined {
     return this.#registrations.get(registration)?.controller?.generation
   }
 
-  /**
-   * Whether `registration` is still the key's, `client` still its current client and no loss
-   * happened since `generation` was read.
-   */
   #owns(
     key: string,
     registration: HostedContext,
@@ -389,15 +358,9 @@ export class ContextHost extends Disposer {
   }
 
   #stateOf(registration: HostedContext): RegistrationState {
-    // Every registration gets its state in `#register`.
     return this.#registrations.get(registration) as RegistrationState
   }
 
-  /**
-   * Reports that `client`, the current client of `key`, lost its connection. A context armed for
-   * reconnect is rebuilt; any other is removed. Reports for a client that is not current are
-   * ignored.
-   */
   // biome-ignore lint/style/useConsistentMemberAccessibility: subclasses must access this protected hook
   protected reportLoss(key: string, client: ContextClient, error: Error): void {
     const registration = this.#contexts[key]
@@ -415,20 +378,12 @@ export class ContextHost extends Disposer {
     })
   }
 
-  /**
-   * Whether `key`'s reconnect is armed: added with `reconnect` and set up, so a loss reported
-   * through {@link reportLoss} rebuilds it instead of removing it.
-   */
   // biome-ignore lint/style/useConsistentMemberAccessibility: subclasses must access this protected hook
   protected isReconnectArmed(key: string): boolean {
     const registration = this.#contexts[key]
     return registration != null && this.#registrations.get(registration)?.controller?.armed === true
   }
 
-  /**
-   * A transport reported its connection lost. Only a context armed for reconnect acts on it;
-   * any other keeps today's behaviour (the next request fails on its own).
-   */
   #reportConnectionLoss(key: string, client: ContextClient, error: Error): void {
     const registration = this.#contexts[key]
     if (registration == null || registration.client !== client) {
@@ -490,7 +445,6 @@ export class ContextHost extends Disposer {
   getCallableTools(): Array<Tool> {
     const tools: Array<Tool> = []
 
-    // Add context tools
     for (const ctx of Object.values(this.#contexts)) {
       for (const ct of ctx.tools) {
         if (ct.enabled) {
@@ -499,7 +453,6 @@ export class ContextHost extends Disposer {
       }
     }
 
-    // Add local tools (always enabled)
     for (const [name, localTool] of this.#localTools) {
       tools.push({ ...localTool.tool, name: createLocalToolID(name) })
     }
@@ -507,27 +460,6 @@ export class ContextHost extends Disposer {
     return tools
   }
 
-  /**
-   * Register a local tool that can be called without an MCP server.
-   * Local tools are namespaced as `local:toolName`.
-   *
-   * @example
-   * ```typescript
-   * host.addLocalTool({
-   *   name: 'calculate',
-   *   description: 'Evaluate a math expression',
-   *   inputSchema: {
-   *     type: 'object',
-   *     properties: { expression: { type: 'string' } },
-   *     required: ['expression']
-   *   },
-   *   execute: async ({ arguments: { expression } }) => {
-   *     const result = eval(expression)
-   *     return { content: [{ type: 'text', text: String(result) }] }
-   *   }
-   * })
-   * ```
-   */
   addLocalTool(definition: LocalToolDefinition): void {
     if (this.#localTools.has(definition.name)) {
       throw new Error(`Local tool "${definition.name}" already exists`)
@@ -538,32 +470,20 @@ export class ContextHost extends Disposer {
     })
   }
 
-  /**
-   * Register multiple local tools at once.
-   */
   addLocalTools(definitions: Array<LocalToolDefinition>): void {
     for (const def of definitions) {
       this.addLocalTool(def)
     }
   }
 
-  /**
-   * Remove a local tool by name.
-   */
   removeLocalTool(name: string): boolean {
     return this.#localTools.delete(name)
   }
 
-  /**
-   * Check if a local tool exists.
-   */
   hasLocalTool(name: string): boolean {
     return this.#localTools.has(name)
   }
 
-  /**
-   * Get a local tool by name.
-   */
   getLocalTool(name: string): LocalTool | undefined {
     return this.#localTools.get(name)
   }
@@ -596,7 +516,6 @@ export class ContextHost extends Disposer {
       throw new Error(`Context ${key} already exists`)
     }
 
-    // One generation: a fresh transport pair and server from the same `config`.
     const build = (initialTools?: Array<ContextTool>): HostedContext<T> => {
       const transports = new DirectTransports<ServerMessage, ClientMessage>()
       const server = new ContextServer({ ...config, transport: transports.server })
@@ -630,48 +549,16 @@ export class ContextHost extends Disposer {
     return context.client
   }
 
-  /**
-   * Add a context that connects to a remote MCP server via HTTP.
-   *
-   * This implements the MCP Streamable HTTP transport specification,
-   * supporting session management and both JSON and SSE responses.
-   *
-   * @example
-   * ```typescript
-   * // Basic HTTP connection
-   * const client = await host.addHTTPContext({
-   *   key: 'remote-api',
-   *   url: 'https://mcp.example.com/api',
-   * })
-   *
-   * // With authentication
-   * const client = await host.addHTTPContext({
-   *   key: 'authenticated-api',
-   *   url: 'https://mcp.example.com/api',
-   *   auth: { type: 'bearer', token: 'your-api-key' },
-   *   timeout: 60000,
-   * })
-   *
-   * // Setup tools after connecting
-   * const tools = await host.setup({ key: 'remote-api' })
-   * ```
-   */
   async addHTTPContext<T extends ContextTypes = UnknownContextTypes>(
     params: HTTPContextParams,
   ): Promise<ContextClient<T>> {
     const { key, url, headers, auth, timeout, protocolVersion, runtime, elicit } = params
-    // Once, outside `build`: every reconnect generation shares the middleware's token store.
     const { fetchMiddleware, oauthClientCredentials } = resolveClientCredentials(params)
 
     if (this.#contexts[key] != null) {
       throw new Error(`Context ${key} already exists`)
     }
 
-    // Built through `createHostedContext` rather than assembled here so the default revision is
-    // named in exactly one place. Spelling it a second time is the literal-as-capability
-    // pattern this revision's work set out to remove, and a one-sided change to it would be a
-    // behaviour difference between two entry points that read as siblings.
-    // One generation: a new transport and client from the same params (`'auto'` re-probes).
     const build = (interactive?: boolean) => {
       const transport = new HTTPTransport({
         url,
@@ -703,7 +590,6 @@ export class ContextHost extends Disposer {
           ? undefined
           : {
               options,
-              // Candidates never open a sign-in; the commit makes the winner interactive.
               factory: async () => {
                 const candidate = build(false)
                 return {
@@ -719,15 +605,6 @@ export class ContextHost extends Disposer {
     return context.client
   }
 
-  /**
-   * Subscribes to a context client's `2026-07-28` subscription signals (SEP-1391) and turns them
-   * into {@link HostEvents}. These client events only ever fire on the `2026-07-28`
-   * `subscriptions/listen` stream -- a `2025-11-25` client never emits them -- so wiring every
-   * context is safe and only `2026-07-28` contexts ever react. On a `*ListChanged` signal the host
-   * re-discovers the affected list (refreshing the namespaced tool aggregate for tools) *before*
-   * emitting `<x>:changed`; on `resourceUpdated` it forwards `resource:updated` without re-reading.
-   * It also forwards `2025-11-25` `elicitationComplete` as `elicitation:complete`.
-   */
   #wireContextSubscriptions(
     key: string,
     client: ContextClient,
@@ -783,14 +660,6 @@ export class ContextHost extends Disposer {
     return span.spanContext
   }
 
-  /**
-   * Re-lists the affected list for a context whose server signalled a change, then emits the
-   * matching `<kind>:changed` event. The re-list refreshes the host's namespaced aggregate for
-   * tools; prompts/resources have no host-side aggregate, so their re-list refreshes the client's
-   * discovery snapshot. The re-list is best-effort: even on failure, emit the
-   * change signal consumers act on. Bails if the context was removed while
-   * a frame was in flight.
-   */
   async #onListChanged(key: string, kind: 'tools' | 'prompts' | 'resources'): Promise<void> {
     const registration = this.#contexts[key]
     if (registration == null) {
@@ -806,21 +675,13 @@ export class ContextHost extends Disposer {
       } else {
         await client.listResources()
       }
-    } catch {
-      // Best-effort re-list; still emit the change signal below.
-    }
-    // Removed, re-added or reconnected meanwhile: the signal belongs to a client that is gone.
+    } catch {}
     if (!this.#owns(key, registration, client, generation)) {
       return
     }
     void this.#events.emit(`${kind}:changed`, { key }).catch(() => {})
   }
 
-  /**
-   * Re-lists a context's tools and rebuilds its namespaced aggregate, preserving each surviving
-   * tool's `enabled`/`allow` state by name, defaulting new tools to enabled, and dropping tools the
-   * server no longer advertises.
-   */
   async #refreshContextTools(key: string): Promise<void> {
     const registration = this.#contexts[key]
     if (registration == null) {
@@ -844,13 +705,11 @@ export class ContextHost extends Disposer {
     }
     const client = registration.client
     const generation = controller?.generation
-    // Lost (and maybe rebuilt) while this setup awaited: its result belongs to a gone client.
     const superseded = () => controller != null && controller.generation !== generation
     let tools: Array<Tool>
     try {
       ;({ tools } = await client.listTools(listOptions))
     } catch (err) {
-      // If the context was removed while listTools was in flight, surface a clear error.
       if (this.#contexts[key] !== registration) {
         throw new Error(`Context ${key} was removed during setup`, { cause: err })
       }
@@ -859,7 +718,6 @@ export class ContextHost extends Disposer {
       }
       throw err
     }
-    // Check before handing consumer code the tools: a superseded discovery is never shown.
     if (this.#contexts[key] !== registration) {
       throw new Error(`Context ${key} was removed during setup`)
     }
@@ -872,7 +730,6 @@ export class ContextHost extends Disposer {
         typeof enabledTools === 'boolean' ? enabledTools : enabledTools.includes(tool.name)
       return { id: getContextToolID(key, tool.name), tool, enabled }
     })
-    // The context may have been removed while listTools / enableTools awaited.
     if (this.#contexts[key] !== registration) {
       throw new Error(`Context ${key} was removed during setup`)
     }
@@ -884,7 +741,6 @@ export class ContextHost extends Disposer {
     return contextTools
   }
 
-  /** Waits out a reconnect, then returns the registration's tools as they are now. */
   async #currentToolsAfterReconnect(
     key: string,
     registration: HostedContext,
@@ -913,36 +769,21 @@ export class ContextHost extends Disposer {
     if (ctx == null) {
       return
     }
-    // Delete before the async dispose so a concurrent remove/dispose (e.g. an
-    // onExit reap racing a user remove) sees null and exits -- no double removal.
     delete this.#contexts[key]
-    // Stops a reconnect in flight: no swap, no events, gate waiters fail.
     this.#registrations
       .get(ctx)
       ?.controller?.abort(new Error(`Context ${key} was removed (${reason})`))
-    // Settle the context span and tear down the client subscription-event listeners (SEP-1391)
-    // before disposing the client. A context lost mid-reconnect has neither left.
     this.#detachClient(key, reason)
 
     await ctx.disposer.dispose()
     void this.#events.emit('context:removed', { key }).catch(() => {})
   }
 
-  /**
-   * Subscribes to a resource's updates (`2026-07-28`). Resolves once the server acknowledges it;
-   * only then is the URI recorded, so a context added with `reconnect` subscribes to it again on
-   * each new connection. Changes for one context run one at a time, in call order.
-   */
   subscribeResource(params: ContextResourceSubscriptionParams): Promise<void> {
     const { key, uri, signal } = params
     return this.#subscriptions.subscribe(key, this.getContext(key), uri, signal)
   }
 
-  /**
-   * Unsubscribes from a resource's updates. The URI stops being restored at once, even while a
-   * restoration is running; if the server refuses the change the URI is kept, as the client keeps
-   * it, and the call rejects.
-   */
   unsubscribeResource(params: ContextResourceSubscriptionParams): Promise<void> {
     const { key, uri, signal } = params
     return this.#subscriptions.unsubscribe(key, this.getContext(key), uri, signal)
@@ -989,7 +830,6 @@ export class ContextHost extends Disposer {
     })
   }
 
-  /** Runs a request through the reconnect gate (see `runGated`). */
   #gated<R>(
     key: string,
     registration: HostedContext,
@@ -1010,7 +850,6 @@ export class ContextHost extends Disposer {
   callNamespacedTool(params: NamespacedToolParams): Promise<CallToolResult> {
     const { id, arguments: args = {}, _meta, signal, timeout, traceAttributes, elicit } = params
 
-    // Check if this is a local tool
     if (isLocalToolID(id)) {
       return this.callLocalTool({
         name: getLocalToolName(id),
@@ -1032,7 +871,6 @@ export class ContextHost extends Disposer {
       traceAttributes,
       elicit,
     }).catch((error: unknown) => {
-      // The agent path sees an unavailable context as a tool error, like a failing local tool.
       if (error instanceof ContextUnavailableError) {
         return { isError: true, content: [{ type: 'text' as const, text: error.message }] }
       }
@@ -1040,7 +878,6 @@ export class ContextHost extends Disposer {
     })
   }
 
-  /** Call a local tool by name. Local tools run in-process, so there is no request to time out. */
   async callLocalTool(params: LocalToolParams): Promise<CallToolResult> {
     const { name, arguments: args = {}, _meta, signal, traceAttributes } = params
 
@@ -1065,7 +902,6 @@ export class ContextHost extends Disposer {
         ...traceAttributes,
       },
     })
-    // Serializing and redacting payloads is costly; skip it for unsampled or no-op spans.
     const recording = span.isRecording()
     const setContent = (key: string, value: unknown): void => {
       const captured = capturePayload(value, capture)
@@ -1075,7 +911,6 @@ export class ContextHost extends Disposer {
     }
     if (recording) setContent('gen_ai.tool.call.arguments', args)
     try {
-      // The call carries `arguments` (wire vocabulary); the handler receives `input`.
       const result = await localTool.execute({ input: args, meta: _meta ?? {}, signal })
       if (result.isError === true) {
         endSpanError(span, 'tool_error')

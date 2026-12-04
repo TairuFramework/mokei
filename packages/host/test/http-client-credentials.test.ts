@@ -23,7 +23,6 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   })
 }
 
-/** A `2025-11-25` server that answers `401` until the bearer token from its token endpoint. */
 function server() {
   const initializes: Array<{ extensions?: Record<string, unknown> }> = []
   let tokenRequests = 0

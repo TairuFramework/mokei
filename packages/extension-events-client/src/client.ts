@@ -35,29 +35,18 @@ import {
 } from './frames.js'
 import { type WatchItem, type WatchParams, watchEvents } from './watch.js'
 
-/** The Events extension methods of a `ContextClient` built with `extensions: [EVENTS]`. */
 export type EventsClient = {
-  /** Fetches one page of the event types the server offers. */
   listEvents(
     params?: { cursor?: string },
     options?: RequestOptions,
   ): Promise<{ events: Array<EventType>; nextCursor?: string }>
-  /** Fetches every page of the event types the server offers. */
   listAllEvents(options?: RequestOptions): Promise<Array<EventType>>
-  /** One `events/poll` request. Rejects with `RPCError` if the result is not a poll result. */
   poll(params: PollEventsParams, options?: RequestOptions): Promise<PollEventsResult>
-  /**
-   * Opens one `events/stream` request and exposes its schema-checked frames; malformed
-   * notifications are dropped. No reconnects. Buffers up to `maxBufferedNotifications` (default
-   * 1000), then errors `frames` with `RESOURCE_EXHAUSTED`; use `watch` for slow readers.
-   */
   stream(
     params: StreamEventsParams,
     options?: { signal?: AbortSignal; maxBufferedNotifications?: number },
   ): { frames: ReadableStream<EventStreamFrame>; result: Promise<unknown> }
-  /** Watches an event type: streams or polls, reconnects from the last cursor, dedups event ids. */
   watch(params: WatchParams, options?: { signal?: AbortSignal }): ReadableStream<WatchItem>
-  /** Calls `listener` on each `events/list_changed`; returns an unsubscribe function. */
   onListChanged(listener: () => void): () => void
 }
 
@@ -72,10 +61,6 @@ function checkResult<R>(validate: RecordValidator, method: string, result: unkno
   return checked.value as R
 }
 
-/**
- * Wraps `client` with the Events extension methods. The client must be built with
- * `extensions: [EVENTS]`. Event payloads are untrusted, never checked against `payloadSchema`.
- */
 export function createEventsClient<T extends ContextTypes>(client: ContextClient<T>): EventsClient {
   const requestList = async (
     params: Record<string, unknown>,
@@ -144,8 +129,6 @@ export function createEventsClient<T extends ContextTypes>(client: ContextClient
     },
 
     onListChanged(listener) {
-      // Always enabled: the server drops the key itself if it serves no list changes. Reading
-      // declared settings here would drop the key on the listen reopened after a discovery reset.
       return onListenNotification(client, {
         filterKey: 'eventsListChanged',
         method: EVENTS_LIST_CHANGED_METHOD,

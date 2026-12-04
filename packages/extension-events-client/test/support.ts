@@ -34,7 +34,6 @@ import { createEventsClient, type WatchItem } from '../src/index.js'
 
 const cleanup: Array<() => Promise<void>> = []
 
-/** Disposes everything the setups below created; call it from `afterEach`. */
 export async function disposeAll(): Promise<void> {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
 }
@@ -76,7 +75,6 @@ export const ORDER: EventTypeDefinition = {
   payloadSchema: { type: 'object', properties: { orderId: { type: 'string' } } },
 }
 
-/** A real Events server (`@mokei/extension-events-server`) and a client wrapped around it. */
 export function realSetup(
   config: { types?: Array<EventTypeDefinition>; options?: EventsServerExtensionOptions } = {},
 ) {
@@ -91,7 +89,6 @@ export function eventType(
   return { name, description: name, delivery, inputSchema: { type: 'object' }, payloadSchema: {} }
 }
 
-/** One `events/stream` request received by the fake server, with its writer. */
 export type FakeStream = {
   request: ExtensionHandlerRequest
   writer: WritableStreamDefaultWriter<ServerNotification>
@@ -99,16 +96,13 @@ export type FakeStream = {
 }
 
 type FakeConfig = {
-  /** Build the client without `extensions: [EVENTS]`. */
   clientEvents?: boolean
   types?: Array<EventType>
   list?: (request: ExtensionHandlerRequest) => unknown
   poll?: (request: ExtensionHandlerRequest) => unknown
-  /** Called for each `events/stream`; return a value to answer without streaming. */
   stream?: (request: ExtensionHandlerRequest) => unknown
 }
 
-/** A server whose Events handlers are scripted by the test, for hostile and timing cases. */
 export function fakeSetup(config: FakeConfig = {}) {
   const types = config.types ?? [eventType('ticks')]
   const streams: Array<FakeStream> = []
@@ -138,7 +132,6 @@ export function fakeSetup(config: FakeConfig = {}) {
     uncached: [EVENTS_POLL_METHOD, EVENTS_STREAM_METHOD],
   }
   const connected = connect(extension, config.clientEvents ?? true)
-  /** Resolves with the `index`th stream request (0-based) once it has arrived. */
   const stream = async (index: number): Promise<FakeStream> => {
     while (streams.length <= index) {
       await new Promise<void>((resolve) => waiters.push(resolve))
@@ -163,7 +156,6 @@ export const frames = {
     [EVENTS_TERMINATED_METHOD, { error: { code, message } }] as const,
 }
 
-/** Reads watch items in the background; `next(n)` waits until `n` items have arrived. */
 export function collect(stream: ReadableStream<WatchItem>) {
   const items: Array<WatchItem> = []
   const reader = stream.getReader()
@@ -195,21 +187,15 @@ export function collect(stream: ReadableStream<WatchItem>) {
   }
 }
 
-/** Ids of the event items, in order. */
 export const eventIDs = (items: Array<WatchItem>) =>
   items.flatMap((item) => (item.type === 'event' ? [item.event.eventId] : []))
 
-/** Cursor sent by each request of `method`. */
 export function sentCursors(sent: Array<ClientMessage>, method: string) {
   return sent
     .filter((message) => (message as { method?: string }).method === method)
     .map((message) => (message as { params: { cursor: string | null } }).params.cursor)
 }
 
-/**
- * Lets queued I/O and continuations run without moving the (fake) clock. Bounded by wall time, not
- * loop turns, so a slow CI runner gets the same budget (tests fake only setTimeout).
- */
 export async function until(condition: () => boolean, timeoutMs = 5_000): Promise<void> {
   const deadline = performance.now() + timeoutMs
   while (!condition()) {

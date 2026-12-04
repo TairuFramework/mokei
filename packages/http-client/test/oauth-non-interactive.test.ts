@@ -21,7 +21,6 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   })
 }
 
-/** A resource wanting `tok:good`, an authorisation server, and an OAuth middleware in front. */
 function setup(
   options: {
     gate?: Promise<void>
@@ -160,10 +159,8 @@ describe('non-interactive requests', () => {
     const a = env.make(true)
     const b = env.make(false)
     const sentA = a.send(1)
-    // Let A reach the handler and park there.
     await viWaitFor(() => env.authorizeCalls() === 1)
     const sentB = b.send(2)
-    // Give B time to reach the middleware and find A's flight.
     await new Promise((resolve) => setTimeout(resolve, 20))
     release()
     await Promise.all([sentA, sentB])
@@ -188,8 +185,6 @@ describe('non-interactive requests', () => {
     const env = setup({
       gate,
       onUnauthorizedBodyCancel: () => {
-        // The first 401 is the interactive request; the second is the joiner, which goes on to
-        // the join branch with no further await before it.
         if (++cancels === 2) joinerReachedJoin()
       },
     })

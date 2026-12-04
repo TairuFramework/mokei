@@ -7,15 +7,10 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { type ToolApprovalAPI, useToolApproval } from '../../src/chat/hooks/useToolApproval.js'
 
-/**
- * Minimal renderHook that mounts in a jsdom container and synchronously
- * captures the latest hook return value via a ref updated each render.
- */
 function renderHook() {
   const container = document.createElement('div')
   document.body.appendChild(container)
 
-  // We use a ref-box so the test always sees the latest render value.
   const box: { current: ToolApprovalAPI | null } = { current: null }
 
   function Harness() {
@@ -24,7 +19,7 @@ function renderHook() {
     useEffect(() => {
       boxRef.current.current = api
     })
-    box.current = api // also capture synchronously during render
+    box.current = api
     return null
   }
 
@@ -64,7 +59,6 @@ describe('useToolApproval', () => {
       signal: new AbortController().signal,
     })
 
-    // Let React process the setState from toolApprovalFn
     await act(async () => {
       await Promise.resolve()
     })

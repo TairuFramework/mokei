@@ -12,7 +12,6 @@ import type {
 export type DetectOptions = {
   platform: NodeJS.Platform
   env: Record<string, string | undefined>
-  /** Defaults to `fs.accessSync(path, X_OK)` succeeding. */
   isExecutable?: (path: string) => boolean
 }
 export type ForcedBackends = { ask?: AskBackendName; notify?: NotifyBackendName }
@@ -23,7 +22,6 @@ export type Availability = {
 export type BackendSelection = {
   ask?: { name: AskBackendName; forced: boolean }
   notify?: { name: NotifyBackendName; forced: boolean }
-  /** Install hint, or the forced-unavailable message. */
   askProblem?: string
   notifyProblem?: string
 }
@@ -183,7 +181,6 @@ export function askBackendFor(
   }
 }
 
-/** The notify backend for a request: an auto-selected alerter falls back to osascript when it cannot show it. */
 export function notifyBackendFor(
   request: NotifyRequest,
   group: string | undefined,

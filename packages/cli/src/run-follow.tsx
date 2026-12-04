@@ -15,18 +15,14 @@ import { answerInputInTerminal } from './answer-input.js'
 import { formatRunStatus, printNDJSON } from './output.js'
 import { promptApproval, UnsupportedSchemaError } from './prompts/index.js'
 
-/** Each wait is bounded; on timeout the loop simply waits again. */
 const WAIT_TIMEOUT_MS = 5 * 60_000
 
 export type FollowRunOptions = {
-  /** Answer pending inputs and approvals in the terminal. Ignored when `json` is set. */
   interactive: boolean
-  /** Print one `RunStatus` per change as NDJSON. */
   json: boolean
   signal: AbortSignal
 }
 
-/** `formatRunStatus` followed by the run result, when present. */
 export function formatRunDetails(status: RunStatus): string {
   const text = formatRunStatus(status)
   return status.result === undefined ? text : `${text}\n  result: ${JSON.stringify(status.result)}`
@@ -46,7 +42,6 @@ function printError(message: string): void {
 
 type LiveStatus = { update(status: RunStatus): void; clear(): void }
 
-/** A single live `StatusLine` showing the run state; cleared before prompts and at the end. */
 function createLiveStatus(): LiveStatus {
   let instance: Instance | undefined
   return {
@@ -70,7 +65,6 @@ function createLiveStatus(): LiveStatus {
 async function answerInput(control: FlowControl, id: string, signal: AbortSignal): Promise<void> {
   const item = await control.inbox.get(id)
   if (item.kind === 'approval') {
-    // `n` and Esc are indistinguishable here, so neither denies: denial is `mokei inbox decline`.
     if (await promptApproval(item, { signal })) {
       await control.inbox.answer(item.id)
     } else {
@@ -83,7 +77,6 @@ async function answerInput(control: FlowControl, id: string, signal: AbortSignal
   await answerInputInTerminal(control, item, signal)
 }
 
-/** Answers one pending item. Errors that leave the run watchable are reported, not thrown. */
 async function answerItem(
   control: FlowControl,
   item: PendingItem,
@@ -92,7 +85,6 @@ async function answerItem(
   try {
     await answerInput(control, item.id, signal)
   } catch (error) {
-    // Settled elsewhere (another client, or the run moved on): nothing left to answer.
     if (isFlowControlError(error, 'INBOX_ITEM_NOT_FOUND')) return
     if (error instanceof UnsupportedSchemaError) {
       printError(`${item.id}: ${error.message} (mokei inbox answer ${item.id} --value <json>)`)
@@ -107,7 +99,6 @@ async function followInteractive(
   runID: string,
   signal: AbortSignal,
 ): Promise<RunStatus> {
-  // Items answered or skipped (Esc, unsupported schema) are not prompted again.
   const handled = new Set<string>()
   const hasUnhandled = (status: RunStatus) => status.pending.some((item) => !handled.has(item.id))
   const live = process.stdout.isTTY === true ? createLiveStatus() : undefined
@@ -168,12 +159,6 @@ async function followChanges(
   }
 }
 
-/**
- * Watches a run until it is terminal and resolves its final status. Interactive mode (never with
- * `json`) shows a live status line and answers each pending item in the terminal; Esc in a form,
- * or not approving, leaves the item pending and keeps watching. An abort closes an open prompt. Otherwise it prints each changed status once, as NDJSON when
- * `json` is set. Rejects with the signal's reason when aborted.
- */
 export async function followRun(
   control: FlowControl,
   runID: string,

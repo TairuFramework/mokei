@@ -9,7 +9,6 @@ import { createKeychainStore, type KeychainBackend } from '../src/keychain-store
 import { createKeychainTokenStore, KEYCHAIN_TOKEN_SERVICE } from '../src/oauth/keychain-store.js'
 import { createNodeOAuthMiddleware } from '../src/oauth/node-middleware.js'
 
-/** An in-memory keychain: `service -> account -> password`, like the OS one. */
 function memoryKeychain(): KeychainBackend & { entries: Map<string, Map<string, string>> } {
   const entries = new Map<string, Map<string, string>>()
   const service = (name: string) => {
@@ -132,7 +131,6 @@ test('createKeychainTokenStore returns one store per service and lock path', () 
   expect(
     createKeychainTokenStore({ service: 'other', lockPath: '/tmp/mokei-test-a.lock' }),
   ).not.toBe(a)
-  // An injected backend is never cached: it is the caller's own keychain.
   const backend = memoryKeychain()
   expect(createKeychainTokenStore({ backend })).not.toBe(createKeychainTokenStore({ backend }))
   expect(KEYCHAIN_TOKEN_SERVICE).toBe('mokei-oauth')

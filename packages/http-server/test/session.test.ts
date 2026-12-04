@@ -91,7 +91,6 @@ describe('SessionManager', () => {
     manager.delete(session.sessionID)
 
     expect(deleted).toEqual([session.sessionID])
-    // Idempotent: deleting an already-gone session does not fire onDelete again.
     manager.delete(session.sessionID)
     expect(deleted).toEqual([session.sessionID])
 
@@ -107,7 +106,6 @@ describe('SessionManager', () => {
     })
 
     const session = manager.create()
-    // Backdate activity so the next cleanup tick treats it as idle.
     session.lastActivity = Date.now() - 1000
 
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -143,7 +141,6 @@ describe('SessionManager', () => {
     const session = manager.create()
     const originalActivity = session.lastActivity
 
-    // Set activity back so touch() updates it
     session.lastActivity = originalActivity - 5000
     manager.touch(session.sessionID)
 

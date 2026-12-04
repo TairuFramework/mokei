@@ -1,12 +1,5 @@
 import { appendFileSync } from 'node:fs'
 
-// Stdio MCP server that can be made to die, for the reconnect tests.
-// - `--log <file>`: appends one JSON line `{ pid, args }` per start, so a test counts spawns.
-// - `--die-after-ms <ms>`: never answers (initialize included) and exits with code 1 that long
-//   after starting, so a spawn with it always fails, however fast the host is.
-// - `crash` tool: exits with code 1 without answering.
-// - `garble` tool: writes a line of invalid JSON to stdout without answering.
-// - `pid` tool: answers with the process id, so a test tells generations apart.
 const args = process.argv.slice(2)
 
 function option(name) {
@@ -22,8 +15,6 @@ if (log != null) {
 const dieAfterMs = option('--die-after-ms')
 
 if (dieAfterMs != null) {
-  // Drain stdin without answering, then die. Exits before loading the server modules, so the
-  // die timer does not wait on a slow module load.
   process.stdin.resume()
   setTimeout(() => process.exit(1), Number(dieAfterMs))
 } else {

@@ -10,7 +10,6 @@ const META = {
   'io.modelcontextprotocol/clientCapabilities': {},
 }
 
-/** A `subscriptions/listen` request body, stamped with the `2026-07-28` protocol `_meta`. */
 function listenMessage(id: string | number, filter: Record<string, unknown>): ClientMessage {
   return {
     jsonrpc: '2.0',
@@ -22,11 +21,6 @@ function listenMessage(id: string | number, filter: Record<string, unknown>): Cl
 
 type SSEFrame = { id?: string; data: string }
 
-/**
- * Reads raw SSE frames off a response body one at a time, as they arrive -- unlike
- * `response.text()`, which only resolves once the stream closes, and so cannot be used to
- * observe a stream that is expected to stay open.
- */
 function createSSEFrameReader(response: Response): { next: () => Promise<SSEFrame | undefined> } {
   const body = response.body
   if (body == null) {
@@ -64,7 +58,6 @@ function createSSEFrameReader(response: Response): { next: () => Promise<SSEFram
   return { next }
 }
 
-/** Resolves with `'timeout'` rather than a frame when nothing arrives within `ms`. */
 function raceTimeout(
   promise: Promise<SSEFrame | undefined>,
   ms: number,
@@ -75,14 +68,8 @@ function raceTimeout(
   ])
 }
 
-/** One macrotask -- lets a chained-but-async write (e.g. hub registration after the ack) settle. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-/**
- * A hub bound to its own `EventEmitter`, standing in for the "durable" business-logic side of
- * subscriptions: something else owns the hub and fires
- * producer events into it. `runSubscriptionExchange`'s throwaway server only ever borrows it.
- */
 function createStubDurableHub() {
   const emitter = new EventEmitter<ServerEvents>()
   const hub = createSubscriptionHub({ events: emitter })
@@ -134,18 +121,15 @@ describe('runSubscriptionExchange', () => {
 
     const frames = createSSEFrameReader(response)
 
-    // First event: the priming frame -- empty data, exists only to open the stream.
     const priming = await frames.next()
     expect(priming?.data).toBe('')
 
-    // Second event: the acknowledgement -- a notification, not the request's own response.
     const ackFrame = await frames.next()
     expect(ackFrame).toBeDefined()
     const ack = JSON.parse((ackFrame as SSEFrame).data) as Record<string, unknown>
     expect(ack.method).toBe('notifications/subscriptions/acknowledged')
     expect((ack as { id?: unknown }).id).toBeUndefined()
 
-    // The stub durable server emits one notification once the subscription is live.
     await settle()
     await emitResourceUpdated('file:///a')
 
@@ -154,17 +138,12 @@ describe('runSubscriptionExchange', () => {
     const update = JSON.parse((updateFrame as SSEFrame).data) as Record<string, unknown>
     expect(update.method).toBe('notifications/resources/updated')
 
-    // Nothing closes the stream: no response timeout fired, and neither the ack nor this
-    // notification was treated as the request's own response. A further read stays pending.
     const result = await raceTimeout(frames.next(), 100)
     expect(result).toBe('timeout')
 
     await hub.dispose()
   })
 
-  // The held terminal is the subscription's own response (`isOwnResponse`) and its definitive end,
-  // so writing it closes the exchange -- keeping a standalone `endAllGracefully()` from leaking the
-  // borrower until handler shutdown.
   test('closes the stream once the held terminal is written', async () => {
     const { hub } = createStubDurableHub()
 
@@ -185,11 +164,9 @@ describe('runSubscriptionExchange', () => {
     })
 
     const frames = createSSEFrameReader(response)
-    await frames.next() // priming
-    await frames.next() // ack
+    await frames.next()
+    await frames.next()
 
-    // Graceful completion, driven from the durable side: resolves the held terminal, which the RPC
-    // layer writes as this request's own response.
     await settle()
     await hub.endAllGracefully()
 
@@ -202,7 +179,6 @@ describe('runSubscriptionExchange', () => {
     expect(terminal.id).toBe(1)
     expect(terminal.result).toBeDefined()
 
-    // Writing the terminal ends the exchange: the stream closes rather than staying open.
     const next = await raceTimeout(frames.next(), 500)
     expect(next).toBeUndefined()
 
@@ -283,13 +259,10 @@ describe('runSubscriptionExchange', () => {
     })
 
     const response = await responsePromise
-    // The SSE stream had already opened (ack written) before the abort below, so the response
-    // promise settled with the stream, not with the post-teardown 503 -- same as
-    // `runStatelessExchange`. Aborting still has to reach the throwaway server's disposal.
     expect(response.status).toBe(200)
     const frames = createSSEFrameReader(response)
-    await frames.next() // priming
-    await frames.next() // ack
+    await frames.next()
+    await frames.next()
 
     abort.abort()
     await disposed

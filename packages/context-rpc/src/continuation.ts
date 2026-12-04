@@ -6,10 +6,6 @@ export type ContinuationEntry = {
   reject: (error: Error) => void
 }
 
-/**
- * Correlates input sub-requests by opaque token, decoupled from the outer
- * request id. Each entry is settled at most once and removed on settle.
- */
 export class ContinuationStore {
   #entries: Map<string, ContinuationEntry> = new Map()
 

@@ -37,7 +37,6 @@ export function recoveryToolMap(tools: ToolDefinitions): ToolDefinitions {
   })
 }
 
-/** Every pinned frame must still resolve to a definition with the same digest. */
 function framesMatch(
   frames: ResumeDataV1['runState']['frames'] | undefined,
   root: FlowDefinition,
@@ -151,7 +150,6 @@ export function createRecovery(params: {
       const abort = () => controller.abort(handle.signal.reason)
       if (handle.signal.aborted) abort()
       else handle.signal.addEventListener('abort', abort, { once: true })
-      // startRun re-enters a suspended wait before consuming this lazy run.
       const run =
         state.status === 'running'
           ? graph.recover({ runState: state, signal: controller.signal })

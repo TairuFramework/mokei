@@ -30,18 +30,12 @@ function createDisconnectedError(cause?: unknown): FlowControlError {
   })
 }
 
-/** A Node socket or stream failure (`EPIPE`, `ECONNRESET`, `ERR_STREAM_DESTROYED`...). */
 function isTransportFailure(error: object): boolean {
   if ('syscall' in error) return true
   const { code } = error as { code?: unknown }
   return typeof code === 'string' && code.startsWith('ERR_STREAM_')
 }
 
-/**
- * Normalizes a rejected daemon call. Error replies carry a `code` (Enkaku `RequestError`); a
- * rejection without one, or a socket failure, means the call never got a reply (transport
- * disposed, replaced or broken by a daemon restart, client aborted), so it is a lost connection.
- */
 function toFlowControlError(error: unknown): FlowControlError {
   if (isFlowControlError(error)) return error
   if (
@@ -66,7 +60,6 @@ function toFlowControlError(error: unknown): FlowControlError {
   return createDisconnectedError(error)
 }
 
-/** Rethrows the caller's abort reason unchanged, everything else as a `FlowControlError`. */
 function normalize(error: unknown, signal?: AbortSignal): never {
   if (signal?.aborted) throw signal.reason
   throw toFlowControlError(error)
@@ -86,8 +79,6 @@ async function subscribe(
 ): Promise<FlowSubscription> {
   signal?.throwIfAborted()
 
-  // The daemon sends only these types, so the span and log traffic flow events never need
-  // (payloads up to 64 KB each) is never sent. The client-side check below stays as a guard.
   const stream = client.createStream('events', { param: { types: [...FLOW_EVENT_TYPE_LIST] } })
   const queue = createEventQueue({
     signal,
@@ -100,7 +91,6 @@ async function subscribe(
     queue.fail(createDisconnectedError())
   })
 
-  // Start reading at once so events emitted before the barrier resolves are buffered.
   void (async () => {
     const reader = stream.readable.getReader()
     try {
@@ -112,7 +102,6 @@ async function subscribe(
           queue.push({ type: event.type, data: (event as { data: unknown }).data } as FlowEvent)
         }
       }
-      // The stream ended without the caller closing it: the daemon or transport went away.
       queue.fail(createDisconnectedError())
     } catch (error) {
       queue.fail(createDisconnectedError(error))
@@ -122,8 +111,6 @@ async function subscribe(
   })()
 
   try {
-    // The daemon serves requests in order on one connection, so the events listener is
-    // registered once `info` returns.
     await raceAbort(client.request('info', { signal }), signal)
   } catch (error) {
     queue.subscription.close()
@@ -131,17 +118,12 @@ async function subscribe(
   }
   const failure = queue.undeliveredFailure()
   if (failure != null) {
-    // Lost the connection while waiting for the barrier: nothing can be delivered.
     throw failure
   }
 
   return queue.subscription
 }
 
-/**
- * Adapts the flow daemon's Enkaku client to `FlowControl`. Every method rejects only with a
- * `FlowControlError`, or with the caller's abort reason when its signal aborts.
- */
 export function createRemoteFlowControl(client: Client<Protocol>): FlowControl {
   return {
     flows: {

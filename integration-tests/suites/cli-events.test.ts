@@ -38,7 +38,6 @@ async function waitForEvents(cli: SpawnedCLI, count: number, timeout = 15_000): 
   })
 }
 
-/** The pid of the server process the CLI spawned. */
 function serverPID(cli: SpawnedCLI): number {
   const output = execFileSync('pgrep', ['-P', String(cli.child.pid)], { encoding: 'utf8' })
   const pids = output.split('\n').filter((line) => line.trim() !== '')
@@ -95,7 +94,6 @@ describe('CLI events watch', () => {
   }, 30_000)
 
   test('watch exits 0 when a Ctrl-C reaches the server before the CLI', async () => {
-    // Ctrl-C hits the whole process group; worst case for the CLI is seeing the server exit first.
     const cli = watch(['tick'])
     await waitForEvents(cli, 2)
     process.kill(serverPID(cli), 'SIGINT')
@@ -119,9 +117,7 @@ describe('CLI events watch', () => {
   }, 30_000)
 
   test('watch --cursor resumes without repeating earlier events', async () => {
-    // Same seeded backlog and no timer: a cursor from run one is valid in run two's fixture.
     const env = { SEED_TICKS: '5', TICK_MS: '0' }
-    // An unknown cursor replays the whole backlog, after a gap.
     const first = watch(['--cursor', 'unknown', 'tick'], env)
     await waitForEvents(first, 5)
     const firstResult = await interrupt(first)
@@ -149,7 +145,6 @@ describe('CLI events watch', () => {
   test('watch piped to a closed stdout exits 0 without a stack trace', async () => {
     const cli = watch(['tick'])
     await waitForEvents(cli, 1)
-    // Next CLI write fails with EPIPE.
     cli.child.stdout?.destroy()
     const { stderr, code } = await cli.done
     expect(code).toBe(0)

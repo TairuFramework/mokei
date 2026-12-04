@@ -7,7 +7,6 @@ import {
 
 export const PROVIDER_NAME = 'openai'
 
-/** The `error` object OpenAI-compatible servers put in error bodies and in stream payloads. */
 export type OpenAIErrorObject = {
   message?: string
   type?: string
@@ -29,18 +28,15 @@ function codeOf(error: OpenAIErrorObject): string | undefined {
   return error.type ?? undefined
 }
 
-/** Read an OpenAI-compatible error body (`{ error: { message, type, code } }`, or text). */
 export function readErrorBody(data: unknown): ErrorBodyFields {
   const error = errorObject(data)
   if (error == null) return {}
   if (typeof error === 'string') return { message: error }
   const code = codeOf(error)
-  // A spent quota answers 429 but never clears by waiting.
   const quota = code === 'insufficient_quota' || error.type === 'insufficient_quota'
   return { code, message: error.message, retryable: quota ? false : undefined }
 }
 
-/** Classify a failed OpenAI request; aborts and unknown errors are returned unchanged. */
 export function toOpenAIError(error: unknown): unknown {
   return toProviderError({ provider: PROVIDER_NAME, error, readBody: readErrorBody })
 }
@@ -57,10 +53,6 @@ function kindFromCode(code: string | undefined): ProviderErrorKind {
   return 'unknown'
 }
 
-/**
- * The error carried by a stream payload (`{ error: { … } }`), as a {@link ProviderError}, or
- * `undefined` when the payload is not an error.
- */
 export function streamPayloadError(payload: unknown): ProviderError | undefined {
   const error = errorObject(payload)
   if (error == null || typeof payload === 'string') return undefined

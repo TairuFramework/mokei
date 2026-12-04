@@ -1,11 +1,9 @@
 import type { FromSchema, Schema } from '@sozai/schema'
 
-/** The question text, or a structured object or array carrying it with the data it references. */
 const instructionsSchema = {
   anyOf: [{ type: 'string' }, { type: 'object', additionalProperties: true }, { type: 'array' }],
 } as const satisfies Schema
 
-/** A criterion description: plain text, or a structured object or array. */
 const descriptionSchema = instructionsSchema
 
 export const choiceQuestionSchema = {
@@ -71,22 +69,18 @@ export type Question = ChoiceQuestion | ScoreQuestion | NoulQuestion
 export type QuestionMap = Record<string, Question>
 export type State = string | Record<string, unknown> | Array<unknown>
 
-/** A finite number in [0, 1]. */
 export const probabilitySchema = {
   type: 'number',
   minimum: 0,
   maximum: 1,
 } as const satisfies Schema
 
-/** Laya adds this to every answer: the probability that the answer should be acted on. */
 export const answerActionSchema = {
   type: 'object',
   properties: { act_probability: probabilitySchema },
   additionalProperties: true,
 } as const satisfies Schema
 
-// Answers allow unknown fields, kept on the answer, so a backend can add one without breaking
-// every predict call. Known fields are still type-checked.
 export const choiceAnswerSchema = {
   type: 'object',
   properties: {
@@ -130,7 +124,6 @@ export type ChoiceAnswer = FromSchema<typeof choiceAnswerSchema>
 export type ScoreAnswer = FromSchema<typeof scoreAnswerSchema>
 export type NoulAnswer = FromSchema<typeof noulAnswerSchema>
 
-/** Wire usage: snake_case as returned by the API. Mapped to Usage during validation. */
 export const wireUsageSchema = {
   type: 'object',
   properties: { input_tokens: { type: 'integer' }, output_tokens: { type: 'integer' } },

@@ -86,7 +86,6 @@ export function createNativeSurface(params: {
     deliveries.add(value)
     signal.addEventListener('abort', abort, { once: true })
     disposal.signal.addEventListener('abort', abort, { once: true })
-    // Errors are observed by the controller, or the click operation.
     void closed.promise.catch(() => undefined)
     if (signal.aborted || disposal.signal.aborted) finish()
     return { value, signal: stop.signal, finish }

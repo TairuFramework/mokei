@@ -27,7 +27,6 @@ const responses: Record<'a' | 'b', InputResponse> = {
   a: { roots: [{ uri: 'file:///a' }] },
   b: { roots: [{ uri: 'file:///b' }] },
 }
-// A waiter registering while a cancel commits may see the terminal record before the abort.
 const TERMINAL_REASONS = ['Task cancelled', 'Task is no longer active']
 
 type Settlement =
@@ -94,7 +93,6 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
     for (const key of ['a', 'b'] as const)
       if (choose() < 0.5)
         updates.push({ key, settlement: track(manager.update(taskID, { [key]: responses[key] })) })
-    // The abort waits on a scheduled read, so the scheduler places it among the writes.
     if (choose() < 0.5)
       others.push(track(store.get(taskID).then(() => controller.abort(abortReason))))
     if (choose() < 0.5) others.push(track(manager.cancel(taskID)))
@@ -103,7 +101,6 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
 
     commits.forEach((record, index) => {
       const latest = record.inputs.at(-1)
-      // Terminal writes leave `inputs` unchanged, so an open-looking latest entry is allowed there.
       if (
         !isTerminal(record) &&
         (record.status === 'input_required') !== (latest != null && latest.outcome === undefined)
@@ -137,7 +134,6 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
     for (const { key, settlement } of updates) {
       if (settlement.state === 'pending') fail(`update of ${key} is pending`)
       else if (settlement.state === 'fulfilled') {
-        // An accepted answer is never lost.
         if (!final?.inputs.some((item) => isDeepStrictEqual(item.responses[key], responses[key])))
           fail(`update of ${key} resolved but no entry holds its response`)
       } else if (
@@ -163,9 +159,6 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
         if (entry?.outcome !== 'withdrawn' || settlement.error.id !== entry.id)
           fail(`${name} was withdrawn while the final entry is ${JSON.stringify(entry)}`)
       } else if (name === 'signalled' && settlement.error === abortReason) {
-        // Aborted before this call issued the request: it throws the reason without writing, and
-        // never attaches, so nothing withdraws the request the duplicate may have issued. This
-        // cannot tell apart a call that attached and then threw without withdrawing.
         if (entry?.outcome === 'withdrawn') fail('signalled threw its abort reason but withdrew')
       } else if (
         !terminal ||

@@ -17,7 +17,6 @@ function streamOf(events: Array<StreamEvent>): ReadableStream<StreamEvent> {
 function providerWithEvents(events: Array<StreamEvent>): AnthropicProvider {
   const client = new AnthropicClient({ apiKey: 'test' })
   const controller = new AbortController()
-  // Override the network call with a fixture stream.
   ;(client as unknown as { messages: () => unknown }).messages = () =>
     Object.assign(Promise.resolve(streamOf(events)), {
       abort: () => controller.abort(),
@@ -86,7 +85,6 @@ describe('AnthropicProvider.streamChat', () => {
       model: 'claude-x',
       messages: [{ source: 'client', role: 'user', text: 'hi' }],
     })
-    // Must complete without throwing, and still emit the tool-call + done.
     const parts = await collect(stream)
     expect(parts.some((p) => p.type === 'tool-call')).toBe(true)
     expect(parts.some((p) => p.type === 'done')).toBe(true)

@@ -17,7 +17,6 @@ import {
   type Runner,
 } from '../src/index.js'
 
-// Real executables on a private PATH so detection finds every backend.
 const binDir = mkdtempSync(join(tmpdir(), 'mokei-host-desktop-'))
 for (const name of ['alerter', 'osascript', 'zenity', 'notify-send']) {
   const path = join(binDir, name)
@@ -310,7 +309,6 @@ describe('desktop elicit handler (blocking)', () => {
       const reason = new Error('stop')
       controller.abort(reason)
       await flush()
-      // The caller gets its rejection at once, but the killed dialog has not exited yet
       expect(first.error).toBe(reason)
       expect(fake.calls).toHaveLength(1)
       call(0).reject(reason)
@@ -335,7 +333,6 @@ describe('desktop elicit handler (blocking)', () => {
       call(0).resolve({ status: 'answered', value: 'a' })
       await flush()
       expect(first.result).toEqual({ action: 'accept', content: { name: 'a' } })
-      // The aborted request never opened a dialog; the third is next.
       expect(fake.calls).toHaveLength(2)
       call(1).resolve({ status: 'answered', value: 'c' })
       await flush()
@@ -384,14 +381,12 @@ describe('desktop elicit handler (blocking)', () => {
       const first = track(h(request()))
       await vi.advanceTimersByTimeAsync(30_000)
       const queued = track(h(request()))
-      // The first budget ends at 90 s, but its dialog has not exited, so the slot stays held
       await vi.advanceTimersByTimeAsync(60_000)
       expect(first.result).toEqual({ action: 'cancel' })
       expect(queued.done).toBe(false)
       await vi.advanceTimersByTimeAsync(29_999)
       expect(queued.done).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
-      // The queued request's own budget ran from its call, at 30 s; it never opened a dialog
       expect(queued.result).toEqual({ action: 'cancel' })
       expect(fake.calls).toHaveLength(1)
     })
@@ -452,7 +447,6 @@ describe('desktop elicit handler (blocking)', () => {
       expect(call(0).options.signal.aborted).toBe(true)
       expect(open.error).toEqual(new Error('Desktop elicit handler disposed'))
       expect(queued.error).toEqual(new Error('Desktop elicit handler disposed'))
-      // Each request gets its own error instance
       expect(open.error).not.toBe(queued.error)
       await expect(h(request())).rejects.toThrow('Desktop elicit handler disposed')
       expect(fake.calls).toHaveLength(1)

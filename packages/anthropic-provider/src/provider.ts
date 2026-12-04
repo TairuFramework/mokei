@@ -37,7 +37,6 @@ export type AnthropicTypes = {
 
 export type AnthropicProviderParams = {
   client?: AnthropicClient | AnthropicClientParams
-  /** Default max tokens for requests (default: 4096) */
   defaultMaxTokens?: number
 }
 
@@ -68,7 +67,6 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
     return this.#telemetry
   }
 
-  /** Lists every model, following `has_more` / `last_id` across pages. */
   async listModels(params?: RequestParams) {
     const models: Array<Model> = []
     let afterID: string | undefined
@@ -82,7 +80,6 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
   }
 
   async embed(_params: EmbedParams): Promise<{ embeddings: Array<Array<number>> }> {
-    // Anthropic doesn't have an embeddings API
     throw new Error(
       'Anthropic does not support embeddings. Use a different provider for embeddings.',
     )
@@ -107,10 +104,8 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
       }
       if (part.toolCalls != null) {
         for (const toolCall of part.toolCalls) {
-          // Find existing tool call or add new one
           const existing = toolCalls.find((tc) => tc.id === toolCall.id)
           if (existing) {
-            // Append to arguments (for streaming JSON)
             existing.arguments += toolCall.arguments
           } else {
             toolCalls.push({ ...toolCall })
@@ -121,7 +116,7 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
         doneReason = part.doneReason
       }
       if (part.inputTokens != null) {
-        inputTokens = part.inputTokens // Use latest value (not cumulative)
+        inputTokens = part.inputTokens
       }
       if (part.outputTokens != null) {
         outputTokens += part.outputTokens
@@ -141,7 +136,6 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
   }
 
   streamChat(params: StreamChatParams<Message, ToolCall, Tool>) {
-    // Extract system message if present
     let systemPrompt: string | undefined
     const messages: Array<Message> = []
 
@@ -152,14 +146,11 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
         } else if (msg.role === 'user') {
           messages.push({ role: 'user', content: msg.text })
         } else if (msg.role === 'tool') {
-          // Tool results need to be added to the previous assistant message
-          // or as a user message with tool_result content
           const toolResult: ToolResultBlock = {
             type: 'tool_result',
             tool_use_id: msg.toolCallID,
             content: msg.text,
           }
-          // Find last user message or create new one
           const lastMsg = messages[messages.length - 1]
           if (lastMsg?.role === 'user' && Array.isArray(lastMsg.content)) {
             lastMsg.content.push(toolResult)
@@ -168,7 +159,6 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
           }
         }
       } else if (msg.source === 'aggregated') {
-        // Convert aggregated message to Anthropic format
         const content: Array<ContentBlock> = []
         if (msg.text) {
           content.push({ type: 'text', text: msg.text })
@@ -183,17 +173,14 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
         }
         messages.push({ role: 'assistant', content })
       } else if (msg.source === 'server') {
-        // Pass through raw server message
         messages.push(msg.raw)
       }
     }
 
-    // Build tools list, potentially adding a structured output tool
     let tools = params.tools
     let toolChoice: { type: 'auto' } | { type: 'any' } | { type: 'tool'; name: string } | undefined
 
     if (params.output) {
-      // Create a tool for structured output
       const outputTool: Tool = {
         name: params.output.name ?? 'structured_response',
         description: params.output.description ?? 'Respond with structured output',
@@ -218,7 +205,6 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
       system: systemPrompt,
     })
 
-    // Track state for assembling tool calls
     let currentToolUse: ToolUseBlock | null = null
     let currentToolJson = ''
     let inputTokens = 0
@@ -233,7 +219,6 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
           transform(event, controller) {
             switch (event.type) {
               case 'message_start':
-                // Capture input tokens from message start
                 inputTokens = event.message.usage.input_tokens
                 responseID = event.message.id
                 responseModel = event.message.model
@@ -273,12 +258,9 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
                     try {
                       parsedInput = JSON.parse(currentToolJson) as Record<string, unknown>
                     } catch {
-                      // Malformed streamed tool JSON: surface the call with the raw
-                      // arguments string and empty parsed input rather than killing the turn.
                       parsedInput = {}
                     }
                   }
-                  // Emit complete tool call
                   controller.enqueue({
                     type: 'tool-call',
                     toolCalls: [
@@ -322,7 +304,6 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
                 })
                 break
 
-              // Ignore ping and message_stop events
               case 'ping':
               case 'message_stop':
                 break

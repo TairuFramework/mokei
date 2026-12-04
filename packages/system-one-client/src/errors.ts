@@ -1,6 +1,5 @@
 import type { StandardSchemaV1 } from '@sozai/schema'
 
-/** A Standard Schema issue: a message and an optional path to the offending value. */
 export type ValidationIssue = StandardSchemaV1.Issue
 
 export class SystemOneError extends Error {
@@ -25,10 +24,6 @@ class ValidationError extends SystemOneError implements StandardSchemaV1.Failure
 }
 type ValidationErrorParams = SystemOneErrorParams & { issues: ReadonlyArray<ValidationIssue> }
 
-/**
- * Caller-supplied questions or state failed validation: in the client before any request, or in
- * the backend (a 400 or 422 response).
- */
 export class SystemOneInputError extends ValidationError {
   constructor(params: SystemOneInputErrorParams) {
     super({ ...params, issues: params.issues ?? [] })
@@ -40,11 +35,9 @@ export type SystemOneInputErrorParams = SystemOneErrorParams & {
 }
 
 export type SystemOneConnectionErrorParams = SystemOneErrorParams & {
-  /** HTTP status of the response; absent when the backend could not be reached. */
   status?: number
 }
 
-/** The System One backend could not be reached, or returned an unmapped non-2xx status. */
 export class SystemOneConnectionError extends SystemOneError {
   #status: number | undefined
 
@@ -59,7 +52,6 @@ export class SystemOneConnectionError extends SystemOneError {
   }
 }
 export type SystemOneRetryableErrorParams = SystemOneConnectionErrorParams & {
-  /** Delay the backend asked for in its `Retry-After` header, in milliseconds. */
   retryAfterMs?: number
 }
 
@@ -75,7 +67,6 @@ class RetryableError extends SystemOneConnectionError {
     return this.#retryAfterMs
   }
 }
-/** 429: the caller exceeded its rate limit. Retry after `retryAfterMs` when set. */
 export class SystemOneRateLimitError extends RetryableError {
   constructor(params: SystemOneRateLimitErrorParams) {
     super(params)
@@ -84,7 +75,6 @@ export class SystemOneRateLimitError extends RetryableError {
 }
 export type SystemOneRateLimitErrorParams = SystemOneRetryableErrorParams
 
-/** 529: the backend is overloaded. Retry later, after `retryAfterMs` when set. */
 export class SystemOneOverloadedError extends RetryableError {
   constructor(params: SystemOneOverloadedErrorParams) {
     super(params)
@@ -93,7 +83,6 @@ export class SystemOneOverloadedError extends RetryableError {
 }
 export type SystemOneOverloadedErrorParams = SystemOneRetryableErrorParams
 
-/** 401 or 403: a missing or rejected Bearer key. */
 export class SystemOneAuthError extends SystemOneError {
   constructor(params: SystemOneAuthErrorParams) {
     super(params)
@@ -102,7 +91,6 @@ export class SystemOneAuthError extends SystemOneError {
 }
 export type SystemOneAuthErrorParams = SystemOneErrorParams
 
-/** The System One backend response was malformed or failed schema validation. */
 export class SystemOneResponseError extends ValidationError {
   constructor(params: SystemOneResponseErrorParams) {
     super({ ...params, issues: params.issues ?? [] })
@@ -111,7 +99,6 @@ export class SystemOneResponseError extends ValidationError {
 }
 export type SystemOneResponseErrorParams = SystemOneInputErrorParams
 
-/** 404, or an unknown or unavailable model. */
 export class SystemOneModelError extends SystemOneError {
   constructor(params: SystemOneModelErrorParams) {
     super(params)

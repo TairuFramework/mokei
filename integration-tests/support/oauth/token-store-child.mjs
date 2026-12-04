@@ -1,5 +1,3 @@
-// Child process for `suites/oauth-token-coordination.test.ts`: each mode exercises the shared
-// JSON file store (or the OAuth middleware on top of it) from a separate process.
 import { createJSONFileStore, createNodeOAuthMiddleware } from '@mokei/host-node'
 
 const [mode, file, ...rest] = process.argv.slice(2)
@@ -11,7 +9,6 @@ if (mode === 'count') {
     await store.update('n', (current) => (current ?? 0) + 1)
   }
 } else if (mode === 'hold') {
-  // Holds the lock well past `staleLockMs`; the heartbeat must keep it from being taken over.
   const store = createJSONFileStore(file, { staleLockMs: 300 })
   await store.update('trace', async (current) => {
     await new Promise((resolve) => setTimeout(resolve, Number(rest[0])))

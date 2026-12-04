@@ -31,7 +31,6 @@ vi.mock('@mokei/host-node', async (importOriginal) => {
   const actual = await importOriginal<typeof HostNodeExports>()
   return { ...actual, runDaemon: vi.fn(), serveHostDaemon: vi.fn(actual.serveHostDaemon) }
 })
-// Telemetry installs process-wide once; these tests boot many daemons in one process.
 vi.mock('@mokei/app-node', async (importOriginal) => {
   const actual = await importOriginal<typeof AppNodeExports>()
   return {

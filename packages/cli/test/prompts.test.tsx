@@ -11,7 +11,6 @@ import { promptApproval, promptForm } from '../src/prompts/index.js'
 class FakeStdout extends EventEmitter {
   columns = 100
   frames: Array<string> = []
-  // Ink resolves its exit promise from a write callback.
   write = (frame: string, callback?: () => void) => {
     this.frames.push(frame)
     callback?.()
@@ -127,7 +126,6 @@ test('promptApproval with a signal still resolves the answer', async () => {
 })
 
 test('Ctrl-C in a prompt raises SIGINT, which aborts the command and closes the prompt', async () => {
-  // Stands in for withCommandSignal's SIGINT listener; never signal the test runner itself.
   const controller = new AbortController()
   const kill = vi.spyOn(process, 'kill').mockImplementation(((_pid: number, signal: string) => {
     if (signal === 'SIGINT') controller.abort(new Error('SIGINT'))

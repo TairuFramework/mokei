@@ -37,23 +37,10 @@ export type TaskHandle = {
   signal: AbortSignal
   requestMeta: Record<string, JSONValue>
   setStatus(message: string): Promise<void>
-  /**
-   * Asks the client for input and resolves with its responses. Keys are unique per task: an
-   * identical request (same keys, deep-equal contents) under already issued keys re-attaches to
-   * the open request or replays its settled outcome, the stored answer or an
-   * `InputRequestWithdrawnError` for a withdrawal. A changed request under an issued key throws
-   * `TaskInputKeyReusedError`. Aborting `options.signal` withdraws the open request and rejects
-   * with `InputRequestWithdrawnError`.
-   */
   requestInput(
     requests: Record<string, InputRequest>,
     options?: { signal?: AbortSignal },
   ): Promise<Record<string, InputResponse>>
-  /**
-   * Waits on the task's open input request, as `requestInput` with that request's contents: it
-   * resolves with the answer, and aborting `options.signal` withdraws the request and rejects with
-   * `InputRequestWithdrawnError`. Throws when no input is outstanding.
-   */
   awaitInput(options?: { signal?: AbortSignal }): Promise<Record<string, InputResponse>>
   checkpoint(resumeData: JSONValue): Promise<void>
   cancel(reason?: string): Promise<boolean>
@@ -95,9 +82,7 @@ export type TaskContext = {
 }
 export type TaskManagerParams = {
   store?: TaskStore
-  /** Task lifetime in milliseconds; null disables expiry. Defaults to 3,600,000. */
   ttlMs?: number | null
-  /** Suggested client poll interval in milliseconds. Defaults to 1,000. */
   pollIntervalMs?: number
   recover?: (record: TaskRecord, resume: TaskResume) => Promise<void> | void
   now?: () => number
@@ -131,7 +116,6 @@ function isTerminal(record: TaskRecord): boolean {
   )
 }
 
-/** The latest input request, when it is open: status and outcome change in the same write. */
 function openInput(record: TaskRecord): InputRecord | undefined {
   const latest = record.inputs.at(-1)
   return record.status === 'input_required' && latest?.outcome === undefined ? latest : undefined
@@ -152,7 +136,6 @@ function detailed(record: TaskRecord): DetailedTask {
     ...(record.pollIntervalMs !== undefined && { pollIntervalMs: record.pollIntervalMs }),
   }
   if (record.status === 'input_required') {
-    // Never empty for an open request: the final answer closes it in the same write.
     const open = openInput(record)
     const inputRequests: Record<string, InputRequest> = {}
     for (const [key, request] of Object.entries(open?.requests ?? {}))
@@ -212,9 +195,6 @@ function equalJSON(left: unknown, right: unknown): boolean {
   )
 }
 
-/** Receives each committed record of a task, possibly out of order; `undefined` means deleted. */
-
-/** Retry backoff for withdrawal writes and outcome reads. */
 const WITHDRAW_BACKOFF_MS = { initial: 10, max: 1_000 }
 
 class ManagedTasks implements TaskManager {
@@ -227,7 +207,6 @@ class ManagedTasks implements TaskManager {
   #hidden = new Set<string>()
   #recovering = new Set<string>()
   #controllers = new Map<string, AbortController>()
-  /** Keyed by task ID; `undefined` once the task expired. */
   #records = new EventEmitter<Record<string, TaskRecord | undefined>>()
   #events = new EventEmitter<{
     taskStatus: DetailedTask
@@ -235,7 +214,6 @@ class ManagedTasks implements TaskManager {
   }>()
   #timer: ReturnType<typeof setInterval>
   #disposed = false
-  /** Aborted on disposal, so backoff sleeps end instead of holding the event loop. */
   #disposal = new AbortController()
 
   constructor(params: TaskManagerParams) {
@@ -248,7 +226,6 @@ class ManagedTasks implements TaskManager {
     this.#timer = setInterval(
       () => {
         void this.#sweep().catch((error) => {
-          // A failed scan cannot identify an individual task.
           if (!this.#disposed) this.#events.fire('taskError', { error })
         })
       },
@@ -279,10 +256,6 @@ class ManagedTasks implements TaskManager {
     this.#hidden.delete(taskID)
   }
 
-  /**
-   * Applies `change` as one conditional write, re-reading and rerunning it on a revision
-   * conflict. `committed` runs after the write commits and before any observer sees it.
-   */
   async #mutate(
     taskID: string,
     change: (record: TaskRecord) => Partial<TaskRecord> | undefined,
@@ -293,7 +266,6 @@ class ManagedTasks implements TaskManager {
       if (record === undefined) return undefined
       const patch = change(record)
       if (patch === undefined) return record
-      // Strictly increasing per task, so distinct revisions never share a timestamp.
       const lastUpdatedAt = Math.max(this.#now(), Date.parse(record.lastUpdatedAt) + 1)
       let updated: TaskRecord
       try {
@@ -436,9 +408,7 @@ class ManagedTasks implements TaskManager {
           try {
             const latest = await this.#store.get(taskID)
             if (latest === undefined || isTerminal(latest)) return
-          } catch {
-            // Report the original settlement failure after the final attempt.
-          }
+          } catch {}
           if (attempt === 3 && !this.#disposed) this.#events.fire('taskError', { taskID, error })
         }
       }
@@ -466,7 +436,6 @@ class ManagedTasks implements TaskManager {
           : { status: 'cancelled' }
       },
       () => {
-        // Abort before observers see the cancelled record, so waiters reject with this reason.
         won = true
         this.#abort(taskID, new Error(reason ?? 'Task cancelled'))
       },
@@ -496,16 +465,12 @@ class ManagedTasks implements TaskManager {
     incoming: Record<string, InputRequest>,
     options?: { signal?: AbortSignal },
   ): Promise<Record<string, InputResponse>> {
-    // Stored records are plain JSON, so compare and store the same form (undefined dropped).
     const requests = JSON.parse(JSON.stringify(incoming)) as Record<string, InputRequest>
     const keys = Object.keys(requests)
     if (keys.length === 0) throw new Error('Input requests must not be empty')
     const signal = options?.signal
     let id = 0
-    // The lookup runs inside the change callback, so a conflict re-read reruns it.
     await this.#activeMutation(taskID, controller, (record) => {
-      // The same request (same key set, deep-equal contents), open or settled: re-attach to it
-      // or replay its outcome.
       const same = record.inputs.find((entry) => equalJSON(entry.requests, requests))
       if (same !== undefined) {
         id = same.id
@@ -563,11 +528,6 @@ class ManagedTasks implements TaskManager {
     return this.#requestInput(taskID, controller, open.requests, options)
   }
 
-  /**
-   * Resolves from committed records only. The listener is registered before the read, so a
-   * commit made before registration is still seen. A failed read is retried with backoff until
-   * it succeeds, the wait settles or the manager is disposed.
-   */
   #waitForOutcome(
     taskID: string,
     controller: AbortController,
@@ -582,7 +542,6 @@ class ManagedTasks implements TaskManager {
       controller.signal.removeEventListener('abort', onAbort)
       settleWith()
     }
-    // Settled outcomes and terminal status never revert, so a stale record only keeps waiting.
     const check = (record: TaskRecord | undefined) => {
       if (record === undefined) return settle(() => reject(new Error('Task expired')))
       const entry = record.inputs.find((item) => item.id === id)
@@ -620,7 +579,6 @@ class ManagedTasks implements TaskManager {
     return promise
   }
 
-  /** Retries store failures with backoff until the entry settles, the task ends or disposal. */
   async #withdraw(taskID: string, id: number): Promise<void> {
     let delay = WITHDRAW_BACKOFF_MS.initial
     while (!this.#disposed) {
@@ -687,7 +645,6 @@ class ManagedTasks implements TaskManager {
         accepted[key] = response
       }
       if (open === undefined) return undefined
-      // The final answer closes the request in the same write that resumes the task.
       const answered = Object.keys(open.requests).every((key) => Object.hasOwn(accepted, key))
       return answered
         ? {

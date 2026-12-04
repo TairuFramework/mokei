@@ -8,7 +8,6 @@ import type { PushEntry } from '../transcript.js'
 export type UseChatEventsParams = {
   pushEntry: PushEntry
   timeout?: number
-  // Tools available to the model, queried lazily to explain an empty completion.
   getToolCount: () => number
 }
 
@@ -20,8 +19,6 @@ export type UseChatEventsReturn<T extends ProviderTypes> = {
   getLastErrorDetail: () => string | null
 }
 
-// Maps the agent event stream onto transcript entries and owns the reasoning /
-// error bookkeeping the slash commands (`/details`, `/reasoning last`) read back.
 export function useChatEvents<T extends ProviderTypes>({
   pushEntry,
   timeout,
@@ -30,11 +27,8 @@ export function useChatEvents<T extends ProviderTypes>({
   const [showReasoning, setShowReasoning] = useState(true)
   const toolStartRef = useRef<Map<string, number>>(new Map())
   const lastErrorDetailRef = useRef<string | null>(null)
-  // Reasoning accumulated during the current turn, committed to lastReasoningRef
-  // when the turn ends so `/reasoning last` can reprint it.
   const reasoningBufRef = useRef<string>('')
   const lastReasoningRef = useRef<string>('')
-  // Mirror of showReasoning readable from the (possibly stale) onEvent closure.
   const showReasoningRef = useRef(showReasoning)
   showReasoningRef.current = showReasoning
 
@@ -48,8 +42,6 @@ export function useChatEvents<T extends ProviderTypes>({
           reasoningBufRef.current += event.reasoning
           break
         case 'reasoning-complete':
-          // Persist reasoning into the transcript so it stays visible after the
-          // response text, when reasoning display is enabled.
           if (showReasoningRef.current && event.reasoning !== '') {
             pushEntry({ kind: 'reasoning', text: event.reasoning })
           }

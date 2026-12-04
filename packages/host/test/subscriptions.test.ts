@@ -13,7 +13,6 @@ import { ContextHost } from '../src/host.js'
 
 const ACK_METHOD = 'notifications/subscriptions/acknowledged'
 
-/** Caps a subscribe-capable `2026-07-28` server advertises. */
 const SUBSCRIBE_CAPS: ServerCapabilities = {
   resources: { subscribe: true, listChanged: true },
   tools: { listChanged: true },
@@ -38,7 +37,6 @@ function deferred(): Deferred {
   return { promise, resolve }
 }
 
-/** Flush pending micro/macro tasks so the client read loop drains written frames. */
 async function flush(times = 8): Promise<void> {
   for (let i = 0; i < times; i++) {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -52,12 +50,6 @@ type ServerState = {
   toolListCount: number
 }
 
-/**
- * Drives a fake `2026-07-28` server over the paired transport: answers `server/discover`,
- * acknowledges `subscriptions/listen`, and answers `tools/list`/`resources/list`. `tools` is a
- * mutable getter so a `tools/list_changed` re-list can observe a different aggregate. Dispatches
- * by method so the test never depends on request-id ordering.
- */
 function startServer(
   server: DirectTransports<ServerMessage, ClientMessage>['server'],
   getTools: () => Array<Tool>,
@@ -167,7 +159,6 @@ describe('ContextHost subscription events', () => {
     })
 
     expect(await changed).toEqual({ key: 'srv' })
-    // The host re-listed the affected list before emitting.
     expect(sub.state.resourceListCount).toBe(listsBefore + 1)
 
     await host.dispose()
@@ -198,7 +189,6 @@ describe('ContextHost subscription events', () => {
 
     expect(await updated).toEqual({ key: 'srv', uri: 'file:///x' })
     await flush()
-    // resource:updated must not trigger a re-read.
     expect(sub.state.resourceReadCount).toBe(0)
 
     await host.dispose()
@@ -218,17 +208,14 @@ describe('ContextHost subscription events', () => {
     await host.setup({ key: 'srv' })
     await sub.firstAcked
 
-    // Baseline aggregate from setup.
     expect(host.getContext('srv').tools.map((ct) => ct.id)).toEqual(['srv:a'])
 
-    // Disable the existing tool so the refresh can be checked for enabled-state preservation.
     host.disableContextTools({ key: 'srv', toolNames: ['a'] })
 
     const changed = new Promise<{ key: string }>((resolve) => {
       host.events.on('tools:changed', resolve)
     })
 
-    // The server now advertises a different tool set.
     currentTools = [tool('a'), tool('b')]
     sub.emit({
       jsonrpc: '2.0',
@@ -238,7 +225,6 @@ describe('ContextHost subscription events', () => {
 
     expect(await changed).toEqual({ key: 'srv' })
     const tools = host.getContext('srv').tools
-    // Aggregate refreshed to the new server list, namespaced, with prior enabled state preserved.
     expect(tools.map((ct) => ct.id)).toEqual(['srv:a', 'srv:b'])
     expect(tools.find((ct) => ct.id === 'srv:a')?.enabled).toBe(false)
     expect(tools.find((ct) => ct.id === 'srv:b')?.enabled).toBe(true)

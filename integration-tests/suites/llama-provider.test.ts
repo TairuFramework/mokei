@@ -25,8 +25,6 @@ async function drain(
   return parts
 }
 
-// Gated: runs only when MOKEI_LLAMA_GGUF points at a local .gguf file. Not part
-// of CI (the root `pnpm test` excludes integration-tests).
 describe.skipIf(!GGUF)('LlamaProvider (real GGUF)', () => {
   function makeProvider(): LlamaProvider {
     return new LlamaProvider({ models: { [MODEL]: { path: GGUF as string } } })
@@ -81,8 +79,6 @@ describe.skipIf(!GGUF)('LlamaProvider (real GGUF)', () => {
           ],
         }),
       )
-      // The stream must terminate cleanly. Whether a small model actually emits a
-      // tool call is model-dependent, so only assert the name when one appears.
       expect(parts.some((p) => p.type === 'done')).toBe(true)
       for (const part of parts.filter((p) => p.type === 'tool-call')) {
         for (const toolCall of part.toolCalls ?? []) {

@@ -89,7 +89,6 @@ async function answerApproval(
     if (!canPromptInTerminal()) {
       throw new Error(`Cannot prompt without a terminal: pass --yes to approve ${item.id}`)
     }
-    // `n` and Esc are indistinguishable, so neither denies: denial is `mokei inbox decline`.
     const approved = await withCommandSignal((signal) => promptApproval(item, { signal }))
     if (!approved) {
       process.stderr.write(
@@ -103,7 +102,6 @@ async function answerApproval(
   printOutcome(item.id, 'answered', options.json)
 }
 
-/** Reads `--value` (inline JSON or `@file`) as the answer object, before any connection. */
 async function parseAnswerValue(value: string): Promise<Record<string, unknown>> {
   const content = await parseJSONArg('--value', value)
   if (!isObject(content)) throw new Error('--value must be a JSON object')
@@ -151,7 +149,6 @@ async function answerInputInteractively(
 
 async function runAnswer(id: string, options: AnswerOptions): Promise<void> {
   try {
-    // Parse before connecting: a malformed value never starts the daemon or reads the item.
     const content = options.value == null ? undefined : await parseAnswerValue(options.value)
     await withControl(options.socketPath, async (control) => {
       const item = await control.inbox.get(id)

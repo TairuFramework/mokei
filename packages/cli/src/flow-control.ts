@@ -9,10 +9,6 @@ export type FlowControlConnection = {
   dispose: () => Promise<void>
 }
 
-/**
- * Connects to the host daemon and wraps it as a `FlowControl`. With `autoStart` the daemon is
- * spawned when absent; without it a missing daemon rejects and nothing is spawned.
- */
 export async function connectFlowControl(options: {
   socketPath?: string
   autoStart: boolean

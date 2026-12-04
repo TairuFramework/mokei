@@ -17,11 +17,9 @@ describe('NodeSession.addContext abort', () => {
       })
       .catch(() => {})
 
-    // Abort almost immediately, racing the spawn/registration.
     controller.abort()
     await promise
 
-    // Give a late-registering spawn a chance to surface, then assert cleanup.
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(session.contextHost.getContextKeys()).not.toContain('aborted')
 

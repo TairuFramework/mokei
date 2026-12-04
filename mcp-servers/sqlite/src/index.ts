@@ -8,9 +8,6 @@ import {
   type ToolDefinitions,
 } from '@mokei/context-server'
 
-/**
- * JSON Schema for SQLite tool inputs.
- */
 export const toolInputSchema = {
   type: 'object',
   properties: {
@@ -27,18 +24,6 @@ export const toolInputSchema = {
   additionalProperties: false,
 } as const satisfies Schema
 
-/**
- * Create SQLite tool definitions bound to a specific database instance.
- *
- * @example
- * ```typescript
- * import { DatabaseSync } from 'node:sqlite'
- * import { createSQLiteTools } from '@mokei/mcp-sqlite'
- *
- * const db = new DatabaseSync(':memory:')
- * const tools = createSQLiteTools(db)
- * ```
- */
 export function createSQLiteTools(db: DatabaseSync) {
   return {
     sqlite_all: createTool({
@@ -71,54 +56,13 @@ export function createSQLiteTools(db: DatabaseSync) {
   } satisfies ToolDefinitions
 }
 
-/**
- * Create a server config for the SQLite MCP server.
- *
- * @example
- * ```typescript
- * import { DatabaseSync } from 'node:sqlite'
- * import { createSQLiteConfig } from '@mokei/mcp-sqlite'
- * import { ContextServer } from '@mokei/context-server'
- *
- * const db = new DatabaseSync(':memory:')
- * const config = createSqliteConfig(db)
- * const server = new ContextServer({ ...config, transport })
- * ```
- */
 export function createSQLiteConfig(db: DatabaseSync) {
-  // `satisfies`, not a `: ServerConfig` annotation. The annotation widens `tools` to the
-  // optional `ToolDefinitions | undefined`, which fails the `extends ToolDefinitions` check in
-  // ExtractServerTypes -- collapsing SQLiteServerTypes to `Record<string, never>` and typing
-  // every tool's arguments as `never`, so the typed client could not be called at all.
   return {
     name: 'sqlite',
     version: MOKEI_VERSION,
-    // Both revisions: these ship with mokei and are what its host and CLI point at by
-    // default, so they must answer a `2026-07-28` client -- while still reaching every
-    // client that only speaks `2025-11-25`, including the current SDK release.
     protocolVersions: ['2026-07-28', '2025-11-25'],
     tools: createSQLiteTools(db),
   } satisfies ServerConfig
 }
 
-/**
- * Type-safe context types for the SQLite MCP server.
- *
- * Use this type when creating a client to connect to this server:
- *
- * @example
- * ```typescript
- * import type { SQLiteServerTypes } from '@mokei/mcp-sqlite'
- * import { ContextClient } from '@mokei/context-client'
- *
- * const client = new ContextClient<SqliteServerTypes>({ protocolVersion: '2025-11-25', transport })
- * await client.initialize()
- *
- * // Now tool calls are fully typed:
- * const result = await client.callTool({
- *   name: 'sqlite_all',
- *   arguments: { sql: 'SELECT * FROM users' }
- * })
- * ```
- */
 export type SQLiteServerTypes = ExtractServerTypes<ReturnType<typeof createSQLiteConfig>>

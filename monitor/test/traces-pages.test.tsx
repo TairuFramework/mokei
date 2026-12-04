@@ -191,7 +191,6 @@ test('a trace lists the calls made into it from other traces, linking each call'
   expect(read.getAttribute('href')).toContain('/traces/flow-trace')
   expect(read.getAttribute('href')).toContain('span=call-1')
   expect(screen.getByText('running')).toBeTruthy()
-  // Newest first.
   const names = screen
     .getAllByRole('link')
     .map((link) => link.textContent)

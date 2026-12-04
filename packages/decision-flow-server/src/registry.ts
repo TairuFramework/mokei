@@ -10,11 +10,8 @@ import { RegisteredFlowError } from './flow-errors.js'
 export type FlowLookup = (id: string, version?: number) => FlowDefinition | undefined
 
 export type FlowRegistry = {
-  /** Snapshots, in registration order. */
   flows: ReadonlyArray<FlowDefinition>
-  /** Version omitted or equal to the registered version. */
   lookup: FlowLookup
-  /** `createMapResolver` over the snapshots. */
   resolver: FlowResolver
   digest(id: string): string | undefined
 }
@@ -53,7 +50,6 @@ export function createFlowRegistry(flows: ReadonlyArray<FlowDefinition>): FlowRe
   }
 }
 
-/** Resolution for one checked or running definition: itself first, then the registry. */
 export function definitionResolution(
   definition: FlowDefinition,
   registry: FlowRegistry,
@@ -100,7 +96,6 @@ function referencesOf(definition: unknown, edges: ReferenceEdges): Array<Referen
   return references
 }
 
-/** Definitions reachable from `definition` (itself first) through resolvable references. */
 export function reachableFlows(
   definition: unknown,
   lookup: FlowLookup,

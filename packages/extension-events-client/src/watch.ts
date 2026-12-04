@@ -44,31 +44,20 @@ import {
 import type { EventsClient } from './client.js'
 import { toEventStreamFrame } from './frames.js'
 
-/** How `watch` receives events. `auto` streams when the type lists `push`, else polls. */
 export type WatchMode = 'auto' | 'stream' | 'poll'
 
 export type WatchParams = {
   name: string
   arguments?: Record<string, unknown>
-  /** Resume after this cursor; `null` or absent starts from now. */
   cursor?: string | null
   maxAgeMs?: number
   mode?: WatchMode
-  /** Consecutive failures before the watch ends, 1 to 100; default 100. Success resets the count. */
   maxAttempts?: number
 }
 
 export type WatchItem =
-  /** An occurrence; `cursor` is a safe resume point once this item is handled. */
   | { type: 'event'; event: EventOccurrence; cursor: string | null }
-  /**
-   * The server reported `truncated: true`: events may have been lost before what follows. The
-   * `cursor` differs by delivery. Streaming: the `active` cursor, already past the gap, so
-   * resuming from it does not report the gap again. Polling: the request cursor, from before the
-   * batch that reported it, so resuming from it reports the gap again.
-   */
   | { type: 'gap'; cursor: string | null }
-  /** A recoverable error; the watch carries on. */
   | { type: 'error'; error: { code: number; message: string; data?: unknown } }
 
 export type EventsWatchErrorParams = {
@@ -78,7 +67,6 @@ export type EventsWatchErrorParams = {
   cause?: unknown
 }
 
-/** The error every fatal watch ending carries: server refusal, local refusal or failure. */
 export class EventsWatchError extends Error {
   code: number
   data?: unknown
@@ -95,21 +83,12 @@ export class EventsWatchError extends Error {
 
 const DEFAULT_MAX_ATTEMPTS = 100
 const POLL_FLOOR_MS = 1_000
-/** A stream is dead after this many granted heartbeat intervals of silence. */
 const DEAD_HEARTBEATS = 3
-/** Lowest heartbeat interval honoured, so a `heartbeatMs: 0` cannot spin reconnects. */
 const MIN_HEARTBEAT_MS = 1_000
-/** Silence allowed before `active` arrives: 3 x the default server heartbeat (30 s). */
 const ACTIVE_DEADLINE_MS = 90_000
 const DEDUP_WINDOW = 1_000
-/**
- * Items buffered for a slow consumer. Frames are read continuously so heartbeat silence is measured
- * on arrival; at this size the stream is cancelled and reopened from the last cursor once drained.
- */
 const MAX_BUFFERED_ITEMS = 1_000
-/** Low watermark: a paused stream reopens (or the next poll runs) at this many waiting. */
 const RESUME_BUFFERED_ITEMS = MAX_BUFFERED_ITEMS / 2
-/** Error codes that end a watch instead of being retried. */
 const FATAL_CODES: ReadonlySet<number> = new Set([
   EVENTS_ERROR.NOT_FOUND,
   EVENTS_ERROR.FORBIDDEN,
@@ -127,12 +106,10 @@ function retryPolicy(maxAttempts = DEFAULT_MAX_ATTEMPTS): RetryPolicy {
   return { maxAttempts, backoff: { initialMs: 1_000, maxMs: 30_000, jitter: true } }
 }
 
-/** Full-jitter exponential backoff for reconnect `attempt` (0-based). */
 export function backoffDelay(attempt: number, random: () => number = Math.random): number {
   return getRetryDelay(retryPolicy(), attempt + 1, { random })
 }
 
-/** The most recent `limit` event ids, oldest evicted first. */
 export class EventIDWindow {
   #ids = new Set<string>()
   #limit: number
@@ -145,7 +122,6 @@ export class EventIDWindow {
     return this.#ids.size
   }
 
-  /** Records `id`; returns `false` if it was already within the window. */
   add(id: string): boolean {
     if (this.#ids.has(id)) {
       this.#ids.delete(id)
@@ -161,7 +137,6 @@ export class EventIDWindow {
   }
 }
 
-/** The code a local refusal ends the watch with, or `null` for any other error. */
 function localRefusalCode(error: unknown): number | null {
   if (error instanceof ExtensionNotDeclaredError) {
     return EVENTS_ERROR.UNSUPPORTED
@@ -175,7 +150,6 @@ function localRefusalCode(error: unknown): number | null {
   return null
 }
 
-/** The `EventsWatchError` to end the watch with, or `null` for an error to retry. */
 function fatalError(error: unknown): EventsWatchError | null {
   if (error instanceof EventsWatchError) {
     return error
@@ -195,7 +169,6 @@ function fatalError(error: unknown): EventsWatchError | null {
   return null
 }
 
-/** The error a watch ends with when a request failed because the client's connection closed. */
 function closedError(cause: unknown): EventsWatchError {
   return new EventsWatchError({
     code: INTERNAL_ERROR,
@@ -204,7 +177,6 @@ function closedError(cause: unknown): EventsWatchError {
   })
 }
 
-/** Any error ending the watch, as an `EventsWatchError`. */
 function toWatchError(error: unknown): EventsWatchError {
   return (
     fatalError(error) ??
@@ -231,7 +203,6 @@ function errorItem(error: unknown): WatchItem {
   return { type: 'error', error: { code: INTERNAL_ERROR, message } }
 }
 
-/** The occurrence of an event frame: its cursor and the frame's own `_meta` stamps removed. */
 function occurrence(params: EventsEvent): EventOccurrence {
   const {
     cursor: _cursor,
@@ -256,13 +227,10 @@ type Watcher = {
   signal: AbortSignal
   policy: RetryPolicy
   push(item: WatchItem): void
-  /** Whether the consumer's buffer is full. */
   full(): boolean
-  /** Resolves once the buffer is down to the low watermark; rejects when the watch stops. */
   room(): Promise<void>
 }
 
-/** Dead-stream deadline: `expired` resolves `null` after `ms` without a `reset`. */
 function createDeadline(ms: number) {
   let timeout = ScheduledTimeout.in(ms)
   const deadline = {
@@ -277,7 +245,6 @@ function createDeadline(ms: number) {
   return deadline
 }
 
-/** Drives one watch: resolves the mode, then streams or polls until cancelled or a fatal error. */
 export function watchEvents<T extends ContextTypes>(
   client: ContextClient<T>,
   events: Pick<EventsClient, 'listAllEvents' | 'poll'>,
@@ -326,17 +293,13 @@ export function watchEvents<T extends ContextTypes>(
     wake()
     try {
       output.close()
-    } catch {
-      // Already closed or errored.
-    }
+    } catch {}
   }
 
-  // A closed `ContextClient` never answers again: fail the watch instead of retrying.
   const onClientClosed = () => {
     if (stop.signal.aborted) return
     void fail(closedError(client.closedSignal.reason)).finally(detach)
   }
-  // `let`: onExternalAbort may call detach before start assigns these.
   let offExternal = () => {}
   let offClientClosed = () => {}
   const detach = () => {
@@ -359,9 +322,7 @@ export function watchEvents<T extends ContextTypes>(
     if (ended) return
     try {
       output.error(toWatchError(error))
-    } catch {
-      // Already closed or errored.
-    }
+    } catch {}
   }
 
   return new ReadableStream<WatchItem>(
@@ -398,7 +359,6 @@ export function watchEvents<T extends ContextTypes>(
   )
 }
 
-/** Waits out the backoff after `failures` consecutive failures; ends the watch at the limit. */
 async function backoff(watcher: Watcher, failures: number, error?: unknown): Promise<void> {
   if (failures >= watcher.policy.maxAttempts) {
     throw new EventsWatchError({
@@ -410,7 +370,6 @@ async function backoff(watcher: Watcher, failures: number, error?: unknown): Pro
   await sleep(getRetryDelay(watcher.policy, failures), watcher.signal)
 }
 
-/** Lists the event types, retrying transient failures with backoff. */
 async function listTypes(
   client: Pick<ContextClient, 'closedSignal'>,
   events: Pick<EventsClient, 'listAllEvents'>,
@@ -462,7 +421,6 @@ async function resolveMode(
 type StreamState = {
   cursor: string | null
   attempt: number
-  /** Last error a session caught, the cause if retries run out. */
   error?: unknown
   seen: EventIDWindow
 }
@@ -487,7 +445,6 @@ async function runStream<T extends ContextTypes>(
   }
 }
 
-/** One `events/stream` request, read until it ends, dies, or the consumer falls behind. */
 async function streamSession<T extends ContextTypes>(
   client: ContextClient<T>,
   params: WatchParams,
@@ -516,11 +473,9 @@ async function streamSession<T extends ContextTypes>(
         return 'reconnect'
       }
       const frame = toEventStreamFrame(next.value)
-      // Checked before the `active` gate: a stream may be terminated before it opens.
       if (frame?.method === EVENTS_TERMINATED_METHOD) {
         const { error } = frame.params
         if (error.code === EVENTS_ERROR.RESOURCE_EXHAUSTED) {
-          // Fell behind retention: resume from the last cursor; the next `active` reports the gap.
           return 'reconnect'
         }
         throw new EventsWatchError(error)
@@ -558,7 +513,6 @@ async function streamSession<T extends ContextTypes>(
         watcher.push({ type: 'error', error: frame.params.error })
       }
       if (frame != null) {
-        // Only Events frames prove liveness.
         deadline.reset(liveness)
       }
       if (watcher.full()) {
@@ -617,7 +571,6 @@ async function runPoll(
     const last = result.events.length - 1
     for (const [index, event] of result.events.entries()) {
       if (seen.add(event.eventId)) {
-        // Only the batch's end has a cursor.
         watcher.push({ type: 'event', event, cursor: index === last ? after : before })
       }
     }
@@ -625,7 +578,6 @@ async function runPoll(
     if (!result.hasMore) {
       await sleep(clampDelay(result.nextPollMs, POLL_FLOOR_MS), watcher.signal)
     } else if (after === before) {
-      // No progress: avoid spinning on the same cursor.
       await sleep(POLL_FLOOR_MS, watcher.signal)
     }
   }

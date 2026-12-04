@@ -21,19 +21,16 @@ import type {
 
 export function parseEventData(data: string): unknown | undefined {
   const trimmed = data.trim()
-  // End-of-run sentinel and keep-alive / empty lines carry no payload.
   if (trimmed === '' || trimmed.startsWith('[DONE]')) {
     return undefined
   }
   try {
     return JSON.parse(trimmed)
   } catch {
-    // Non-JSON SSE data (keep-alive comments, gateway noise) must not kill the stream.
     return undefined
   }
 }
 
-/** Retry for idempotent requests (embeddings, model listing); chat is retried by the caller. */
 export const IDEMPOTENT_RETRY: RetryOptions = {
   limit: 2,
   methods: ['get', 'post'],
@@ -108,7 +105,6 @@ export type ChatParams = RequestParams & {
 }
 
 export type OpenAIClientParams = OpenAIConfiguration & {
-  /** Fetch implementation for every request, e.g. one that rejects redirects. Defaults to the global fetch. */
   fetch?: typeof fetch
 }
 
@@ -167,7 +163,6 @@ export class OpenAIClient {
       'chat/completions',
       {
         json: {
-          // sampling / tuning -- overridable by providerOptions
           temperature: params.temperature,
           top_p: params.top_p,
           n: params.n,
@@ -175,11 +170,10 @@ export class OpenAIClient {
           presence_penalty: params.presence_penalty,
           frequency_penalty: params.frequency_penalty,
           ...params.providerOptions,
-          // structural / transport -- asserted last so providerOptions cannot override them
           model: params.model,
           messages: params.messages,
           stream: params.stream,
-          stream_options: { include_usage: true }, // Ensure we get usage stats
+          stream_options: { include_usage: true },
           tools: params.tools,
           response_format: params.response_format,
         },

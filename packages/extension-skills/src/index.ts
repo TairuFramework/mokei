@@ -1,15 +1,3 @@
-/**
- * Mokei Skills MCP extension format helpers.
- *
- * ## Installation
- *
- * ```sh
- * npm install @mokei/extension-skills
- * ```
- *
- * @module extension-skills
- */
-
 export {
   computeDigest,
   decodeExactUTF8,

@@ -4,66 +4,45 @@ import { EventEmitter } from '@sozai/event'
 
 import { transportFailureOf } from './transport-failure.js'
 
-/** JSON-RPC method of the `acknowledged` control frame (2026-07-28). */
 export const ACKNOWLEDGED_METHOD = 'notifications/subscriptions/acknowledged'
 
-/** Default reconnect backoff base (first attempt waits this long). */
 export const DEFAULT_BACKOFF_BASE_MS = 1_000
-/** Default reconnect backoff cap. */
 export const DEFAULT_BACKOFF_CAP_MS = 30_000
 
-/** Notification frame carried on a `subscriptions/listen` stream. */
 export type SubscriptionNotification = ServerNotification
 
-/** How a listen stream settled; mirrors `context-rpc`'s `StreamSettle`. */
 export type ListenSettleReason = 'result' | 'error' | 'cancel' | 'closed'
 export type ListenSettle = { reason: ListenSettleReason; error?: Error }
 
-/** Sink the driver feeds while a listen stream is live. */
 export type ListenHandlers = {
   onNotification: (notification: SubscriptionNotification) => void
   onSettle: (settle: ListenSettle) => void
 }
 
-/** Handle returned by {@link OpenListen}. */
 export type ListenHandle = {
-  /** Terminal promise for the exchange (settles/rejects on teardown). */
   exchange: Promise<unknown>
-  /** Abort the exchange (open-before-retire, timeout, cancellation). Idempotent. */
   abort: (reason?: Error) => void
 }
 
-/** Injected seam opening one `subscriptions/listen` exchange; tests supply a fake. */
 export type OpenListen = (filter: SubscriptionFilter, handlers: ListenHandlers) => ListenHandle
 
-/** Emitted before each reconnect attempt. */
 export type SubscriptionRetry = { attempt: number; error: Error; retryInMs: number }
 
 export type SubscriptionDriverParams = {
   openListen: OpenListen
-  /** Base filter (listChanged opt-ins); `resourceSubscriptions` is managed by the driver. */
   filter?: SubscriptionFilter
-  /** Filter keys merged over `filter` at each open (extension listen contributions). */
   extraFilter?: () => SubscriptionFilter
-  /** Notification sink for delivered (non-`acknowledged`) frames. */
   onNotification?: (notification: SubscriptionNotification) => void
-  /** Error sink for protocol errors and non-retryable reconnect failures. */
   onError?: (error: Error) => void
-  /** Called before each reconnect attempt. */
   onRetry?: (retry: SubscriptionRetry) => void
-  /** Backoff base delay (ms). Defaults to {@link DEFAULT_BACKOFF_BASE_MS}. */
   backoffBaseMs?: number
-  /** Backoff cap delay (ms). Defaults to {@link DEFAULT_BACKOFF_CAP_MS}. */
   backoffCapMs?: number
-  /** Ack bound for a candidate open; unset is unbounded (a silent server wedges the queue). */
   ackTimeoutMs?: number
-  /** Clock seam for backoff; injected in tests. Defaults to a real timer. */
   delay?: (ms: number) => Promise<void>
 }
 
 export type MutationOptions = { uri: string; signal?: AbortSignal; timeout?: number }
 
-/** Protocol-level failure on a listen stream (never retried). */
 export class SubscriptionProtocolError extends Error {
   constructor(params: SubscriptionProtocolErrorParams) {
     super(params.message, { cause: params.cause })
@@ -72,7 +51,6 @@ export class SubscriptionProtocolError extends Error {
 }
 export type SubscriptionProtocolErrorParams = { message: string; cause?: unknown }
 
-/** A listen stream settled abnormally. `retryable` gates auto-reconnect. */
 export class SubscriptionStreamError extends Error {
   #retryable: boolean
   constructor(params: SubscriptionStreamErrorParams) {
@@ -103,20 +81,6 @@ function realDelay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/**
- * Client-side resource-subscription state machine (SEP-2575, 2026-07-28): one long-lived
- * `subscriptions/listen` stream, re-opened as a new generation when the filter changes or the
- * stream drops. Invariants:
- *
- * - Open-before-retire: the previous exchange is aborted only once the candidate's `acknowledged`
- *   frame arrives.
- * - Frames from a superseded generation are dropped.
- * - A candidate's first frame must be `acknowledged`; anything else is a protocol error sent to
- *   the error sink.
- * - Mutations and reconnects serialise on one queue; a reconnect never overtakes an
- *   unacknowledged candidate.
- * - Reconnect backoff starts at 1s, doubles, caps at 30s.
- */
 export class SubscriptionDriver {
   #openListen: OpenListen
   #baseFilter: SubscriptionFilter
@@ -131,7 +95,6 @@ export class SubscriptionDriver {
 
   #desiredResources: Set<string> = new Set()
   #activeGeneration: Generation | null = null
-  // In-flight candidate awaiting ack, so `dispose()` can fail it instead of hanging the queue.
   #pendingGeneration: Generation | null = null
   #generationCounter = 0
   #reconnectAttempt = 0
@@ -153,12 +116,10 @@ export class SubscriptionDriver {
     }
   }
 
-  /** Add a notification listener; returns an unsubscribe function. */
   onNotification(callback: (notification: SubscriptionNotification) => void): () => void {
     return this.#events.on('notification', callback)
   }
 
-  /** Subscribe to a resource URI. Resolves once the new filter is acknowledged. */
   subscribeResource(params: MutationOptions): Promise<void> {
     return this.#enqueueMutation((current) => {
       const next = new Set(current)
@@ -167,7 +128,6 @@ export class SubscriptionDriver {
     }, params)
   }
 
-  /** Unsubscribe from a resource URI. Resolves once the new filter is acknowledged. */
   unsubscribeResource(params: MutationOptions): Promise<void> {
     return this.#enqueueMutation((current) => {
       const next = new Set(current)
@@ -176,7 +136,6 @@ export class SubscriptionDriver {
     }, params)
   }
 
-  /** Opens the base listen stream and resolves on ack; serialised on the mutation queue. */
   open(options?: { signal?: AbortSignal; timeout?: number }): Promise<void> {
     return this.#enqueue(() => {
       if (this.#disposed) {
@@ -186,7 +145,6 @@ export class SubscriptionDriver {
     })
   }
 
-  /** Stops the driver and reconnects; fails the pending candidate so queued mutations reject. */
   dispose(): void {
     this.#disposed = true
     const pending = this.#pendingGeneration
@@ -202,8 +160,6 @@ export class SubscriptionDriver {
     }
   }
 
-  // --- internals -------------------------------------------------------------
-
   #enqueueMutation(
     apply: (current: Set<string>) => Set<string>,
     options: { signal?: AbortSignal; timeout?: number },
@@ -217,10 +173,8 @@ export class SubscriptionDriver {
     })
   }
 
-  /** Append a task to the single serialisation queue and return its own settlement. */
   #enqueue(task: () => Promise<void>): Promise<void> {
     const run = this.#mutationTail.then(task, task)
-    // The tail must never reject, or later tasks would be skipped.
     this.#mutationTail = run.then(noop, noop)
     return run
   }
@@ -233,25 +187,19 @@ export class SubscriptionDriver {
     }
   }
 
-  /** Opens a candidate for `target`, awaits its ack, promotes it, then retires the previous one. */
   async #openAndPromote(
     target: Set<string>,
     options?: { signal?: AbortSignal; timeout?: number },
   ): Promise<void> {
     const generation = this.#allocateGeneration(this.#filterFor(target), options)
-    // Already retired (signal pre-aborted, or zero timeout): don't open -- `generation.abort` is
-    // still the no-op, so the exchange would leak. Await the rejected ack to surface the abort.
     if (generation.retired) {
       await generation.ack.promise
       return
     }
-    // Publish the candidate so `dispose()` can tear it down while it is awaiting its ack.
     this.#pendingGeneration = generation
     const handle = this.#openListen(generation.filter, generation.handlers)
-    // The terminal promise is surfaced through `onSettle`; guard against unhandled rejection.
     handle.exchange.catch(noop)
     generation.abort = handle.abort
-    // Aborted before the real abort was installed: tear the just-opened exchange down.
     if (generation.retired) {
       handle.abort(new Error('Subscription candidate aborted before open completed'))
     }
@@ -264,8 +212,6 @@ export class SubscriptionDriver {
       }
     }
 
-    // The candidate may have been retired (transport dropped, or the driver disposed) in the
-    // window between its ack resolving and this promotion running: never promote a dead stream.
     if (this.#disposed || generation.retired) {
       if (!generation.retired) {
         generation.retired = true
@@ -277,7 +223,6 @@ export class SubscriptionDriver {
       })
     }
 
-    // Promotion: install the candidate, commit the desired set, then retire the old stream.
     const previous = this.#activeGeneration
     this.#activeGeneration = generation
     this.#desiredResources = target
@@ -320,13 +265,9 @@ export class SubscriptionDriver {
       }
     }
 
-    // A mutation's own `timeout` wins; otherwise the driver-wide ack timeout bounds the wait so a
-    // silent server cannot wedge the queue (a reconnect candidate carries no caller timeout).
     const timeout = options?.timeout ?? this.#ackTimeoutMs
     if (timeout != null && timeout > 0) {
       const timer = setTimeout(() => {
-        // Retryable so a timed-out reconnect retries (`#runReconnect`); a user mutation still
-        // rejects with it, since `#openAndPromote` throws it out of the ack await.
         this.#failGeneration(
           generation,
           new SubscriptionStreamError({
@@ -344,7 +285,6 @@ export class SubscriptionDriver {
     return generation
   }
 
-  /** Fail a candidate before ack (timeout, local signal): reject, retire, tear down. */
   #failGeneration(generation: Generation, error: Error): void {
     if (generation.acknowledged || generation.retired) {
       return
@@ -356,7 +296,6 @@ export class SubscriptionDriver {
 
   #onFrame(generation: Generation, notification: SubscriptionNotification): void {
     if (generation.retired) {
-      // Superseded generation: drop.
       return
     }
     if (!generation.acknowledged) {
@@ -364,7 +303,6 @@ export class SubscriptionDriver {
         generation.acknowledged = true
         generation.ack.resolve()
       } else {
-        // Ack-first contract: the first frame must be `acknowledged`.
         const error = new SubscriptionProtocolError({
           message: 'First subscription frame was not an acknowledgement',
         })
@@ -375,28 +313,23 @@ export class SubscriptionDriver {
       }
       return
     }
-    // Acknowledged, live generation: deliver (the ack control frame is never forwarded).
     this.#emit(notification)
   }
 
   #onSettle(generation: Generation, settle: ListenSettle): void {
     if (generation.retired) {
-      // Already handled (promotion retirement, protocol error, timeout, or dispose).
       return
     }
     generation.retired = true
 
     if (!generation.acknowledged) {
-      // Candidate died before acknowledgement.
       generation.ack.reject(settleErrorBeforeAck(settle))
       return
     }
 
-    // A live, acknowledged stream settled.
     if (this.#activeGeneration === generation) {
       this.#activeGeneration = null
       if (settle.reason === 'closed') {
-        // Transport dropped: reconnect (do not retry graceful result, cancel, or error).
         this.#scheduleReconnect(
           settle.error ??
             new SubscriptionStreamError({ message: 'Stream closed', retryable: true }),
@@ -412,7 +345,6 @@ export class SubscriptionDriver {
     this.#reconnectAttempt += 1
     const attempt = this.#reconnectAttempt
     const retryInMs = Math.min(this.#backoffCapMs, this.#backoffBaseMs * 2 ** (attempt - 1))
-    // A throwing callback must not abort the reconnect.
     try {
       this.#onRetry?.({ attempt, error: cause, retryInMs })
     } catch (error) {
@@ -432,7 +364,6 @@ export class SubscriptionDriver {
     }
     const active = this.#activeGeneration
     if (active?.acknowledged && !active.retired) {
-      // A user mutation already re-established the stream; nothing to do.
       this.#reconnectAttempt = 0
       return
     }
@@ -444,7 +375,6 @@ export class SubscriptionDriver {
       if (isRetryable(err)) {
         this.#scheduleReconnect(err)
       } else {
-        // Non-retryable (protocol/schema/terminal): stop and surface.
         this.#reconnectAttempt = 0
         this.#reportError(err)
       }
@@ -490,7 +420,6 @@ function settleErrorBeforeAck(settle: ListenSettle): Error {
   )
 }
 
-/** Each listener error from an `EventEmitter.emit` rejection. */
 export function listenerErrors(error: unknown): Array<Error> {
   return (error instanceof AggregateError ? error.errors : [error]).map(toError)
 }

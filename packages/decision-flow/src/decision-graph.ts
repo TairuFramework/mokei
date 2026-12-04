@@ -7,10 +7,6 @@ import { decideKind } from './decide-node.js'
 
 export type DecisionFlowGraphOptions = FlowGraphOptions & { client: Predictor }
 
-/**
- * Validators shared by every decision graph that is not given its own: definitions and runs carry
- * runtime schemas, so compiles stay bounded instead of growing the shared AJV instances.
- */
 const sharedValidators = createValidatorCache()
 
 const defaultDecideRetryPolicy = {
@@ -20,7 +16,6 @@ const defaultDecideRetryPolicy = {
   suspendAfterMs: 30000,
 } as const
 
-/** Create a flow graph with the System One `decide` node kind registered. */
 export function createDecisionFlowGraph({
   client,
   retryDefaults,
@@ -43,5 +38,4 @@ const schemaOnlyClient = {
 
 const schemaOnlyGraph = createDecisionFlowGraph({ client: schemaOnlyClient })
 
-/** JSON Schema for authorable and stored decision flows. */
 export const flowDefinitionSchema: Schema = schemaOnlyGraph.authoringSchema

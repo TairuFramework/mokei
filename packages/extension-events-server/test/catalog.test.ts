@@ -212,7 +212,7 @@ describe('createEventCatalog', () => {
     catalog.remove('order.created')
     expect(listener).toHaveBeenCalledTimes(2)
     expect(catalog.get('order.created')).toBeUndefined()
-    catalog.remove('order.created') // unknown: no-op
+    catalog.remove('order.created')
     expect(listener).toHaveBeenCalledTimes(2)
     unsubscribe()
     catalog.define(orderCreated)

@@ -25,9 +25,6 @@ function handle(message) {
     })
     return
   }
-  // The '2026-07-28' reply to `server/discover`, the revision's handshake-less replacement for
-  // `initialize`. Without this a client pinned to '2026-07-28' gets `Unsupported method` before
-  // ever reaching `tools/list`.
   if (message.method === 'server/discover') {
     send({
       jsonrpc: '2.0',
@@ -45,9 +42,6 @@ function handle(message) {
   }
   if (message.method === 'tools/list') {
     const cursor = message.params?.cursor
-    // `2026-07-28` requires `resultType` on every result (enforced by that revision's own
-    // `serverResult` union); a page missing it fails wire validation on a client resolved to
-    // that revision, whether pinned or landed there via the `'auto'` probe.
     send({
       jsonrpc: '2.0',
       id: message.id,

@@ -1,10 +1,3 @@
-/**
- * node-pty ships its prebuilt `spawn-helper` without the executable bit, and every
- * `pnpm install` restores the package from the store — so a manual `chmod +x` does not
- * survive. Without it the PTY-based integration suites fail with `posix_spawnp failed`.
- *
- * Runs as the root `postinstall`; a silent no-op when node-pty is absent.
- */
 import { chmodSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,7 +14,6 @@ function readDirectory(path) {
   }
 }
 
-/** Ensures `path` is executable, returning whether the bit had to be added. */
 function makeExecutable(path) {
   try {
     const mode = statSync(path).mode & 0o777

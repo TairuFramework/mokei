@@ -5,7 +5,6 @@ import { run } from '../src/index.js'
 import { parseProtocolOption } from '../src/options.js'
 import { buildProgram } from '../src/program.js'
 
-/** Makes a program and its subcommands throw on exit and capture output. */
 function captureProgram(program: Command): { out: Array<string>; err: Array<string> } {
   const out: Array<string> = []
   const err: Array<string> = []
@@ -104,8 +103,6 @@ describe('buildProgram', () => {
     const opt = inspect?.options.find((o) => o.long === '--protocol')
     expect(opt).toBeDefined()
     expect(opt?.short).toBe('-p')
-    // `auto` and not the newest revision: `inspect` is pointed at arbitrary third-party
-    // servers, most of which only speak `2025-11-25`.
     expect(opt?.defaultValue).toBe('auto')
   })
 

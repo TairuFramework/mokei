@@ -95,7 +95,6 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     refreshPermission()
   }, [refreshPermission])
 
-  // Some browsers do not expose notification permission through Permissions API.
   useWindowEvent('focus', refreshPermission)
   useEffect(() => observeNotificationPermission(refreshPermission), [refreshPermission])
   useDidUpdate(() => {
@@ -135,7 +134,6 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         timer = setTimeout(connect, Math.min(500 * 2 ** failures++, 10_000))
       }
       try {
-        // The bridge replaces this parameter with its current attachment ID.
         const channel = client.createChannel('monitor.presence', { param: {} })
         const reader = channel.readable.getReader()
         teardown = () => {
@@ -154,7 +152,6 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
           setPresence({ canNotify: browserCanNotify() })
           const state: Extract<MonitorPresenceSend, { type: 'state' }> = {
             type: 'state',
-            // Read live visibility so ping replies cannot overtake state before React commits.
             visible: document.visibilityState === 'visible',
             canNotify: browserCanNotify(),
             ...(active.current == null ? {} : { activeItemID: active.current }),
@@ -223,9 +220,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
               })
               shown ||= delivery.notification != null
             }
-          } catch {
-            // A failed display must let the daemon try its next surface.
-          }
+          } catch {}
           deliveries.current.set(message.attemptID, delivery)
           const acknowledge = (shown: boolean) => {
             if (

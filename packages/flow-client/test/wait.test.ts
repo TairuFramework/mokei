@@ -115,7 +115,6 @@ describe('runStatus', () => {
     let calls = 0
     memory.control.runs.get = async (runID) => {
       calls++
-      // Flip the state once, between the first and second read.
       if (calls === 2) memory.setRun(snapshot('input_required'))
       return get(runID)
     }
@@ -226,7 +225,6 @@ describe('waitForRun', () => {
     memory.control.subscribe = async (signal) => {
       const subscription = await subscribe(signal)
       order.push('subscribe')
-      // The run completes after the subscription is live but before the first read lands.
       memory.setRun(snapshot('completed'))
       return subscription
     }
@@ -235,8 +233,6 @@ describe('waitForRun', () => {
     memory.control.runs.get = async (runID) => {
       order.push('get')
       gets++
-      // The initial runStatus (get, list, get) observes an older snapshot, so only the queued
-      // event can trigger the read that sees the completion.
       if (gets <= 2) return snapshot('working')
       return get(runID)
     }
@@ -333,7 +329,6 @@ describe('waitForRun', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(memory.openSubscriptions()).toBe(1)
     memory.disconnect()
-    // The run completes while disconnected: no event reaches the waiter.
     memory.setRun(snapshot('completed'))
     await vi.advanceTimersByTimeAsync(249)
     expect(subscribe).toHaveBeenCalledTimes(1)
@@ -377,7 +372,6 @@ describe('waitForRun', () => {
     memory.setUnavailable('starting')
     const subscribe = vi.spyOn(memory.control, 'subscribe')
     const waiting = waitForRun(memory.control, 'run-1', { until: isCompleted, timeoutMs: 60_000 })
-    // 250 + 500 + 1000 + 2000 + 2000
     await vi.advanceTimersByTimeAsync(5_750)
     expect(subscribe).toHaveBeenCalledTimes(6)
     await vi.advanceTimersByTimeAsync(1_999)

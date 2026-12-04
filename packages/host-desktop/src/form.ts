@@ -72,7 +72,6 @@ function planField(
     if (!required && answer === '') return { ok: true }
     let value: string | number = answer
     if (field.kind === 'number' || field.kind === 'integer') {
-      // Plain decimal notation only: no hex, binary, separators or Infinity
       const text = answer.trim()
       value = Number(text)
       if (!DECIMAL.test(text) || !Number.isFinite(value)) {
@@ -109,7 +108,6 @@ export function planForm(
     if (field.kind === 'multi') {
       return { ok: false, reason: `property "${name}" has an unsupported kind` }
     }
-    // Compiled now, so a schema AJV cannot compile is declined before any dialog opens
     let validator: ElicitValidator
     try {
       validator = elicitCompile(elicitPropertyValidationSchema(schema))
@@ -124,7 +122,6 @@ export function planForm(
   return { ok: true, fields }
 }
 
-/** Returns the request with the violation on the first line of its text. */
 export function withViolation(ask: AskRequest, violation: string): AskRequest {
   return { ...ask, text: `${violation}\n${ask.text}` }
 }

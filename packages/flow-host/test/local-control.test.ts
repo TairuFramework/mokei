@@ -113,7 +113,6 @@ test('subscribe yields events emitted after it resolves and close unregisters', 
   }
   subscription.close()
   expect(await iterator.next()).toEqual({ done: true, value: undefined })
-  // Closed: later events do not reach (or buffer in) the subscription.
   await control.runs.start({ flow: 'empty', input: { name: 'y' } })
   expect(await iterator.next()).toEqual({ done: true, value: undefined })
 })

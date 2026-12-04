@@ -50,7 +50,7 @@ export type {
 } from './service.js'
 export {
   createFlowService,
-  /** @internal Test seam: build the service with injected dependencies. */
+  /** @internal */
   createFlowServiceWithDependencies,
   FLOW_REPORT_CATEGORY,
   FlowServiceUnavailableError,

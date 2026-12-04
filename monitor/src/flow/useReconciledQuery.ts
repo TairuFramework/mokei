@@ -33,7 +33,6 @@ export function useReconciledQuery<Data, Entry>(query: ReconciledQuery<Data, Ent
   useEffect(() => {
     const generation = guard.current.next()
     const current = () => guard.current.isCurrent(generation)
-    // A plain refresh keeps the current data until the new snapshot lands, so lists do not remount.
     const previous = source.current
     const refreshing =
       previous?.epoch === epoch && previous.query === query && previous.ready === ready
@@ -69,7 +68,6 @@ export function useReconciledQuery<Data, Entry>(query: ReconciledQuery<Data, Ent
         if (!current()) return
         setState((value) => ({ ...value, error }))
       }
-      // Failed snapshots still drain affected IDs and resume live updates.
       buffering = false
       await Promise.all(
         [...buffered].map(async (id) => {

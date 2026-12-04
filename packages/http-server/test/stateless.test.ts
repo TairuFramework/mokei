@@ -36,7 +36,6 @@ function createHandler(overrides?: Partial<HTTPHandlerParams>) {
   })
 }
 
-/** A `2026-07-28` request: protocol `_meta` on the params, no session header. */
 function statelessRequest(
   method: string,
   params: Record<string, unknown> = {},
@@ -69,7 +68,6 @@ function statelessRequest(
   })
 }
 
-/** The same, for a notification: stamped `_meta`, no `id`, so no reply is expected. */
 function statelessNotification(method: string, params: Record<string, unknown> = {}): Request {
   return new Request('http://localhost/mcp', {
     method: 'POST',
@@ -87,7 +85,6 @@ function statelessNotification(method: string, params: Record<string, unknown> =
   })
 }
 
-/** Collect the `data:` payloads of an SSE response body, ignoring priming events. */
 async function readSSEData(response: Response): Promise<Array<Record<string, unknown>>> {
   const text = await response.text()
   const out: Array<Record<string, unknown>> = []
@@ -106,17 +103,11 @@ async function readSSEData(response: Response): Promise<Array<Record<string, unk
 
 type BlockingHarness = {
   handler: HTTPHandler
-  /** Every throwaway server the handler built, in construction order. */
   servers: Array<ContextServer>
-  /** Resolves once the first server has been constructed. */
   created: Promise<void>
   releaseTool: () => void
 }
 
-/**
- * A handler whose only tool blocks until the test releases it, so an exchange can be
- * inspected while it is unambiguously still in flight with nothing written back yet.
- */
 function createBlockingHandler(overrides?: Partial<HTTPHandlerParams>): BlockingHarness {
   let releaseTool!: () => void
   const toolGate = new Promise<void>((resolve) => {
@@ -154,7 +145,6 @@ function createBlockingHandler(overrides?: Partial<HTTPHandlerParams>): Blocking
   return { handler, servers, created, releaseTool }
 }
 
-/** A `2026-07-28` `tools/call` against the blocking tool. */
 function blockingRequest(signal?: AbortSignal): Request {
   return new Request('http://localhost/mcp', {
     method: 'POST',
@@ -253,13 +243,9 @@ describe('stateless 2026-07-28 POST path', () => {
     try {
       const abort = new AbortController()
       const responsePromise = handler.handleRequest(blockingRequest(abort.signal))
-      // Only hang up once the exchange has really started, so the abort cannot race the
-      // body read.
       await created
       abort.abort()
 
-      // Without the disconnect wiring this promise stays pending until the 30s timeout, so
-      // the assertions below hang rather than fail.
       const response = await responsePromise
       expect(response.status).toBe(503)
       expect(servers).toHaveLength(1)
@@ -272,9 +258,6 @@ describe('stateless 2026-07-28 POST path', () => {
   })
 
   test('disposing the handler ends an in-flight exchange', async () => {
-    // A short stateless timeout keeps the failure fast if the shutdown drain is missing:
-    // the exchange then settles 504 on its own instead of leaving the assertion to hang
-    // out to the 30s default.
     const { handler, servers, created, releaseTool } = createBlockingHandler({
       statelessTimeoutMs: 200,
     })
@@ -287,8 +270,6 @@ describe('stateless 2026-07-28 POST path', () => {
       const response = await responsePromise
       expect(response.status).toBe(503)
       expect(servers).toHaveLength(1)
-      // The throwaway server must go down with the handler, not linger until its client
-      // disconnects or its timer expires.
       await servers[0]?.disposed
       expect(servers[0]?.signal?.aborted).toBe(true)
     } finally {
@@ -297,20 +278,12 @@ describe('stateless 2026-07-28 POST path', () => {
   })
 
   describe('concurrency cap', () => {
-    // The blocking tool writes nothing until released, so its exchange never opens an SSE
-    // response -- `handleRequest` stays pending. What marks it as in flight is the throwaway
-    // server being built, which is the same synchronous step that registers its teardown, so
-    // counting `servers` is how these tests wait for the cap to be occupied.
     const untilInFlight = (servers: Array<ContextServer>, count: number): Promise<void> => {
       return vi.waitFor(() => {
         expect(servers).toHaveLength(count)
       })
     }
 
-    // `maxSessions` does not reach a stateless exchange, and `statelessTimeoutMs` is no
-    // substitute: its timer is cleared by the first thing the server writes, so a tool that
-    // streams once and then blocks holds its throwaway `ContextServer` for as long as the
-    // caller keeps reading. Without a cap, that is unbounded.
     test('refuses past the cap and admits again once an exchange completes', async () => {
       const { handler, servers, releaseTool } = createBlockingHandler({
         maxStatelessExchanges: 1,
@@ -323,10 +296,8 @@ describe('stateless 2026-07-28 POST path', () => {
         expect(refused.status).toBe(503)
         expect(refused.headers.get('Retry-After')).toBe('1')
         expect(await refused.text()).toBe('Too many stateless exchanges')
-        // Refused *before* dispatch: no second throwaway server was stood up for it.
         expect(servers).toHaveLength(1)
 
-        // Releasing the tool lets the first exchange answer and free its slot.
         releaseTool()
         await (await inFlight).text()
 
@@ -339,12 +310,6 @@ describe('stateless 2026-07-28 POST path', () => {
       }
     })
 
-    // Every path out of the write sink has to reach `finish()`. `settle()` clears the timeout,
-    // so a throw after the SSE stream has opened leaves nothing to end the exchange: before the
-    // cap that was a stale teardown registration, and with it the slot is held for the life of
-    // the process. `BigInt` is the cheapest realistic trigger -- `JSON.stringify` refuses it, and
-    // a tool returning one is an ordinary server-side bug -- and it throws on the very write that
-    // has just settled the response.
     test('a sink that throws after settling still releases its slot', async () => {
       const servers: Array<ContextServer> = []
       const handler = createHTTPHandler({
@@ -369,17 +334,14 @@ describe('stateless 2026-07-28 POST path', () => {
         const response = await handler.handleRequest(
           statelessRequest('tools/call', { name: 'boom', arguments: {} }),
         )
-        // Settled before the throw: the SSE stream opened, which is what clears the timeout.
         expect(response.status).toBe(200)
         await response.body?.cancel()
 
-        // The slot was released, so the next request is admitted rather than refused at the cap.
         await vi.waitFor(async () => {
           const next = await handler.handleRequest(statelessRequest('tools/list'))
           expect(next.status).toBe(200)
           await next.text()
         })
-        // And the throwaway server went down with it rather than being left running.
         await servers[0]?.disposed
         expect(servers[0]?.signal?.aborted).toBe(true)
       } finally {
@@ -387,9 +349,6 @@ describe('stateless 2026-07-28 POST path', () => {
       }
     })
 
-    // A notification occupies no slot -- its exchange is acknowledged and finished before
-    // `onStart` ever registers a teardown -- so refusing one at the cap would reject work the cap
-    // is not protecting anything from. The check therefore sits after the id is parsed.
     test('a notification is still accepted while the cap is full', async () => {
       const { handler, servers, releaseTool } = createBlockingHandler({
         maxStatelessExchanges: 1,
@@ -398,7 +357,6 @@ describe('stateless 2026-07-28 POST path', () => {
         const inFlight = handler.handleRequest(blockingRequest())
         await untilInFlight(servers, 1)
 
-        // A request is refused at this point; the notification below is not.
         expect((await handler.handleRequest(blockingRequest())).status).toBe(503)
 
         const acknowledged = await handler.handleRequest(
@@ -415,8 +373,6 @@ describe('stateless 2026-07-28 POST path', () => {
     })
 
     test('the default cap applies when the option is omitted', async () => {
-      // The default has to be wired, not merely exported: a handler built without the option
-      // must still refuse past it.
       expect(DEFAULT_MAX_STATELESS_EXCHANGES).toBe(100)
       const { handler, servers, releaseTool } = createBlockingHandler()
       const pending: Array<Promise<Response>> = []
@@ -438,10 +394,6 @@ describe('stateless 2026-07-28 POST path', () => {
     })
   })
 
-  // A client on this revision stamps its outgoing notifications with the protocol version, so a
-  // sessionless `notifications/cancelled` POST routes statelessly and is acknowledged instead of
-  // falling through to `400` the way an unstamped one does. That is server-observable behaviour,
-  // and the `requestID == null` branch it lands on had no coverage of its own.
   test('acknowledges a stamped notification on a sessionless POST without dispatching it', async () => {
     const servers: Array<ContextServer> = []
     const handler = createHTTPHandler({
@@ -458,9 +410,6 @@ describe('stateless 2026-07-28 POST path', () => {
 
       expect(response.status).toBe(202)
       expect(await response.text()).toBe('')
-      // The exchange is stood up before the missing id is noticed, so one throwaway server is
-      // still built -- and it is torn down with the acknowledgement rather than left holding
-      // the connection open for a reply that is never coming.
       expect(servers).toHaveLength(1)
       await servers[0]?.disposed
       expect(servers[0]?.signal?.aborted).toBe(true)
@@ -486,8 +435,6 @@ describe('stateless 2026-07-28 POST path', () => {
       )
 
       expect(response.status).toBe(499)
-      // Load-bearing: the point of the short-circuit is that no server, transport or timer
-      // is stood up for a client that has already gone.
       expect(serversCreated).toBe(0)
     } finally {
       handler.dispose()
@@ -495,9 +442,6 @@ describe('stateless 2026-07-28 POST path', () => {
   })
 
   test('a 2025-11-25 request stamped with protocol _meta stays on its session', async () => {
-    // Counting server constructions is what makes this test decisive: the session path
-    // builds exactly one server, at initialize, and reuses it. The stateless path builds a
-    // throwaway one per request, so routing this request statelessly would make it two.
     let serversCreated = 0
     const handler = createHTTPHandler({
       createServer: ({ transport }) => {
@@ -525,9 +469,6 @@ describe('stateless 2026-07-28 POST path', () => {
       const sessionID = initialize.headers.get('Mcp-Session-Id')
       expect(sessionID).not.toBeNull()
 
-      // `2025-11-25` does not require per-request `_meta`, but nothing stops a client from
-      // stamping the key. Such a request must keep being served by its session rather than
-      // being pulled onto a throwaway server that knows nothing about it.
       const response = await handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'POST',
@@ -570,16 +511,12 @@ describe('stateless 2026-07-28 POST path', () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            // The body's `_meta` says 2026-07-28; the header says otherwise.
             'MCP-Protocol-Version': '2025-11-25',
           },
           body: JSON.stringify(body),
         }),
       )
       expect(response.status).toBe(400)
-      // Asserted on the JSON-RPC code, not on the header name: the neighbouring
-      // `Unsupported MCP-Protocol-Version` rejection is also a `400` naming the header, so a
-      // looser assertion would pass even if the wrong one of the two answered.
       const error = ((await response.json()) as { error: { code: number; data: unknown } }).error
       expect(error.code).toBe(-32020)
       expect(error.data).toEqual({
@@ -616,7 +553,6 @@ describe('stateless 2026-07-28 POST path', () => {
     ['an unknown method', 'unknown/method', {}, -32601],
     ['a served method failing its schema', 'tools/call', { arguments: {} }, -32602],
   ])('answers %s in a 200 stream, not a 400', async (_, method, params, code) => {
-    // Neither is an envelope failure: no `ENVELOPE_VIOLATION`, so no transport-level `400`.
     const handler = createHandler()
     try {
       const response = await handler.handleRequest(statelessRequest(method, params))
@@ -630,7 +566,6 @@ describe('stateless 2026-07-28 POST path', () => {
   })
 
   test('surfaces an unsupported revision as 400 with the JSON-RPC error body', async () => {
-    // A server that serves only 2025-11-25, asked for 2026-07-28.
     const handler = createHTTPHandler({
       createServer: ({ transport }) =>
         new ContextServer({ ...SERVER_CONFIG, protocolVersions: ['2025-11-25'], transport }),
@@ -668,7 +603,6 @@ describe('stateless 2026-07-28 POST path', () => {
             id: 4,
             method: 'tools/list',
             params: {
-              // Declares the revision but omits the required client capabilities.
               _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' },
             },
           }),
@@ -690,8 +624,6 @@ describe('stateless 2026-07-28 POST path', () => {
       const response = await handler.handleRequest(
         statelessRequest('tools/call', { name: 'nope', arguments: {} }, 9),
       )
-      // Only the specification's `400` codes get an HTTP status; everything else is a
-      // normal JSON-RPC error inside a normal response.
       expect(response.status).toBe(200)
       const messages = await readSSEData(response)
       const errorCode = (messages[0]?.error as { code: number } | undefined)?.code
@@ -705,13 +637,7 @@ describe('stateless 2026-07-28 POST path', () => {
     const handler = createHandler()
     try {
       const response = await handler.handleRequest(
-        statelessRequest(
-          'tools/call',
-          // The unknown tool's name is echoed into the error message verbatim. Classifying
-          // on a substring would let this request choose its own HTTP status.
-          { name: 'io.modelcontextprotocol/x', arguments: {} },
-          11,
-        ),
+        statelessRequest('tools/call', { name: 'io.modelcontextprotocol/x', arguments: {} }, 11),
       )
       expect(response.status).toBe(200)
       const messages = await readSSEData(response)
@@ -758,7 +684,6 @@ describe('stateless 2026-07-28 POST path', () => {
   test('leaves the 2025-11-25 session path alone', async () => {
     const handler = createHandler()
     try {
-      // No protocol `_meta`, method `initialize`: must still mint a session.
       const response = await handler.handleRequest(
         new Request('http://localhost/mcp', {
           method: 'POST',

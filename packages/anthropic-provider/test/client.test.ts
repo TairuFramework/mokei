@@ -37,7 +37,6 @@ describe('AnthropicClient.messages providerOptions clobber protection', () => {
         stream: false,
       },
     })
-    // Drain the stream
     const stream = await request
     const reader = stream.getReader()
     let done = false
@@ -47,9 +46,9 @@ describe('AnthropicClient.messages providerOptions clobber protection', () => {
     }
 
     expect(capturedBody.model).toBe('claude-real')
-    expect(capturedBody.system).toEqual([{ type: 'text', text: 'sys' }]) // NOT 'hacked'
-    expect(capturedBody.stream).toBe(true) // NOT false
-    expect(capturedBody.temperature).toBe(0.8) // providerOptions wins for sampling
-    expect(capturedBody.top_k).toBe(5) // extra sampling key passes through
+    expect(capturedBody.system).toEqual([{ type: 'text', text: 'sys' }])
+    expect(capturedBody.stream).toBe(true)
+    expect(capturedBody.temperature).toBe(0.8)
+    expect(capturedBody.top_k).toBe(5)
   })
 })

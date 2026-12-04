@@ -55,8 +55,6 @@ async function runMCP(options: CommandOptions): Promise<void> {
     const server = serveProcess(
       createFlowControlServer(connection.control, { version: CLI_VERSION }),
     )
-    // Stdout belongs to the MCP transport. The server does not dispose itself when stdin reaches
-    // EOF, so stdin closure, SIGINT and SIGTERM all dispose it explicitly.
     await withCommandSignal(async (signal) => {
       const stop = () => void server.dispose()
       signal.addEventListener('abort', stop, { once: true })

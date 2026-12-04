@@ -31,7 +31,6 @@ vi.mock('@tejika/process', async (importOriginal) => {
 vi.mock('../src/daemon.js', () => ({ ensureMokeiDaemon: vi.fn() }))
 vi.mock('@tejika/cli', async (importOriginal) => {
   const actual = await importOriginal<typeof TejikaCLI>()
-  // @tejika/cli/lib/daemon.js is inlined so the factory's process imports use test doubles.
   const path = new URL('../node_modules/@tejika/cli/lib/daemon.js?inline', import.meta.url).href
   const daemon = (await import(path)) as Pick<typeof TejikaCLI, 'createDaemonCommand'>
   return { ...actual, ...daemon }
@@ -470,7 +469,6 @@ test('a request rejecting after the startup deadline is not left unhandled', asy
   vi.useFakeTimers()
   try {
     let requested = false
-    // A plain function: vi.fn attaches handlers to returned promises, masking the rejection.
     const request = () => {
       requested = true
       return new Promise((_resolve, reject) => {

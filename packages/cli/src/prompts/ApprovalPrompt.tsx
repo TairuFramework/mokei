@@ -21,7 +21,6 @@ export function ApprovalPrompt({ tools, onApprove, onDeny }: ApprovalPromptProps
   )
 }
 
-/** Runs an `ApprovalPrompt` inside `runInk`: reports the decision, then exits the app. */
 export function ApprovalRunner({
   tools,
   onDone,

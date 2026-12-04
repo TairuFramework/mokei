@@ -22,7 +22,6 @@ import {
   type Runner,
 } from '../src/index.js'
 
-// Real executables on a private PATH so detection finds every backend.
 const binDir = mkdtempSync(join(tmpdir(), 'mokei-host-desktop-inbox-'))
 for (const name of ['alerter', 'osascript', 'zenity', 'notify-send']) {
   const path = join(binDir, name)
@@ -239,7 +238,6 @@ describe('desktop elicit handler (inbox)', () => {
 
     test('a synchronous notification setup failure is reported, not left unhandled', async () => {
       inbox.registerAnswerSurface()
-      // A non-string message makes the preview slice throw during setup
       const params = { ...NAME_FORM, message: 42 } as unknown as DesktopElicitRequest['params']
       const h = create({ notificationPromptPreview: true })
       const settled = track(h(request(params)))
@@ -385,7 +383,7 @@ describe('desktop elicit handler (inbox)', () => {
       const id = onlyEntryId()
       expect(settled.done).toBe(false)
 
-      await vi.advanceTimersByTimeAsync(9_000) // 100 s
+      await vi.advanceTimersByTimeAsync(9_000)
       const prompted = track(inbox.prompt(id))
       await flush()
       expect(fake.asks).toHaveLength(1)
@@ -393,7 +391,7 @@ describe('desktop elicit handler (inbox)', () => {
 
       await vi.advanceTimersByTimeAsync(89_999)
       expect(prompted.done).toBe(false)
-      await vi.advanceTimersByTimeAsync(1) // 190 s
+      await vi.advanceTimersByTimeAsync(1)
       expect(fake.asks[0]?.options.signal.aborted).toBe(true)
       expect(prompted.result).toEqual({ action: 'cancel' })
       expect(settled.result).toEqual({ action: 'cancel' })
@@ -450,14 +448,12 @@ describe('desktop elicit handler (inbox)', () => {
 
     test('no dialog backend: canPrompt is false, prompt rejects and the entry stays pending', async () => {
       inbox.registerAnswerSurface()
-      // notify-send is available, zenity is not (no DISPLAY)
       const h = create({ env: { PATH: binDir, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/x' } })
       const settled = track(h(request()))
       await flush()
       expect(inbox.get(onlyEntryId())?.canPrompt).toBe(false)
       await expectPendingAfterRejectedPrompt(settled)
       expect(fake.asks).toHaveLength(0)
-      // The application can still answer through its own surface
       expect(inbox.decline(onlyEntryId())).toBe(true)
       await flush()
       expect(settled.result).toEqual({ action: 'decline' })
@@ -484,7 +480,6 @@ describe('desktop elicit handler (inbox)', () => {
         expect(inbox.get(id)).toBeDefined()
         expect(settled.done).toBe(false)
 
-        // A later prompt opens a fresh dialog and a person's answer settles the entry
         const retried = track(inbox.prompt(id))
         await flush()
         expect(fake.asks).toHaveLength(2)

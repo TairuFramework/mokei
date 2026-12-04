@@ -11,7 +11,7 @@ import {
 } from './client.js'
 import type { ContextTypes, ListParams } from './types.js'
 
-/** @internal Gates an extension method; throws if not enabled on the revision or not declared. */
+/** @internal */
 export function requireClientExtension<T extends ContextTypes>(
   client: ContextClient<T>,
   definition: ExtensionDefinition,
@@ -21,7 +21,7 @@ export function requireClientExtension<T extends ContextTypes>(
   return requireExtensionAccess(client, definition, method, options)
 }
 
-/** @internal Walks a paginated list with the client's pager; `cursor` set returns one page. */
+/** @internal */
 export function listPaged<T extends ContextTypes>(
   client: ContextClient<T>,
   method: string,
@@ -32,7 +32,7 @@ export function listPaged<T extends ContextTypes>(
   return listPagedAccess(client, method, key, send, listParams)
 }
 
-/** @internal Contributes a listen filter key and listener; the returned function stops delivery. */
+/** @internal */
 export function onListenNotification<T extends ContextTypes>(
   client: ContextClient<T>,
   params: ListenContribution,

@@ -38,7 +38,6 @@ vi.mock('@mokei/context-client', async (importOriginal) => {
 
 const { exporter } = useTestTracing()
 
-/** A config whose spread (one per factory call) throws while `failing` is set. */
 function failingConfig() {
   const state = { failing: false, calls: 0 }
   const base = makeConfig()
@@ -108,7 +107,6 @@ describe('context reconnect (direct)', () => {
         .getContext('k')
         .tools.map((ct) => (ct.tool.name === 'a' ? { ...ct, allow: 'always' as const } : ct)),
     })
-    // The next generation's server advertises `c` and no longer `a2`.
     delete tools.a2
     tools.c = tool('c')
     const events = record(host)
@@ -126,7 +124,6 @@ describe('context reconnect (direct)', () => {
     expect(byName.c).toMatchObject({ id: 'k:c', enabled: true })
     expect(byName.c?.allow).toBeUndefined()
     expect(events.filter((e) => e.name === 'tools:changed')).toHaveLength(1)
-    // The new client serves calls.
     await expect(context.client.listTools()).resolves.toMatchObject({
       tools: expect.arrayContaining([expect.objectContaining({ name: 'c' })]),
     })
@@ -200,7 +197,6 @@ describe('context reconnect (direct)', () => {
     const pair = pairOf(host, 'k')
     const block = blockNextListTools()
     await loseServer(host, 'k')
-    // The candidate is still blocked: no attempt has resolved, yet the lost generation is gone.
     await block.entered
     await vi.waitFor(() => {
       expect(isDisposed(first)).toBe(true)
@@ -247,7 +243,6 @@ describe('context reconnect (direct)', () => {
     block.release()
 
     await vi.waitFor(() => expect(isDisposed(candidate)).toBe(true))
-    // Let any stale continuation run.
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(host.getContext('k').client).toBe(replacement)
     expect(host.getContext('k').tools.map((ct) => ct.tool.name)).toEqual(['z'])
@@ -312,7 +307,6 @@ describe('context reconnect (direct)', () => {
     await host.setup({ key: 'k' })
     host.disableContextTools({ key: 'k', toolNames: ['b'] })
 
-    // While reconnecting, setup waits for the swap and returns the current tools.
     const block = blockNextListTools()
     await loseServer(host, 'k')
     await block.entered
@@ -327,7 +321,6 @@ describe('context reconnect (direct)', () => {
     expect(duringTools.find((ct) => ct.tool.name === 'b')?.enabled).toBe(false)
     expect(duringTools.find((ct) => ct.tool.name === 'a')?.enabled).toBe(true)
 
-    // Setup started on a client that is swapped out meanwhile discards its own result.
     const current = host.getContext('k').client
     const setupBlock = blockNextListTools()
     const after = host.setup({ key: 'k', enableTools: false })
@@ -352,7 +345,6 @@ describe('context reconnect (direct)', () => {
     const held = holdNextListToolsResult(lost)
     void lost.events.emit('toolsListChanged')
     await held.entered
-    // The replacement's discovery is blocked, so the lost client is still registered.
     const block = blockNextListTools(lost)
     await loseServer(host, 'k')
     await block.entered

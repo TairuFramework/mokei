@@ -9,11 +9,6 @@ export { CLI_BINARY, CLI_CWD } from './flow-cli/run-cli.js'
 
 export const FETCH_SERVER = packageFile('@mokei/mcp-fetch', 'lib/serve.js')
 
-/**
- * Observable TUI strings the driver waits on / asserts against. Centralised so a
- * CLI render change is a one-line update here rather than scattered through the
- * suites.
- */
 export const UI = {
   ready: 'type a message',
   providerSelect: 'select a provider',
@@ -31,8 +26,8 @@ export const UI = {
   removed: 'removed',
 } as const
 
-const ESC = String.fromCharCode(27) // Escape key
-const ETX = String.fromCharCode(3) // ^C
+const ESC = String.fromCharCode(27)
+const ETX = String.fromCharCode(3)
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -51,8 +46,6 @@ export class ChatDriver {
   #exit: ChatExit | null = null
 
   constructor({ provider, model, cols = 100, rows = 30 }: ChatDriverOptions = {}) {
-    // An explicit provider (the llama GGUF suite) opts out of the resolved backend, so its
-    // API URL and key are not applied to a provider they do not belong to.
     const usesBackend = provider === undefined
     const resolvedProvider = usesBackend ? chatBackend.cliProvider : provider
     const resolvedModel = model === undefined ? chatBackend.model : model
@@ -70,7 +63,6 @@ export class ChatDriver {
 
     const env = { ...process.env } as Record<string, string>
     if (usesBackend && resolvedProvider === 'openai' && env.OPENAI_API_KEY == null) {
-      // A local llama-server needs no credential, but the CLI requires the key to be set.
       env.OPENAI_API_KEY = 'llama.cpp'
     }
 
@@ -89,12 +81,10 @@ export class ChatDriver {
     })
   }
 
-  /** Send a single Ctrl+C (^C) without killing the pty, to drive the quit flow. */
   interrupt(): void {
     this.#pty.write(ETX)
   }
 
-  /** Resolve with the process exit info once it exits, or null on timeout. */
   async waitForExit(timeoutMs: number): Promise<ChatExit | null> {
     const end = Date.now() + timeoutMs
     while (Date.now() < end) {
@@ -104,7 +94,6 @@ export class ChatDriver {
     return null
   }
 
-  /** ANSI-stripped view of everything rendered so far. */
   screen(): string {
     return stripAnsi(this.#buf).replace(/\r/g, '')
   }
@@ -113,7 +102,6 @@ export class ChatDriver {
     this.#pty.write(data)
   }
 
-  /** Type at human speed; instant writes race React's render and the slash autocomplete. */
   async type(text: string, cps = 50): Promise<void> {
     for (const ch of text) {
       this.#pty.write(ch)
@@ -133,7 +121,6 @@ export class ChatDriver {
     this.#pty.write('n')
   }
 
-  /** Resolve once `text` appears on screen, or false on timeout. */
   async waitFor(text: string, timeoutMs: number): Promise<boolean> {
     const end = Date.now() + timeoutMs
     while (Date.now() < end) {
@@ -143,11 +130,6 @@ export class ChatDriver {
     return false
   }
 
-  /**
-   * Whether the *current* status line is idle. The buffer accumulates every
-   * frame, so "back to idle" means the latest `idle` marker sits after the
-   * latest active-state marker -- not merely that `idle` appears anywhere.
-   */
   isIdle(): boolean {
     const s = this.screen()
     const idle = s.lastIndexOf(`${UI.idle}`)
@@ -159,13 +141,6 @@ export class ChatDriver {
     return idle > active
   }
 
-  /**
-   * Wait until a turn is in flight, whichever way it presents. `thinking…` only renders
-   * when the backend streams reasoning as a separate channel -- ollama does, and so does any
-   * OpenAI-compatible server sending `reasoning_content`, but llama.cpp leaves `<think>`
-   * tags inline in the content for templates it does not parse, so the turn goes straight
-   * to `streaming`. Tests that just need an in-flight turn should wait on this.
-   */
   async waitForActive(timeoutMs: number): Promise<boolean> {
     const end = Date.now() + timeoutMs
     while (Date.now() < end) {
@@ -176,7 +151,6 @@ export class ChatDriver {
     return false
   }
 
-  /** Whether the *current* status line is waiting for a tool-call approval. */
   isAwaitingApproval(): boolean {
     const s = this.screen()
     const awaiting = s.lastIndexOf('· awaiting-approval')
@@ -190,11 +164,6 @@ export class ChatDriver {
     )
   }
 
-  /**
-   * Wait until the turn settles back to idle, denying every tool call the model asks for again
-   * meanwhile: after a denial a model may retry the same call instead of answering. Gives up after
-   * `maxDenials` repeats.
-   */
   async waitForIdleDenying(timeoutMs: number, maxDenials = 3): Promise<boolean> {
     const end = Date.now() + timeoutMs
     let denials = 0
@@ -212,7 +181,6 @@ export class ChatDriver {
     return false
   }
 
-  /** Wait until the turn settles back to idle. */
   async waitForIdle(timeoutMs: number): Promise<boolean> {
     const end = Date.now() + timeoutMs
     while (Date.now() < end) {
@@ -222,12 +190,10 @@ export class ChatDriver {
     return false
   }
 
-  /** Wait for the prompt, then add the fetch MCP context via the slash command. */
   async start(timeoutMs = 15_000): Promise<boolean> {
     return this.waitFor(UI.ready, timeoutMs)
   }
 
-  /** Wait for the GGUF path card, type the path, and submit it. */
   async enterLlamaPath(path: string, timeoutMs = 15_000): Promise<boolean> {
     if (!(await this.waitFor(UI.llamaPath, timeoutMs))) return false
     await this.type(path)
@@ -241,19 +207,16 @@ export class ChatDriver {
     await delay(300)
     this.write('\r')
     const added = await this.waitFor(UI.contextAdded, timeoutMs)
-    // New flow: a tool-select card opens after add -- accept defaults (all enabled).
     if (await this.waitFor(UI.toolSelect, 5_000)) {
       this.write('\r')
     }
     return added
   }
 
-  /** Wait for the tool-approval card. */
   waitForApproval(timeoutMs = 45_000): Promise<boolean> {
     return this.waitFor(UI.approval, timeoutMs)
   }
 
-  /** Wait for the confirm-removal card. */
   waitForConfirm(timeoutMs = 5_000): Promise<boolean> {
     return this.waitFor(UI.confirm, timeoutMs)
   }
@@ -268,8 +231,6 @@ export class ChatDriver {
     try {
       this.#pty.write(ETX)
       this.#pty.kill()
-    } catch {
-      // Already exited.
-    }
+    } catch {}
   }
 }

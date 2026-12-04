@@ -8,23 +8,16 @@ import {
   type TraceContext,
 } from '@sozai/otel'
 
-/** W3C trace-context keys carried in MCP request `_meta` (SEP-414). */
 export type TraceMeta = {
   traceparent?: string
   tracestate?: string
   baggage?: string
 }
 
-/** Subset of `TraceMeta` carrying only the W3C `baggage` header. */
 export type BaggageMeta = {
   baggage?: string
 }
 
-/**
- * Build the SEP-414 trace `_meta` keys from a trace context and optional serialised
- * tracestate. Pure: no global reads, so it is fully unit-testable. Returns an empty
- * object when there is no context to propagate.
- */
 export function traceMetaFromContext(
   context: TraceContext | undefined,
   tracestate?: string,
@@ -41,12 +34,6 @@ export function traceMetaFromContext(
   return meta
 }
 
-/**
- * Build the SEP-414 `baggage` `_meta` key from active-baggage entries. Pure: no global
- * reads, so it is fully unit-testable. Returns an empty object when there is nothing to
- * propagate -- including when every entry is dropped by `formatBaggage` (invalid token /
- * un-encodable value), which yields an empty string.
- */
 export function baggageMetaFromEntries(entries: Array<BaggageEntry> | undefined): BaggageMeta {
   if (entries == null || entries.length === 0) {
     return {}
@@ -55,11 +42,6 @@ export function baggageMetaFromEntries(entries: Array<BaggageEntry> | undefined)
   return baggage === '' ? {} : { baggage }
 }
 
-/**
- * Read the currently-active OpenTelemetry trace context + baggage and serialise them into
- * SEP-414 `_meta` keys. No-op (empty object) when no OTel SDK is registered, so callers
- * pay nothing when tracing is off.
- */
 export function currentTraceMeta(): TraceMeta {
   const tracestate = getActiveSpan()?.spanContext().traceState?.serialize()
   return {

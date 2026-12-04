@@ -383,7 +383,6 @@ test('get lists calls from other traces, open and ended, newest first', async ()
     attributes: { 'mokei.root': true, 'mokei.kind': 'flow' },
   })
   const inFlow = trace.setSpan(context.active(), flow)
-  // Explicit dates: OpenTelemetry reads a small number as a `performance.now()` offset.
   const base = Date.now()
   const at = (offset: number) => new Date(base + offset)
   const call = (name: string, startTime: Date) =>
@@ -400,7 +399,6 @@ test('get lists calls from other traces, open and ended, newest first', async ()
   first.end(at(1500))
   const second = call('tools/call write', at(2000))
   const flowTraceID = flow.spanContext().traceId
-  // Same-trace spans carrying the attribute are not calls *into* another trace.
   tracer
     .startSpan(
       'local',
