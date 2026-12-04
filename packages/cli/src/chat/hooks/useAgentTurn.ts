@@ -1,6 +1,6 @@
 import type { Message, ProviderTypes } from '@mokei/model-provider'
 import type { AgentEvent } from '@mokei/session'
-import { useCallback, useMemo, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 
 import { initialTurnState, type TurnState, turnReducer } from '../turn-reducer.js'
 
@@ -37,15 +37,19 @@ export function useAgentTurn<T extends ProviderTypes = ProviderTypes>(
   const messagesRef = useRef<Array<Message<T['MessagePart'], T['ToolCall']>>>([])
   const { createAgent, onEvent } = params
 
+  useEffect(() => {
+    return () => abortRef.current?.abort()
+  }, [])
+
   const submit = useCallback(
     async (text: string) => {
       if (text.trim() === '') return
       if (abortRef.current != null) return
       const controller = new AbortController()
-      abortRef.current = controller
-      const agent = createAgent()
-      agentRef.current = agent
       try {
+        abortRef.current = controller
+        const agent = createAgent()
+        agentRef.current = agent
         for await (const event of agent.stream({
           prompt: text,
           messages: messagesRef.current,

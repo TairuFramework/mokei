@@ -44,6 +44,66 @@ function throwingAgent(events: Array<unknown>, error: Error): AgentSessionLike {
 }
 
 describe('useAgentTurn', () => {
+  test('submit recovers after createAgent throws synchronously', async () => {
+    let attempts = 0
+    const prompts: Array<string> = []
+    const hook = await renderHook(() => {
+      return useAgentTurn({
+        createAgent: () => {
+          if (attempts++ === 0) throw new Error('agent setup failed')
+          return {
+            async *stream({ prompt }) {
+              prompts.push(prompt)
+              yield { type: 'start', prompt, timestamp: 0 }
+              yield { type: 'text-delta', text: 'recovered', timestamp: 1 }
+            },
+          }
+        },
+      })
+    })
+    try {
+      await act(async () => {
+        await hook
+          .current()
+          .submit('first')
+          .catch(() => {})
+        await hook.current().submit('retry')
+      })
+      expect(prompts).toEqual(['retry'])
+      expect(hook.current().currentText).toBe('recovered')
+    } finally {
+      act(() => hook.unmount())
+    }
+  })
+
+  test('unmount aborts an in-flight turn', async () => {
+    let signal: AbortSignal | undefined
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const agent: AgentSessionLike = {
+      async *stream(params) {
+        signal = params.signal
+        yield { type: 'start', prompt: params.prompt, timestamp: 0 }
+        await gate
+      },
+    }
+    const hook = await renderHook(() => useAgentTurn({ createAgent: () => agent }))
+    let submission!: Promise<void>
+    await act(async () => {
+      submission = hook.current().submit('hello')
+    })
+    expect(signal?.aborted).toBe(false)
+    act(() => hook.unmount())
+    try {
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      release()
+      await submission
+    }
+  })
+
   test('submit drives state through start -> text-delta -> complete', async () => {
     const agent = mockAgent([
       { type: 'start', prompt: 'hi', timestamp: 0 },
