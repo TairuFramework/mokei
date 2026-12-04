@@ -166,7 +166,13 @@ describe('watch against a hostile server', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
     const { client, events, pair, requests } = fakeSetup({
       types: [eventType('ticks', ['poll'])],
-      poll: () => ({ events: [], cursor: 'c0', hasMore: false, nextPollMs: 60_000 }),
+      poll: () => ({
+        events: [],
+        cursor: 'c0',
+        truncated: false,
+        hasMore: false,
+        nextPollMs: 60_000,
+      }),
     })
     const watched = collect(events.watch({ name: 'ticks' }))
     await until(() => requests('events/poll').length === 1)
