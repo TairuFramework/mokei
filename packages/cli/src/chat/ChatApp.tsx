@@ -3,7 +3,7 @@ import { AgentSession } from '@mokei/session'
 import type { NodeSession } from '@mokei/session-node'
 import { ConfirmCard, IconLine, SystemNotice } from '@tejika/ui'
 import { Box, Static, Text, useApp, useInput } from 'ink'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 
 import { AssistantMessage } from './components/AssistantMessage.js'
 import { Footer } from './components/Footer.js'
@@ -38,19 +38,69 @@ type ModelsRequest<T extends ProviderTypes> = {
   promise: Promise<Array<ModelOption>>
 }
 
+export type ChatWorkflowState = {
+  model: string | undefined
+  pendingPrompt: string | null
+} & ({ screen: 'chat' | 'model' | 'tools' | 'help' } | { screen: 'remove'; contextKey: string })
+
+export type ChatWorkflowAction =
+  | { type: 'model'; model: string }
+  | { type: 'modal'; modal: ChatModal }
+  | { type: 'remove'; contextKey: string | null }
+  | { type: 'prompt'; text: string | null }
+
+function chatWorkflowReducer(
+  state: ChatWorkflowState,
+  action: ChatWorkflowAction,
+): ChatWorkflowState {
+  switch (action.type) {
+    case 'model':
+      return { screen: 'chat', model: action.model, pendingPrompt: null }
+    case 'modal':
+      return {
+        model: state.model,
+        pendingPrompt: state.pendingPrompt,
+        screen: action.modal ?? 'chat',
+      }
+    case 'remove':
+      return action.contextKey == null
+        ? { screen: 'chat', model: state.model, pendingPrompt: state.pendingPrompt }
+        : { ...state, screen: 'remove', contextKey: action.contextKey }
+    case 'prompt':
+      return { ...state, pendingPrompt: action.text }
+  }
+}
+
+function toModelOption(model: ModelOption): ModelOption {
+  return { id: model.id }
+}
+
 export function ChatApp<T extends ProviderTypes>(props: ChatAppProps<T>) {
   const { session, provider, providerKey, initialModel, timeout } = props
   const { exit } = useApp()
-  const [model, setModel] = useState<string | undefined>(initialModel)
-  const [modal, setModal] = useState<ChatModal>(null)
-  const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
+  const [workflow, dispatch] = useReducer(chatWorkflowReducer, {
+    screen: 'chat',
+    model: initialModel,
+    pendingPrompt: null,
+  })
+  const { model, pendingPrompt } = workflow
+  const modal = workflow.screen === 'chat' || workflow.screen === 'remove' ? null : workflow.screen
+  const confirmRemove = workflow.screen === 'remove' ? workflow.contextKey : null
+  const setModal = useCallback((modal: ChatModal) => dispatch({ type: 'modal', modal }), [])
+  const setConfirmRemove = useCallback(
+    (contextKey: string | null) => dispatch({ type: 'remove', contextKey }),
+    [],
+  )
+  const setPendingPrompt = useCallback(
+    (text: string | null) => dispatch({ type: 'prompt', text }),
+    [],
+  )
   const [modelsCache, setModelsCache] = useState<ModelsCache<T>>({ provider, models: [] })
   const models = modelsCache.provider === provider ? modelsCache.models : []
   const modelsRequestRef = useRef<ModelsRequest<T> | null>(null)
   const [quitConfirm, setQuitConfirm] = useState(false)
   const quitConfirmRef = useRef(false)
   const quitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
 
   const { transcript, pushEntry } = useTranscript()
 
@@ -60,7 +110,7 @@ export function ChatApp<T extends ProviderTypes>(props: ChatAppProps<T>) {
         provider,
         promise: provider.listModels().then(
           (list) => {
-            const mapped = list.map((m) => ({ id: m.id }))
+            const mapped = list.map(toModelOption)
             if (modelsRequestRef.current === request) {
               setModelsCache({ provider, models: mapped })
             }
@@ -96,32 +146,31 @@ export function ChatApp<T extends ProviderTypes>(props: ChatAppProps<T>) {
   const { onEvent, showReasoning, setShowReasoning, getLastReasoning, getLastErrorDetail } =
     useChatEvents<T>({ pushEntry, timeout, getToolCount })
 
-  const createAgent = useCallback((): AgentSessionLike<T> => {
-    return new AgentSession<T>({
-      session,
-      provider: providerKey,
-      model: model ?? '',
-      toolApproval: toolApprovalFn,
-      ...(timeout != null ? { timeout } : {}),
-    })
-  }, [session, providerKey, model, toolApprovalFn, timeout])
+  const createAgent = useCallback(
+    (selectedModel?: string): AgentSessionLike<T> => {
+      return new AgentSession<T>({
+        session,
+        provider: providerKey,
+        model: selectedModel ?? model ?? '',
+        toolApproval: toolApprovalFn,
+        ...(timeout != null ? { timeout } : {}),
+      })
+    },
+    [session, providerKey, model, toolApprovalFn, timeout],
+  )
 
-  const turn = useAgentTurn<T>({ createAgent, onEvent })
+  const turn = useAgentTurn<T>({ createAgent, onEvent, onSettled: deny })
 
-  useEffect(() => {
-    if (pendingPrompt != null && model != null && modal == null) {
-      const text = pendingPrompt
-      setPendingPrompt(null)
-      pushEntry({ kind: 'user', text })
-      turn.submit(text)
-    }
-  }, [pendingPrompt, model, modal, pushEntry, turn])
-
-  useEffect(() => {
-    if (turn.state === 'idle' && pending != null) {
-      deny()
-    }
-  }, [turn.state, pending, deny])
+  const setModel = useCallback(
+    (id: string) => {
+      dispatch({ type: 'model', model: id })
+      if (pendingPrompt != null) {
+        pushEntry({ kind: 'user', text: pendingPrompt })
+        void turn.submit(pendingPrompt, id)
+      }
+    },
+    [pendingPrompt, pushEntry, turn.submit],
+  )
 
   const handleSubmit = useSlashCommands({
     model,
@@ -273,9 +322,8 @@ export function ChatApp<T extends ProviderTypes>(props: ChatAppProps<T>) {
           models={models}
           provider={providerKey}
           onSelect={(id) => {
-            setModel(id)
-            setModal(null)
             pushEntry({ kind: 'notice', variant: 'success', text: `model: ${id}` })
+            setModel(id)
           }}
           onCancel={() => setModal(null)}
         />

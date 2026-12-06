@@ -1,3 +1,5 @@
+import type * as MokeiSession from '@mokei/session'
+import type { AgentEvent, AgentParams, AgentRunParams } from '@mokei/session'
 import { render } from 'ink-testing-library'
 import * as React from 'react'
 import { describe, expect, test, vi } from 'vitest'
@@ -5,6 +7,24 @@ import { describe, expect, test, vi } from 'vitest'
 import { ChatApp } from '../../src/chat/ChatApp.js'
 
 vi.mock('react', { spy: true })
+
+const { agentBuilds, agentStream } = vi.hoisted(() => ({
+  agentBuilds: vi.fn<(params: AgentParams) => void>(),
+  agentStream: vi.fn<(params: AgentRunParams) => AsyncGenerator<AgentEvent>>(),
+}))
+
+vi.mock('@mokei/session', async (importOriginal) => {
+  const actual = await importOriginal<typeof MokeiSession>()
+  return {
+    ...actual,
+    AgentSession: class {
+      constructor(params: AgentParams) {
+        agentBuilds(params)
+      }
+      stream = agentStream
+    },
+  }
+})
 
 describe('ChatApp', () => {
   test('renders footer with the supplied model', () => {
@@ -97,7 +117,7 @@ function deferredModels() {
   return { promise, resolve }
 }
 
-function renderModelPicker(provider: TestProvider) {
+function renderModelPicker(provider: TestProvider, initialModel: string | null = 'selected-model') {
   const session = {
     events: { on: () => () => {} },
     addContext: vi.fn(),
@@ -116,7 +136,7 @@ function renderModelPicker(provider: TestProvider) {
         session={session as never}
         provider={next as never}
         providerKey="test-provider"
-        initialModel="selected-model"
+        initialModel={initialModel ?? undefined}
       />
     )
   }
@@ -197,4 +217,95 @@ test('ChatApp does not publish models after unmount', async () => {
   } finally {
     spy.mockRestore()
   }
+})
+
+for (const selection of ['picker', 'command']) {
+  test(`a pending prompt continues once with the model selected by ${selection}`, async () => {
+    agentBuilds.mockClear()
+    agentStream.mockImplementation(async function* ({ prompt }) {
+      yield { type: 'start', prompt, timestamp: 0 }
+      yield { type: 'text-complete', text: 'response', timestamp: 1 }
+    })
+    const view = renderModelPicker(
+      {
+        listModels: async () => [{ id: 'chosen-model', raw: {} }],
+      },
+      null,
+    )
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      view.stdin.write('hello')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      view.stdin.write('\r')
+      await vi.waitFor(() => expect(view.lastFrame()).toContain('chosen-model'))
+      expect(agentBuilds).not.toHaveBeenCalled()
+      if (selection === 'command') {
+        view.stdin.write('\x1b')
+        await vi.waitFor(() => expect(view.lastFrame()).not.toContain('chosen-model'))
+        expect(view.lastFrame()).toContain('hello')
+        view.stdin.write('\x7f'.repeat(5))
+        view.stdin.write('/model chosen-model')
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      view.stdin.write('\r')
+      await vi.waitFor(() => expect(agentBuilds).toHaveBeenCalledOnce())
+      expect(agentBuilds.mock.calls[0]?.[0].model).toBe('chosen-model')
+      expect(agentStream.mock.calls.at(-1)?.[0].prompt).toBe('hello')
+      await vi.waitFor(() => expect(view.lastFrame()).toContain('response'))
+      expect(agentBuilds).toHaveBeenCalledOnce()
+    } finally {
+      view.unmount()
+    }
+  })
+}
+
+test('a terminal turn settles its unresolved approval before the stream closes', async () => {
+  const decisions: Array<unknown> = []
+  agentBuilds.mockClear()
+  agentStream.mockImplementation(async function* ({ prompt, signal }) {
+    const toolApproval = agentBuilds.mock.calls.at(-1)?.[0].toolApproval
+    if (typeof toolApproval !== 'function' || signal == null) throw new Error('missing approval')
+    const toolCall = { id: '1', name: 'test:tool', arguments: '{}', raw: {} }
+    yield { type: 'start', prompt, timestamp: 0 }
+    const answer = toolApproval({ toolCall, signal, iteration: 1, history: [] })
+    yield { type: 'tool-call-pending', toolCall, timestamp: 1 }
+    yield { type: 'timeout', timestamp: 2 }
+    decisions.push(await answer)
+  })
+  const view = renderModelPicker({ listModels: async () => [] })
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    view.stdin.write('hello')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    view.stdin.write('\r')
+    await vi.waitFor(() => expect(decisions).toEqual([false]))
+    expect(view.lastFrame()).toContain('turn timed out')
+  } finally {
+    view.unmount()
+  }
+})
+
+test('unmount aborts a turn waiting for approval and settles its answer', async () => {
+  const decisions: Array<unknown> = []
+  agentBuilds.mockClear()
+  agentStream.mockImplementation(async function* ({ prompt, signal }) {
+    const toolApproval = agentBuilds.mock.calls.at(-1)?.[0].toolApproval
+    if (typeof toolApproval !== 'function' || signal == null) throw new Error('missing approval')
+    const toolCall = { id: '1', name: 'test:tool', arguments: '{}', raw: {} }
+    yield { type: 'start', prompt, timestamp: 0 }
+    const answer = toolApproval({ toolCall, signal, iteration: 1, history: [] })
+    yield { type: 'tool-call-pending', toolCall, timestamp: 1 }
+    decisions.push(await answer)
+  })
+  const view = renderModelPicker({ listModels: async () => [] })
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    view.stdin.write('hello')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    view.stdin.write('\r')
+    await vi.waitFor(() => expect(view.lastFrame()).toContain('test:tool'))
+  } finally {
+    view.unmount()
+  }
+  await vi.waitFor(() => expect(decisions).toEqual([false]))
 })

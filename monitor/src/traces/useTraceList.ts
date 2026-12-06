@@ -1,9 +1,11 @@
 import type { TraceSummary } from '@mokei/host-protocol'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef } from 'react'
 
 import { useHostConnection } from '../host/useHostConnection.js'
 import { mergeSummaries } from './trace-merge.js'
 import { traceSearchText } from './trace-summary.js'
+
+function noop() {}
 
 export const MAX_LIVE_TRACES = 1000
 
@@ -32,6 +34,41 @@ export type TraceListFilters = {
   until?: number
 }
 
+export type TraceListOutcome =
+  | { status: 'idle' | 'loading' | 'ready'; error?: never }
+  | { status: 'error'; error: Error }
+
+export type TraceListState = {
+  summaries: Map<string, TraceSummary>
+  hasMore: boolean
+  outcome: TraceListOutcome
+}
+
+export type TraceListAction =
+  | { type: 'reset' }
+  | { type: 'read' }
+  | { type: 'publish'; summaries: Map<string, TraceSummary> }
+  | { type: 'pagination'; hasMore: boolean }
+  | { type: 'failed'; error: Error }
+  | { type: 'finished' }
+
+function traceListReducer(state: TraceListState, action: TraceListAction): TraceListState {
+  switch (action.type) {
+    case 'reset':
+      return { summaries: new Map(), hasMore: false, outcome: { status: 'idle' } }
+    case 'read':
+      return { ...state, outcome: { status: 'loading' } }
+    case 'publish':
+      return { ...state, summaries: action.summaries }
+    case 'pagination':
+      return { ...state, hasMore: action.hasMore }
+    case 'failed':
+      return { ...state, outcome: { status: 'error', error: action.error } }
+    case 'finished':
+      return state.outcome.status === 'loading' ? { ...state, outcome: { status: 'ready' } } : state
+  }
+}
+
 export function useTraceList(filters: TraceListFilters): {
   traces: Array<TraceSummary>
   loadMore(): void
@@ -42,12 +79,15 @@ export function useTraceList(filters: TraceListFilters): {
 } {
   const { client, epoch, connected, subscribe } = useHostConnection()
   const { kind, active, outcome, name, since, until } = filters
-  const [summaries, setSummaries] = useState(new Map<string, TraceSummary>())
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<Error>()
-  const fetchMore = useRef(() => {})
-  const retryRead = useRef(() => {})
+  const [{ summaries, hasMore, outcome: query }, dispatch] = useReducer(traceListReducer, {
+    summaries: new Map(),
+    hasMore: false,
+    outcome: { status: 'idle' },
+  })
+  const loading = query.status === 'loading'
+  const error = query.error
+  const fetchMore = useRef(noop)
+  const retryRead = useRef(noop)
   const loadMore = useCallback(() => fetchMore.current(), [])
   const retry = useCallback(() => retryRead.current(), [])
 
@@ -61,10 +101,7 @@ export function useTraceList(filters: TraceListFilters): {
     let current = new Map<string, TraceSummary>()
     let buffered: Array<TraceSummary> = []
     const queryFilters = { kind, active, outcome, name, since, until }
-    setSummaries(current)
-    setLoading(false)
-    setHasMore(false)
-    setError(undefined)
+    dispatch({ type: 'reset' })
     if (!connected) return
 
     function publish(incoming: Array<TraceSummary>, live = false) {
@@ -76,10 +113,10 @@ export function useTraceList(filters: TraceListFilters): {
           const oldest = Math.min(...[...current.values()].map((summary) => summary.startTime))
           resumeUntil = Number.isFinite(oldest) ? oldest : undefined
           cursor = undefined
-          setHasMore(true)
+          dispatch({ type: 'pagination', hasMore: true })
         }
       }
-      setSummaries(current)
+      dispatch({ type: 'publish', summaries: current })
     }
     const off = subscribe(['trace:summary'], (event, eventEpoch) => {
       if (stopped || eventEpoch !== epoch) return
@@ -89,8 +126,7 @@ export function useTraceList(filters: TraceListFilters): {
     async function read() {
       if (stopped || pending) return
       pending = true
-      setLoading(true)
-      setError(undefined)
+      dispatch({ type: 'read' })
       try {
         const resume =
           cursor == null && resumeUntil != null
@@ -103,20 +139,23 @@ export function useTraceList(filters: TraceListFilters): {
         cursor = result.cursor
         resumeUntil = undefined
         loaded = Math.max(loaded, current.size) + result.traces.length
-        setHasMore(cursor != null)
+        dispatch({ type: 'pagination', hasMore: cursor != null })
         failed = false
         publish([...result.traces, ...buffered])
       } catch (error: unknown) {
         if (!stopped) {
           failed = true
-          setError(error instanceof Error ? error : new Error(String(error)))
+          dispatch({
+            type: 'failed',
+            error: error instanceof Error ? error : new Error(String(error)),
+          })
           publish(buffered)
         }
       } finally {
         if (!stopped) {
           buffered = []
           pending = false
-          setLoading(false)
+          dispatch({ type: 'finished' })
         }
       }
     }
@@ -130,8 +169,8 @@ export function useTraceList(filters: TraceListFilters): {
     return () => {
       stopped = true
       off()
-      fetchMore.current = () => {}
-      retryRead.current = () => {}
+      fetchMore.current = noop
+      retryRead.current = noop
     }
   }, [client, epoch, connected, subscribe, kind, active, outcome, name, since, until])
 

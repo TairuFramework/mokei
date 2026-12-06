@@ -1,6 +1,6 @@
 import { Spinner } from '@inkjs/ui'
 import { Box, Text, useApp } from 'ink'
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useReducer } from 'react'
 
 import { LlamaPathCard } from './components/LlamaPathCard.js'
 import { ProviderSelectCard } from './components/ProviderSelectCard.js'
@@ -14,12 +14,60 @@ export type ChatLauncherProps = {
   lifecycle: ChatLifecycle
 }
 
+export type ChatLauncherSelection = { provider: string; modelPath?: string }
+
+export type ChatLauncherState =
+  | { status: 'provider' }
+  | { status: 'path'; provider: 'llama' }
+  | (ChatLauncherSelection &
+      (
+        | { status: 'building' }
+        | { status: 'ready'; chat: BuiltChat }
+        | { status: 'error'; error: string }
+      ))
+
+export type ChatProviderSelection = { provider?: string; model?: string }
+
+function selectProvider({ provider, model }: ChatProviderSelection): ChatLauncherState {
+  if (provider == null) return { status: 'provider' }
+  if (provider === 'llama' && (model == null || model === '')) {
+    return { status: 'path', provider }
+  }
+  return { status: 'building', provider }
+}
+
+export type ChatLauncherAction =
+  | { type: 'provider'; provider: string; model?: string }
+  | { type: 'path'; modelPath: string }
+  | { type: 'ready'; chat: BuiltChat }
+  | { type: 'error'; error: string }
+
+function launcherReducer(state: ChatLauncherState, action: ChatLauncherAction): ChatLauncherState {
+  switch (action.type) {
+    case 'provider':
+      return selectProvider(action)
+    case 'path':
+      if (state.status !== 'path') return state
+      return { status: 'building', provider: state.provider, modelPath: action.modelPath }
+    case 'ready':
+      if (state.status === 'provider') return state
+      return { ...state, status: 'ready', chat: action.chat }
+    case 'error':
+      if (state.status === 'provider') return state
+      return { ...state, status: 'error', error: action.error }
+  }
+}
+
 export function ChatLauncher({ initialProvider, chatOptions, lifecycle }: ChatLauncherProps) {
   const { exit } = useApp()
-  const [provider, setProvider] = useState<string | undefined>(initialProvider)
-  const [modelPath, setModelPath] = useState<string | undefined>(undefined)
-  const [chat, setChat] = useState<BuiltChat | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [state, dispatch] = useReducer(
+    launcherReducer,
+    { provider: initialProvider, model: chatOptions.model },
+    selectProvider,
+  )
+  const provider = state.status === 'provider' ? undefined : state.provider
+  const modelPath = 'modelPath' in state ? state.modelPath : undefined
+  const error = state.status === 'error' ? state.error : null
 
   const llamaPath = chatOptions.model ?? modelPath
   const needsLlamaPath = provider === 'llama' && (llamaPath == null || llamaPath === '')
@@ -37,10 +85,13 @@ export function ChatLauncher({ initialProvider, chatOptions, lifecycle }: ChatLa
           return
         }
         lifecycle.dispose = built.dispose
-        setChat(built)
+        dispatch({ type: 'ready', chat: built })
       },
       (err) => {
-        if (!cancelled) setError((err as Error).message)
+        if (!cancelled) {
+          process.exitCode = 1
+          dispatch({ type: 'error', error: err instanceof Error ? err.message : String(err) })
+        }
       },
     )
 
@@ -51,7 +102,6 @@ export function ChatLauncher({ initialProvider, chatOptions, lifecycle }: ChatLa
 
   useEffect(() => {
     if (error != null) {
-      process.exitCode = 1
       exit()
     }
   }, [error, exit])
@@ -65,14 +115,24 @@ export function ChatLauncher({ initialProvider, chatOptions, lifecycle }: ChatLa
   }
 
   if (provider == null) {
-    return <ProviderSelectCard onSelect={setProvider} onCancel={exit} />
+    return (
+      <ProviderSelectCard
+        onSelect={(provider) => dispatch({ type: 'provider', provider, model: chatOptions.model })}
+        onCancel={exit}
+      />
+    )
   }
 
   if (needsLlamaPath) {
-    return <LlamaPathCard onSubmit={setModelPath} onCancel={exit} />
+    return (
+      <LlamaPathCard
+        onSubmit={(modelPath) => dispatch({ type: 'path', modelPath })}
+        onCancel={exit}
+      />
+    )
   }
 
-  if (chat == null) {
+  if (state.status !== 'ready') {
     return (
       <Box paddingX={1}>
         <Spinner label={`connecting to ${provider}…`} />
@@ -80,5 +140,5 @@ export function ChatLauncher({ initialProvider, chatOptions, lifecycle }: ChatLa
     )
   }
 
-  return chat.element as ReactNode
+  return state.chat.element
 }

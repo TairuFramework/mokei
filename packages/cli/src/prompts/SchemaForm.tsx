@@ -2,7 +2,7 @@ import { MultiSelect, TextInput } from '@inkjs/ui'
 import type { ElicitFormField } from '@mokei/context-protocol'
 import { ConfirmCard, SelectCard } from '@tejika/ui'
 import { Box, Text, useApp, useInput } from 'ink'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useReducer, useRef } from 'react'
 
 import { validateFieldInput } from './schema-form.js'
 
@@ -14,50 +14,75 @@ export type SchemaFormProps = {
   onInvalid?: (issues: Array<string>) => void
 }
 
+export type SchemaFormState = {
+  index: number
+  values: Record<string, unknown>
+} & ({ status: 'editing'; error: string | null } | { status: 'submitted' | 'cancelled' })
+
+export type SchemaFormAction =
+  | { type: 'invalid'; error: string }
+  | { type: 'advance'; values: Record<string, unknown>; complete: boolean }
+  | { type: 'cancel' }
+
+function schemaFormReducer(state: SchemaFormState, action: SchemaFormAction): SchemaFormState {
+  if (state.status !== 'editing') return state
+  switch (action.type) {
+    case 'invalid':
+      return { ...state, error: action.error }
+    case 'advance':
+      return action.complete
+        ? { status: 'submitted', index: state.index, values: action.values }
+        : { status: 'editing', index: state.index + 1, values: action.values, error: null }
+    case 'cancel':
+      return { status: 'cancelled', index: state.index, values: state.values }
+  }
+}
+
+function ignoreCancel(): void {}
+
 export function SchemaForm({ title, fields, onSubmit, onCancel, onInvalid }: SchemaFormProps) {
-  const [index, setIndex] = useState(0)
-  const [error, setError] = useState<string | null>(null)
-  const values = useRef<Record<string, unknown>>({})
+  const [state, dispatch] = useReducer(schemaFormReducer, {
+    status: 'editing',
+    index: 0,
+    error: null,
+    values: {},
+  })
+  const { index, values } = state
+  const error = state.status === 'editing' ? state.error : null
   const cancelled = useRef(false)
 
   useInput((_input, key) => {
     if (key.escape && !cancelled.current) {
       cancelled.current = true
+      dispatch({ type: 'cancel' })
       onCancel()
     }
   })
 
-  const field = fields[index]
   const empty = fields.length === 0
-  const onSubmitRef = useRef(onSubmit)
-  onSubmitRef.current = onSubmit
+  const submitEmpty = useEffectEvent(() => onSubmit({}))
   useEffect(() => {
-    if (empty) onSubmitRef.current({})
+    if (empty) submitEmpty()
   }, [empty])
+
+  const field = fields[index]
   if (field == null) return null
 
   const advance = (value: unknown) => {
     if (cancelled.current) return
-    if (value !== undefined) {
-      Object.defineProperty(values.current, field.name, {
-        value,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      })
-    }
-    setError(null)
-    if (index + 1 >= fields.length) {
-      onSubmit(values.current)
-    } else {
-      setIndex(index + 1)
+    const nextValues = value === undefined ? values : { ...values, [field.name]: value }
+    const complete = index + 1 >= fields.length
+    dispatch({ type: 'advance', values: nextValues, complete })
+    if (complete) {
+      cancelled.current = true
+      onSubmit(nextValues)
     }
   }
 
   const submitText = (raw: string) => {
     const result = validateFieldInput(field, raw)
     if (result.error != null) {
-      setError(result.error)
+      dispatch({ type: 'invalid', error: result.error })
       onInvalid?.([result.error])
       return
     }
@@ -84,7 +109,7 @@ export function SchemaForm({ title, fields, onSubmit, onCancel, onInvalid }: Sch
         title={label}
         items={field.choices ?? []}
         onSelect={(value) => advance(value)}
-        onCancel={() => {}}
+        onCancel={ignoreCancel}
       />
     )
   } else if (field.kind === 'multi') {

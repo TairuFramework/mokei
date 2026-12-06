@@ -7,6 +7,7 @@ import type {
   TracesGetResult,
   TracesListParams,
   TracesListResult,
+  TracesLogsResult,
 } from '@mokei/host-protocol'
 import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -16,6 +17,8 @@ import { type HostConnection, HostConnectionContext } from '../src/host/HostConn
 import { useTrace } from '../src/traces/useTrace.js'
 import { MAX_LIVE_TRACES, pruneSummaries, useTraceList } from '../src/traces/useTraceList.js'
 import { clientFixture } from './host-connection-fixture.js'
+
+export type DeferredRequestMetadata = { type: 'request'; procedure: string }
 
 const summary: TraceSummary = {
   traceID: 'trace-a',
@@ -610,4 +613,38 @@ test('loadOlderLogs pages back from the oldest log held, then follows the cursor
     'log-old',
     'log-oldest',
   ])
+})
+
+test('older-log failures retain snapshot loading and a later snapshot retains the error', async () => {
+  const env = setup()
+  const retry = deferred<TracesGetResult>()
+  const older = deferred<TracesLogsResult>()
+  const request = vi.spyOn(env.fixture.client, 'request')
+  const abort = new AbortController()
+  const snapshotMeta: DeferredRequestMetadata = { type: 'request', procedure: 'traces.get' }
+  const logsMeta: DeferredRequestMetadata = { type: 'request', procedure: 'traces.logs' }
+  const options = { signal: abort.signal, abort: () => abort.abort() }
+  request
+    .mockResolvedValueOnce(snapshot)
+    .mockReturnValueOnce(
+      Object.assign(retry.promise, snapshotMeta, options, { id: 'retry-snapshot' }),
+    )
+    .mockReturnValueOnce(Object.assign(older.promise, logsMeta, options, { id: 'older-logs' }))
+  const hook = renderHook(() => useTrace(summary.traceID), { wrapper: env.wrapper })
+  await act(async () => {})
+  act(() => {
+    hook.result.current.retry()
+    hook.result.current.loadOlderLogs()
+  })
+  expect(hook.result.current.loading).toBe(true)
+  expect(hook.result.current.loadingLogs).toBe(true)
+  const error = new Error('Older logs unavailable')
+  await act(async () => older.reject(error))
+  expect(hook.result.current.loading).toBe(true)
+  expect(hook.result.current.loadingLogs).toBe(false)
+  expect(hook.result.current.error).toBe(error)
+  await act(async () => retry.resolve(snapshot))
+  expect(hook.result.current.loading).toBe(false)
+  expect(hook.result.current.error).toBe(error)
+  expect(hook.result.current.state?.summary).toEqual(summary)
 })

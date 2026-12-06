@@ -12,6 +12,8 @@ type ActionState =
   | { status: 'settled' }
   | { status: 'error'; errors: Array<string> }
 
+const fieldsetStyle = { border: 0, padding: 0, margin: 0 }
+
 export function PendingItemActions({
   item,
   onActiveItemChange,
@@ -57,7 +59,7 @@ export function PendingItemActions({
   if (settled) return <Text>This item is already settled.</Text>
   if (!ready) return <Text c="dimmed">Waiting for the flow service.</Text>
   return (
-    <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0 }}>
+    <fieldset disabled={busy} style={fieldsetStyle}>
       {item.kind === 'approval' ? (
         <Stack>
           {errors.map((error, index) => (

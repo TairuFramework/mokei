@@ -4,6 +4,14 @@ import { useMemo } from 'react'
 import { useFlow } from './FlowProvider.js'
 import { type ReconciledQuery, useReconciledQuery } from './useReconciledQuery.js'
 
+const runQueryAdapters: Pick<
+  ReconciledQuery<FlowRunSnapshot | undefined, FlowRunSnapshot | undefined>,
+  'merge' | 'apply'
+> = {
+  merge: (_data, _id, run) => run,
+  apply: (run, event) => (event.type === 'run:state' ? event.data : run),
+}
+
 export function useRun(runID: string) {
   const { control } = useFlow()
   const query = useMemo<
@@ -23,8 +31,7 @@ export function useRun(runID: string) {
         return event.type === 'run:state' && event.data.runID === runID ? runID : undefined
       },
       readAffected: read,
-      merge: (_data, _id, run) => run,
-      apply: (run, event) => (event.type === 'run:state' ? event.data : run),
+      ...runQueryAdapters,
     }
   }, [control, runID])
   const { data, ...state } = useReconciledQuery(query)

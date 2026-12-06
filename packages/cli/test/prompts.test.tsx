@@ -144,3 +144,24 @@ test('Ctrl-C in a prompt raises SIGINT, which aborts the command and closes the 
     kill.mockRestore()
   }
 })
+
+const emptyInput: InboxItem & { kind: 'input' } = {
+  ...input,
+  requestedSchema: { type: 'object', properties: {} },
+}
+
+test('an empty prompt completes once without opening Ink', async () => {
+  const complete = vi.fn()
+  await promptForm(emptyInput).then(complete)
+  expect(complete).toHaveBeenCalledOnce()
+  expect(complete).toHaveBeenCalledWith({})
+  expect(mounted).toHaveLength(0)
+})
+
+test('an already aborted empty prompt rejects without opening Ink', async () => {
+  const controller = new AbortController()
+  const reason = new Error('cancelled before prompting')
+  controller.abort(reason)
+  await expect(promptForm(emptyInput, { signal: controller.signal })).rejects.toBe(reason)
+  expect(mounted).toHaveLength(0)
+})

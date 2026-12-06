@@ -1,10 +1,14 @@
-import type { FlowRunSnapshot, RunListFilter } from '@mokei/flow-client'
+import type { FlowEvent, FlowRunSnapshot, RunListFilter } from '@mokei/flow-client'
 import { isFlowControlError } from '@mokei/flow-client'
 import { useMemo } from 'react'
 
 import { useFlow } from './FlowProvider.js'
 import { applyRunEvent } from './reconcile.js'
 import { type ReconciledQuery, useReconciledQuery } from './useReconciledQuery.js'
+
+function runEventID(event: FlowEvent): string | undefined {
+  return event.type === 'run:state' ? event.data.runID : undefined
+}
 
 function matchesFilter(run: FlowRunSnapshot, filter?: RunListFilter): boolean {
   return (
@@ -53,7 +57,7 @@ export function useRuns(filter?: RunListFilter) {
         if (visible != null && !visible.has(event.data.runID)) return false
         return !matchesFilter(event.data, params)
       },
-      affected: (event) => (event.type === 'run:state' ? event.data.runID : undefined),
+      affected: runEventID,
       readAffected: async (runID) => {
         try {
           return await control.runs.get(runID)

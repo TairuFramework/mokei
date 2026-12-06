@@ -11,10 +11,34 @@ import {
   useTree,
 } from '@mantine/core'
 import type { OpenSpan, StoredSpan, TraceSummary } from '@mokei/host-protocol'
-import { useEffect, useMemo, useState } from 'react'
+import { type CSSProperties, useMemo, useState } from 'react'
 
 import { barPosition, buildTraceTree, type SpanNode } from '../traces/span-tree.js'
 import { JsonPayload } from './JsonPayload.js'
+
+const columns = 'minmax(180px, 40%) 1fr'
+
+const paneStyle: CSSProperties = { overflow: 'auto' }
+
+const rulerStyle = { display: 'grid', gridTemplateColumns: columns }
+
+const rulerFractions = [0, 0.25, 0.5, 0.75, 1]
+
+const barTrackStyle: CSSProperties = {
+  position: 'relative',
+  background: 'var(--mantine-color-default-hover)',
+}
+
+const inspectorStyle: CSSProperties = { overflow: 'auto', overflowWrap: 'anywhere' }
+
+export type SpanSelection = {
+  selectedSpanID: string | undefined
+  values: Array<string>
+}
+
+function selectionFor(spanID: string | undefined): SpanSelection {
+  return { selectedSpanID: spanID, values: spanID == null ? [] : [spanID] }
+}
 
 export type TraceWaterfallProps = {
   spans: Array<StoredSpan | OpenSpan>
@@ -44,12 +68,9 @@ export function TraceWaterfall({
     }
     return { ...range, nodes, defaultExpandedState: expandedState, data: range.roots.map(toTree) }
   }, [spans, summary, now])
-  const [selectedState, setSelectedState] = useState<Array<string>>(
-    selectedSpanID == null ? [] : [selectedSpanID],
-  )
-  useEffect(() => {
-    setSelectedState(selectedSpanID == null ? [] : [selectedSpanID])
-  }, [selectedSpanID])
+  const [selection, setSelection] = useState<SpanSelection>(() => selectionFor(selectedSpanID))
+  if (selection.selectedSpanID !== selectedSpanID) setSelection(selectionFor(selectedSpanID))
+  const selectedState = selection.values
   const [expansionChoices, setExpansionChoices] = useState<Record<string, boolean>>({})
   const expandedState = useMemo(
     () => ({ ...defaultExpandedState, ...expansionChoices }),
@@ -60,27 +81,27 @@ export function TraceWaterfall({
     onExpandedStateChange: setExpansionChoices,
     selectedState,
     onSelectedStateChange: (values) => {
-      setSelectedState(values)
-      onSelectSpan(nodes.get(values[0])?.placeholder ? undefined : values[0])
+      const spanID = nodes.get(values[0])?.placeholder ? undefined : values[0]
+      setSelection({ selectedSpanID, values })
+      onSelectSpan(spanID)
     },
   })
   const selected = nodes.get(selectedState[0])
   const stored = spans.find((span) => span.spanID === selected?.id)
-  const columns = 'minmax(180px, 40%) 1fr'
   return (
     <Splitter mih={280}>
       <Splitter.Pane defaultSize="70%" min="30%">
-        <Stack p="sm" style={{ overflow: 'auto' }}>
+        <Stack p="sm" style={paneStyle}>
           <Group justify="space-between">
             <Text fw={600}>Span trace</Text>
             <Button size="xs" variant="subtle" onClick={() => tree.clearSelected()}>
               Clear span selection
             </Button>
           </Group>
-          <Box style={{ display: 'grid', gridTemplateColumns: columns }}>
+          <Box style={rulerStyle}>
             <Text size="xs">Name / duration</Text>
             <Group justify="space-between" gap={0} aria-label="Time ruler">
-              {[0, 0.25, 0.5, 0.75, 1].map((fraction) => (
+              {rulerFractions.map((fraction) => (
                 <Text key={fraction} size="xs">
                   {((end - start) * fraction).toFixed(0)} ms
                 </Text>
@@ -145,12 +166,7 @@ export function TraceWaterfall({
                       {span.open ? 'running' : `${(span.end - span.start).toFixed(1)} ms`}
                     </Text>
                   </Group>
-                  <Box
-                    h={12}
-                    style={{
-                      position: 'relative',
-                      background: 'var(--mantine-color-default-hover)',
-                    }}>
+                  <Box h={12} style={barTrackStyle}>
                     <Box
                       h={12}
                       data-open={span.open}
@@ -173,7 +189,7 @@ export function TraceWaterfall({
         </Stack>
       </Splitter.Pane>
       <Splitter.Pane defaultSize="30%" min="20%">
-        <Stack p="sm" style={{ overflow: 'auto', overflowWrap: 'anywhere' }}>
+        <Stack p="sm" style={inspectorStyle}>
           {selected == null ? (
             <Text c="dimmed">Select a span to inspect its attributes and events.</Text>
           ) : (

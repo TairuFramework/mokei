@@ -11,14 +11,41 @@ import {
   Title,
 } from '@mantine/core'
 import { createFileRoute, Outlet, useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 
 import { TraceList } from '../components/TraceList.js'
 import { type TraceListFilters, useTraceList } from '../traces/useTraceList.js'
 
+const kindOptions = [{ value: '', label: 'All' }, 'flow', 'context', 'mcp', 'step']
+
+const activeOptions = [
+  { value: '', label: 'All' },
+  { value: 'true', label: 'Active' },
+  { value: 'false', label: 'Recent' },
+]
+
+const outcomeOptions = [{ value: '', label: 'All' }, 'ok', 'error', 'interrupted']
+
+const rangeFields = ['since', 'until'] as const
+
+const layoutStyle: CSSProperties = {
+  display: 'flex',
+  gap: 24,
+  alignItems: 'flex-start',
+  flexWrap: 'wrap',
+}
+
+const listStyle = { flex: '1 1 260px' }
+
+const detailStyle = { flex: '3 1 600px', minWidth: 0 }
+
+function searchNumber(value: unknown): number | undefined {
+  return value == null || value === '' || !Number.isFinite(Number(value))
+    ? undefined
+    : Number(value)
+}
+
 export function validateTraceSearch(search: Record<string, unknown>): TraceListFilters {
-  const number = (value: unknown) =>
-    value == null || value === '' || !Number.isFinite(Number(value)) ? undefined : Number(value)
   return {
     kind:
       search.kind === 'flow' ||
@@ -38,8 +65,8 @@ export function validateTraceSearch(search: Record<string, unknown>): TraceListF
         ? search.outcome
         : undefined,
     name: typeof search.name === 'string' && search.name !== '' ? search.name : undefined,
-    since: number(search.since),
-    until: number(search.until),
+    since: searchNumber(search.since),
+    until: searchNumber(search.until),
   }
 }
 
@@ -62,7 +89,7 @@ function TracesPage() {
         <NativeSelect
           label="Kind"
           value={search.kind ?? ''}
-          data={[{ value: '', label: 'All' }, 'flow', 'context', 'mcp', 'step']}
+          data={kindOptions}
           onChange={(event) =>
             update({ kind: validateTraceSearch({ kind: event.target.value }).kind })
           }
@@ -70,11 +97,7 @@ function TracesPage() {
         <NativeSelect
           label="Active"
           value={search.active == null ? '' : String(search.active)}
-          data={[
-            { value: '', label: 'All' },
-            { value: 'true', label: 'Active' },
-            { value: 'false', label: 'Recent' },
-          ]}
+          data={activeOptions}
           onChange={(event) =>
             update({ active: validateTraceSearch({ active: event.target.value }).active })
           }
@@ -82,7 +105,7 @@ function TracesPage() {
         <NativeSelect
           label="Outcome"
           value={search.outcome ?? ''}
-          data={[{ value: '', label: 'All' }, 'ok', 'error', 'interrupted']}
+          data={outcomeOptions}
           onChange={(event) =>
             update({ outcome: validateTraceSearch({ outcome: event.target.value }).outcome })
           }
@@ -92,7 +115,7 @@ function TracesPage() {
           value={search.name ?? ''}
           onChange={(event) => update({ name: event.target.value || undefined })}
         />
-        {(['since', 'until'] as const).map((key) => (
+        {rangeFields.map((key) => (
           <TextInput
             key={key}
             type="datetime-local"
@@ -110,8 +133,8 @@ function TracesPage() {
           />
         ))}
       </Group>
-      <Box style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <Stack style={{ flex: '1 1 260px' }}>
+      <Box style={layoutStyle}>
+        <Stack style={listStyle}>
           {error == null ? null : (
             <Alert color="red" title="Trace list request failed">
               {error.message}
@@ -125,7 +148,7 @@ function TracesPage() {
             Load more
           </Button>
         </Stack>
-        <Box style={{ flex: '3 1 600px', minWidth: 0 }}>
+        <Box style={detailStyle}>
           <Outlet />
         </Box>
       </Box>

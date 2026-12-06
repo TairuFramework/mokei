@@ -12,7 +12,7 @@ import {
 import { Notifications } from '@mantine/notifications'
 import { createRootRoute, Outlet } from '@tanstack/react-router'
 import { Provider as JotaiProvider } from 'jotai'
-import { lazy, Suspense } from 'react'
+import { type CSSProperties, lazy, Suspense } from 'react'
 
 import { AppHeader } from '../components/AppHeader.js'
 import { ConnectionBanner } from '../components/ConnectionBanner.js'
@@ -61,14 +61,8 @@ function MonitorApp() {
     )
   return (
     <EnkakuProvider client={client}>
-      <AppShell header={{ height: 60 }} padding="md">
-        <AppShell.Header
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            backgroundColor: '#04809d',
-          }}>
+      <AppShell header={appHeader} padding="md">
+        <AppShell.Header style={headerStyle}>
           <AppHeader />
           <NotificationPermissionButton />
         </AppShell.Header>
@@ -79,6 +73,15 @@ function MonitorApp() {
       </AppShell>
     </EnkakuProvider>
   )
+}
+
+const appHeader = { height: 60 }
+
+const headerStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  backgroundColor: '#04809d',
 }
 
 export const Route = createRootRoute({

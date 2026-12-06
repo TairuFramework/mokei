@@ -1,11 +1,11 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
-import { useEffect } from 'react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useEffect, useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { FlowProvider, useFlow } from '../src/flow/FlowProvider.js'
+import { FlowProvider, useFlow, useInboxSettlements } from '../src/flow/FlowProvider.js'
 import { createHostClient } from '../src/host/client.js'
 import { HostConnectionProvider } from '../src/host/HostConnectionProvider.js'
-import { deferred, run } from './fixtures.js'
+import { deferred, item, run } from './fixtures.js'
 import { clientFixture } from './host-connection-fixture.js'
 
 vi.mock('../src/host/client.js', () => ({ createHostClient: vi.fn() }))
@@ -130,4 +130,45 @@ test('FlowProvider receives run:state through the connection', async () => {
   })
   expect(listener).toHaveBeenCalledWith({ type: 'run:state', data })
   expect(fixture.client.createStream).toHaveBeenCalledTimes(1)
+})
+
+test('a newly opened consumer sees settlements recorded before it mounted', async () => {
+  const fixture = clientFixture()
+  vi.mocked(createHostClient).mockReturnValue(fixture.client)
+  function History() {
+    const settlements = useInboxSettlements()
+    return <div>{settlements().get('item-1') ?? 'pending'}</div>
+  }
+  function Page() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <State />
+        <button type="button" onClick={() => setOpen((value) => !value)}>
+          Toggle item
+        </button>
+        {open ? <History /> : null}
+      </>
+    )
+  }
+  render(
+    <HostConnectionProvider>
+      <FlowProvider>
+        <Page />
+      </FlowProvider>
+    </HostConnectionProvider>,
+  )
+  await waitFor(() => expect(screen.getByText(/"connected":true/)).toBeTruthy())
+  await act(async () =>
+    fixture.streams[0].enqueue({
+      type: 'inbox:settled',
+      data: { item: item(), outcome: 'declined' },
+      meta: { eventID: 'settled', time: 1 },
+    }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Toggle item' }))
+  expect(screen.getByText('declined')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Toggle item' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Toggle item' }))
+  expect(screen.getByText('declined')).toBeTruthy()
 })

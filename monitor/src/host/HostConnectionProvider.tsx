@@ -1,8 +1,10 @@
 import type { Client } from '@enkaku/client'
 import type { HostEvent, HostInfoResult, Protocol } from '@mokei/host-protocol'
-import { createContext, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, type ReactNode, useCallback, useEffect, useReducer, useRef } from 'react'
 
 import { createHostClient } from './client.js'
+
+function noop() {}
 
 export type HostConnection = {
   client: Client<Protocol>
@@ -18,10 +20,62 @@ export type HostConnection = {
 
 export const HostConnectionContext = createContext<HostConnection | null>(null)
 
+export type HostConnectionState =
+  | { status: 'initial' }
+  | {
+      status: 'connecting' | 'disconnected' | 'connected' | 'restarted'
+      connection: HostConnection
+    }
+
+export type HostConnectionAction =
+  | { type: 'connect'; connection: HostConnection }
+  | { type: 'fail' }
+  | { type: 'restart' }
+  | { type: 'hide' }
+  | { type: 'status'; status: HostInfoResult['flowService'] }
+  | { type: 'ready'; info: HostInfoResult }
+
+function hostConnectionReducer(
+  state: HostConnectionState,
+  action: HostConnectionAction,
+): HostConnectionState {
+  if (action.type === 'connect') return { status: 'connecting', connection: action.connection }
+  if (state.status === 'initial') return state
+  const connection = state.connection
+  switch (action.type) {
+    case 'fail':
+      return {
+        status: 'disconnected',
+        connection: { ...connection, connected: false, info: undefined },
+      }
+    case 'restart':
+      return {
+        status: 'restarted',
+        connection: { ...connection, connected: false, restarted: true },
+      }
+    case 'hide':
+      return { status: 'disconnected', connection: { ...connection, connected: false } }
+    case 'status':
+      return {
+        ...state,
+        connection: {
+          ...connection,
+          info: connection.info && { ...connection.info, flowService: action.status },
+        },
+      }
+    case 'ready':
+      return {
+        status: 'connected',
+        connection: { ...connection, connected: true, info: action.info },
+      }
+  }
+}
+
 type Subscriber = { types: Set<HostEvent['type']>; listener(event: HostEvent, epoch: number): void }
 
 export function HostConnectionProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<HostConnection | null>(null)
+  const [lifecycle, dispatchConnection] = useReducer(hostConnectionReducer, { status: 'initial' })
+  const state = lifecycle.status === 'initial' ? null : lifecycle.connection
   const subscribers = useRef(new Set<Subscriber>())
   const subscribe = useCallback<HostConnection['subscribe']>((types, listener) => {
     const subscriber: Subscriber = {
@@ -40,14 +94,14 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
     let epoch = 0
     let failures = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    let teardown = () => {}
+    let teardown = noop
 
     function connect() {
       if (stopped || restarted) return
       const connectionEpoch = epoch
       let active = true
       const abort = new AbortController()
-      let closeStream = () => {}
+      let closeStream = noop
       const off: Array<() => void> = []
       const cleanup = () => {
         if (!active) return
@@ -55,11 +109,11 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
         for (const remove of off) remove()
         abort.abort()
         closeStream()
-        void client.dispose().catch(() => {})
+        void client.dispose().catch(noop)
       }
       function fail() {
         if (!active || stopped || restarted) return
-        setState((value) => value && { ...value, connected: false, info: undefined })
+        dispatchConnection({ type: 'fail' })
         cleanup()
         timer = setTimeout(
           () => {
@@ -73,7 +127,7 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
         if (stopped || restarted) return
         restarted = true
         if (timer != null) clearTimeout(timer)
-        setState((value) => value && { ...value, connected: false, restarted: true })
+        dispatchConnection({ type: 'restart' })
         teardown()
       }
       const observedFetch: typeof fetch = async (input, init) => {
@@ -90,7 +144,17 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
       const url = import.meta.env.VITE_API_URL || `${window.location.origin}/api`
       const client = createHostClient(url, observedFetch)
       teardown = cleanup
-      setState({ client, epoch, connected: false, restarted: false, subscribe, info: undefined })
+      dispatchConnection({
+        type: 'connect',
+        connection: {
+          client,
+          epoch,
+          connected: false,
+          restarted: false,
+          subscribe,
+          info: undefined,
+        },
+      })
       off.push(client.events.on('transportError', fail), client.events.on('writeFailed', fail))
       client.signal.addEventListener('abort', fail)
       off.push(() => client.signal.removeEventListener('abort', fail))
@@ -120,13 +184,7 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
             const event = result.value
             if (event.type === 'service:status') {
               latestStatus = event.data.status
-              setState(
-                (value) =>
-                  value && {
-                    ...value,
-                    info: value.info && { ...value.info, flowService: event.data.status },
-                  },
-              )
+              dispatchConnection({ type: 'status', status: event.data.status })
             }
             if (ready) dispatch(event)
             else if (buffered.length >= 2000) fail()
@@ -144,14 +202,10 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
           if (!active) return
           failures = 0
           ready = true
-          setState(
-            (value) =>
-              value && {
-                ...value,
-                connected: true,
-                info: latestStatus == null ? info : { ...info, flowService: latestStatus },
-              },
-          )
+          dispatchConnection({
+            type: 'ready',
+            info: latestStatus == null ? info : { ...info, flowService: latestStatus },
+          })
           for (const event of buffered) dispatch(event)
           buffered.length = 0
         })
@@ -164,7 +218,7 @@ export function HostConnectionProvider({ children }: { children: ReactNode }) {
     }
     function onPageHide() {
       stop()
-      setState((value) => value && { ...value, connected: false })
+      dispatchConnection({ type: 'hide' })
     }
     function onPageShow(event: PageTransitionEvent) {
       if (!event.persisted || restarted) return

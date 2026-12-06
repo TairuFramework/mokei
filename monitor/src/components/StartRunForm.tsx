@@ -8,6 +8,10 @@ import { createGenerationGuard } from '../flow/reconcile.js'
 import { isRecord, schemaToFields } from '../flow/schema-fields.js'
 import { SchemaForm } from './SchemaForm.js'
 
+const fieldsetStyle = { border: 0, padding: 0, margin: 0 }
+
+export type JSONInputState = { json: string; jsonError?: string }
+
 type StartState = { status: 'idle' } | { status: 'starting' } | { status: 'error'; error: string }
 
 type StartRunFormProps = {
@@ -18,7 +22,7 @@ type StartRunFormProps = {
 export function StartRunForm({ flow, onStarted }: StartRunFormProps) {
   const { control, connected, status } = useFlow()
   const [label, setLabel] = useInputState('')
-  const [{ json, jsonError }, setInput] = useSetState<{ json: string; jsonError?: string }>({
+  const [{ json, jsonError }, setInput] = useSetState<JSONInputState>({
     json: '{}',
   })
   const [state, setState] = useState<StartState>({ status: 'idle' })
@@ -59,7 +63,7 @@ export function StartRunForm({ flow, onStarted }: StartRunFormProps) {
     void start(input)
   }
   return (
-    <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0 }}>
+    <fieldset disabled={disabled} style={fieldsetStyle}>
       <Stack>
         <TextInput
           label="Label"

@@ -268,8 +268,8 @@ export function useSlashCommands(params: UseSlashCommandsParams): (raw: string) 
           }
           if (id != null) {
             if (list.some((m) => m.id === id)) {
-              setModel(id)
               pushEntry({ kind: 'notice', variant: 'success', text: `model: ${id}` })
+              setModel(id)
             } else {
               pushEntry({ kind: 'notice', variant: 'error', text: `unknown model: ${id}` })
             }

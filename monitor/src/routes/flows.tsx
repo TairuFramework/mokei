@@ -8,6 +8,8 @@ import { StartRunForm } from '../components/StartRunForm.js'
 import { useFlow } from '../flow/FlowProvider.js'
 import { useFlows } from '../flow/useFlows.js'
 
+const flowHeaders = ['Name', 'ID', 'Version', 'Outputs', 'Outcomes', 'Actions']
+
 export function FlowsPage() {
   const { connected, status } = useFlow()
   const { flows, loading, error } = useFlows()
@@ -29,7 +31,7 @@ export function FlowsPage() {
           <Table striped>
             <Table.Thead>
               <Table.Tr>
-                {['Name', 'ID', 'Version', 'Outputs', 'Outcomes', 'Actions'].map((name) => (
+                {flowHeaders.map((name) => (
                   <Table.Th key={name}>{name}</Table.Th>
                 ))}
               </Table.Tr>

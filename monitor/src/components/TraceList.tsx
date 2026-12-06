@@ -7,10 +7,12 @@ import { traceDisplayTitle } from '../traces/trace-summary.js'
 
 const kindIcons = { flow: IconRoute, context: IconServer, mcp: IconPlugConnected, step: IconStairs }
 
+const traceGroups = ['Active', 'Recent'] as const
+
 export function TraceList({ traces, now }: { traces: Array<TraceSummary>; now: number }) {
   return (
     <Stack>
-      {(['Active', 'Recent'] as const).map((group) => (
+      {traceGroups.map((group) => (
         <Stack key={group} gap="xs">
           <Title order={2}>{group}</Title>
           {traces

@@ -7,6 +7,8 @@ import { useFlow } from '../flow/FlowProvider.js'
 import { createGenerationGuard } from '../flow/reconcile.js'
 import { isRecord } from '../flow/schema-fields.js'
 
+export type JSONInputState = { json: string; jsonError?: string }
+
 type CheckState =
   | { status: 'idle' }
   | { status: 'checking' }
@@ -15,7 +17,7 @@ type CheckState =
 
 export function CheckDefinition() {
   const { control, connected, status } = useFlow()
-  const [{ json, jsonError }, setInput] = useSetState<{ json: string; jsonError?: string }>({
+  const [{ json, jsonError }, setInput] = useSetState<JSONInputState>({
     json: '{}',
   })
   const [state, setState] = useState<CheckState>({ status: 'idle' })

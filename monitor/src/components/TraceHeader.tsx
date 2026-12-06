@@ -2,7 +2,7 @@ import { Alert, Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { TERMINAL_RUN_STATES } from '@mokei/flow-client'
 import type { OpenSpan, StoredSpan, TraceSummary } from '@mokei/host-protocol'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useReducer } from 'react'
 
 import { useFlow } from '../flow/FlowProvider.js'
 import { useInbox } from '../flow/useInbox.js'
@@ -10,22 +10,46 @@ import { useRun } from '../flow/useRun.js'
 import { traceDisplayTitle } from '../traces/trace-summary.js'
 import { RunStateBadge } from './RunStateBadge.js'
 
+export type CancelState =
+  | { status: 'idle' }
+  | { status: 'cancelling' }
+  | { status: 'error'; error: unknown }
+
+export type CancelAction =
+  | { type: 'cancel' }
+  | { type: 'clear' }
+  | { type: 'failed'; error: unknown }
+  | { type: 'finished' }
+
+function cancelReducer(state: CancelState, action: CancelAction): CancelState {
+  switch (action.type) {
+    case 'cancel':
+      return { status: 'cancelling' }
+    case 'clear':
+      return state.status === 'cancelling' ? state : { status: 'idle' }
+    case 'failed':
+      return { status: 'error', error: action.error }
+    case 'finished':
+      return state.status === 'cancelling' ? { status: 'idle' } : state
+  }
+}
+
 function FlowHeader({ runID, summary }: { runID: string; summary: TraceSummary }) {
   const { run, error, refresh } = useRun(runID)
   const { items, error: inboxError } = useInbox({ runID })
   const { control, connected, status } = useFlow()
-  const [cancelling, setCancelling] = useState(false)
-  const [actionError, setActionError] = useState<unknown>()
+  const [action, dispatch] = useReducer(cancelReducer, { status: 'idle' })
+  const cancelling = action.status === 'cancelling'
+  const actionError = action.status === 'error' ? action.error : undefined
   async function cancel() {
-    setCancelling(true)
-    setActionError(undefined)
+    dispatch({ type: 'cancel' })
     try {
       await control.runs.cancel(runID)
       refresh()
     } catch (error) {
-      setActionError(error)
+      dispatch({ type: 'failed', error })
     } finally {
-      setCancelling(false)
+      dispatch({ type: 'finished' })
     }
   }
   return (
@@ -54,7 +78,7 @@ function FlowHeader({ runID, summary }: { runID: string; summary: TraceSummary }
           {String(actionError ?? error)}
           <Button
             onClick={() => {
-              setActionError(undefined)
+              dispatch({ type: 'clear' })
               refresh()
             }}>
             Retry
