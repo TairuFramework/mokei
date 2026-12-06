@@ -4,6 +4,8 @@ import type { OpenSpan, StoredSpan, TraceLog } from '@mokei/host-protocol'
 import { JsonPayload } from './JsonPayload.js'
 import { LogList } from './LogList.js'
 
+const tabLabels = ['Overview', 'Request', 'Response', 'Events', 'Logs']
+
 export function SpanDetail({ span, logs }: { span: StoredSpan | OpenSpan; logs: Array<TraceLog> }) {
   const events = 'events' in span ? span.events : []
   const response = events.find((event) => event.name === 'mcp.response')
@@ -17,7 +19,7 @@ export function SpanDetail({ span, logs }: { span: StoredSpan | OpenSpan; logs: 
       ) : null}
       <Tabs defaultValue="overview" key={span.spanID} keepMounted={false}>
         <Tabs.List>
-          {['Overview', 'Request', 'Response', 'Events', 'Logs'].map((tab) => (
+          {tabLabels.map((tab) => (
             <Tabs.Tab key={tab} value={tab.toLowerCase()}>
               {tab}
             </Tabs.Tab>

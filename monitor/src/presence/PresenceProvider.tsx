@@ -1,8 +1,9 @@
-import { useDidUpdate, useDocumentVisibility, useSetState, useWindowEvent } from '@mantine/hooks'
+import { useDidUpdate, useDocumentVisibility, useWindowEvent } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import type { MonitorPresenceReceive, MonitorPresenceSend } from '@mokei/host-protocol'
 import { useNavigate } from '@tanstack/react-router'
-import { createContext, type ReactNode, use, useCallback, useEffect, useRef } from 'react'
+import { atom, type PrimitiveAtom, useAtomValue, useStore } from 'jotai'
+import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState } from 'react'
 
 import { useFlow } from '../flow/FlowProvider.js'
 import {
@@ -12,35 +13,53 @@ import {
   showBrowserNotification,
 } from './browser-notifications.js'
 
-type PresenceContextValue = {
+function noop() {}
+
+export type PresenceState = {
   activeItemID?: string
-  setActiveItem(id?: string): void
   canNotify: boolean
+}
+
+export type PresenceLifecycle = { stop(): void; restore(event: PageTransitionEvent): void }
+
+export type PresenceContextValue = PresenceState & PresenceActions
+export type PresenceActions = {
+  setActiveItem(id?: string): void
   requestPermission(): Promise<void>
 }
+export type PresenceDependencies = PresenceActions & { state: PrimitiveAtom<PresenceState> }
 type Delivery = { itemID: string; notification?: Notification; toast?: string }
-const PresenceContext = createContext<PresenceContextValue | null>(null)
+const PresenceContext = createContext<PresenceDependencies | null>(null)
 
 export function usePresence(): PresenceContextValue {
   const context = use(PresenceContext)
   if (context == null) throw new Error('A parent PresenceProvider is required')
-  return context
+  const state = useAtomValue(context.state)
+  return {
+    ...state,
+    setActiveItem: context.setActiveItem,
+    requestPermission: context.requestPermission,
+  }
 }
 
 export function PresenceProvider({ children }: { children: ReactNode }) {
   const { client, control, epoch, on, restarted } = useFlow()
   const navigate = useNavigate()
-  const [{ activeItemID, canNotify }, setPresence] = useSetState<{
-    activeItemID?: string
-    canNotify: boolean
-  }>({ canNotify: browserCanNotify() })
+  const store = useStore()
+  const [state] = useState(() => atom<PresenceState>({ canNotify: browserCanNotify() }))
+  const setPresence = useCallback(
+    (update: Partial<PresenceState>) => {
+      store.set(state, (previous) => ({ ...previous, ...update }))
+    },
+    [store, state],
+  )
   const visibility = useDocumentVisibility()
   const lastSentState = useRef<Extract<MonitorPresenceSend, { type: 'state' }> | null>(null)
-  const lifecycle = useRef({ stop: () => {}, restore: (_event: PageTransitionEvent) => {} })
+  const lifecycle = useRef<PresenceLifecycle>({ stop: noop, restore: noop })
   useWindowEvent('pagehide', () => lifecycle.current.stop())
   useWindowEvent('pageshow', (event) => lifecycle.current.restore(event))
   const active = useRef<string | undefined>(undefined)
-  const sendState = useRef(() => {})
+  const sendState = useRef(noop)
   const deliveries = useRef(new Map<string, Delivery>())
   const closeDelivery = useCallback((id: string) => {
     const delivery = deliveries.current.get(id)
@@ -68,7 +87,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
             href={`/inbox/${encodeURIComponent(itemID)}`}
             onClick={(event) => {
               event.preventDefault()
-              void openItem(itemID).catch(() => {})
+              void openItem(itemID).catch(noop)
             }}>
             {message}
           </a>
@@ -124,7 +143,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     let stopped = false
     let failures = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    let teardown = () => {}
+    let teardown = noop
     function connect() {
       if (stopped) return
       let live = true
@@ -139,9 +158,9 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         teardown = () => {
           if (!live) return
           live = false
-          sendState.current = () => {}
+          sendState.current = noop
           channel.close()
-          void reader.cancel().catch(() => {})
+          void reader.cancel().catch(noop)
         }
         const send = (message: MonitorPresenceSend) => {
           if (live && !stopped) void channel.send(message).catch(fail)
@@ -180,7 +199,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
                 closeDelivery(id)
             }
           })
-          .catch(() => {})
+          .catch(noop)
         function receive(message: MonitorPresenceReceive) {
           if (message.type === 'ping') {
             failures = 0
@@ -216,7 +235,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
             }
             if (!visible) {
               delivery.notification = showBrowserNotification(message.itemID, title, body, () => {
-                void openItem(message.itemID).catch(() => {})
+                void openItem(message.itemID).catch(noop)
               })
               shown ||= delivery.notification != null
             }
@@ -273,7 +292,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     connect()
     return () => {
       stop()
-      lifecycle.current = { stop: () => {}, restore: () => {} }
+      lifecycle.current = { stop: noop, restore: noop }
     }
   }, [client, control, epoch, restarted, closeDelivery, openItem, showToast, setPresence])
   useEffect(() => {
@@ -283,7 +302,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   }, [closeDelivery])
 
   return (
-    <PresenceContext value={{ activeItemID, setActiveItem, canNotify, requestPermission }}>
+    <PresenceContext value={{ state, setActiveItem, requestPermission }}>
       {children}
     </PresenceContext>
   )

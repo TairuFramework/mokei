@@ -14,6 +14,13 @@ import { useMemo } from 'react'
 
 import { isRecord, schemaToFields } from '../flow/schema-fields.js'
 
+export type SchemaFormState = {
+  values: Record<string, unknown>
+  fieldErrors: Record<string, string>
+  json: string
+  jsonError?: string
+}
+
 type SchemaFormProps = {
   schema: unknown
   onSubmit(values: Record<string, unknown>): void
@@ -36,12 +43,7 @@ export function SchemaForm({
   submitLabel = 'Accept',
 }: SchemaFormProps) {
   const fields = useMemo(() => schemaToFields(schema), [schema])
-  const [{ values, fieldErrors, json, jsonError }, setState] = useSetState<{
-    values: Record<string, unknown>
-    fieldErrors: Record<string, string>
-    json: string
-    jsonError?: string
-  }>({
+  const [{ values, fieldErrors, json, jsonError }, setState] = useSetState<SchemaFormState>({
     values: Object.fromEntries(
       (fields ?? []).flatMap((field) => {
         if (field.default !== undefined) return [[field.name, field.default]]

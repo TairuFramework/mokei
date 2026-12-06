@@ -1,5 +1,5 @@
 import type { HostEvent } from '@mokei/host-protocol'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef } from 'react'
 
 import { useHostConnection } from '../host/useHostConnection.js'
 import {
@@ -37,6 +37,77 @@ function applyEvent(state: TraceState, event: TraceEvent, traceID: string): Trac
   }
 }
 
+function noop() {}
+
+export type TraceQueryOutcome =
+  | { status: 'available' | 'missing'; error?: never }
+  | { status: 'error'; error: Error; notFound: boolean }
+
+export type TraceQueryState = {
+  data: TraceState | undefined
+  phase: 'idle' | 'loading' | 'ready'
+  outcome: TraceQueryOutcome
+  logs: 'idle' | 'loading'
+}
+
+export type TraceQueryAction =
+  | { type: 'reset'; loading: boolean }
+  | { type: 'read' }
+  | { type: 'publish'; data: TraceState; found?: boolean }
+  | { type: 'missing' }
+  | { type: 'failed'; error: Error }
+  | { type: 'finished' }
+  | { type: 'logs'; status: 'idle' | 'loading' }
+
+const initialTraceQuery: TraceQueryState = {
+  data: undefined,
+  phase: 'idle',
+  outcome: { status: 'available' },
+  logs: 'idle',
+}
+
+function traceQueryReducer(state: TraceQueryState, action: TraceQueryAction): TraceQueryState {
+  switch (action.type) {
+    case 'reset':
+      return { ...initialTraceQuery, phase: action.loading ? 'loading' : 'idle' }
+    case 'read':
+      return { ...state, phase: 'loading', outcome: { status: 'available' } }
+    case 'publish':
+      return {
+        ...state,
+        data: action.data,
+        outcome: !action.found
+          ? state.outcome
+          : state.outcome.status === 'error'
+            ? { ...state.outcome, notFound: false }
+            : { status: 'available' },
+      }
+    case 'missing':
+      return {
+        ...state,
+        outcome:
+          state.outcome.status === 'error'
+            ? { ...state.outcome, notFound: true }
+            : { status: 'missing' },
+      }
+    case 'failed':
+      return {
+        ...state,
+        outcome: {
+          status: 'error',
+          error: action.error,
+          notFound:
+            state.outcome.status === 'missing' ||
+            (state.outcome.status === 'error' && state.outcome.notFound),
+        },
+      }
+    case 'finished':
+      return { ...state, phase: 'ready' }
+    case 'logs':
+      return { ...state, logs: action.status }
+  }
+}
+
 export function useTrace(traceID: string | undefined): {
   state: TraceState | undefined
   loading: boolean
@@ -47,15 +118,18 @@ export function useTrace(traceID: string | undefined): {
   loadingLogs: boolean
 } {
   const { client, epoch, connected, subscribe } = useHostConnection()
-  const [state, setState] = useState<TraceState>()
-  const [loading, setLoading] = useState(false)
-  const [notFound, setNotFound] = useState(false)
-  const [error, setError] = useState<Error>()
-  const retryRead = useRef(() => {})
+  const [query, dispatch] = useReducer(traceQueryReducer, initialTraceQuery)
+  const state = query.data
+  const loading = query.phase === 'loading'
+  const notFound =
+    query.outcome.status === 'missing' ||
+    (query.outcome.status === 'error' && query.outcome.notFound)
+  const error = query.outcome.error
+  const loadingLogs = query.logs === 'loading'
+  const retryRead = useRef(noop)
   const retry = useCallback(() => retryRead.current(), [])
-  const loadOlder = useRef(() => {})
+  const loadOlder = useRef(noop)
   const loadOlderLogs = useCallback(() => loadOlder.current(), [])
-  const [loadingLogs, setLoadingLogs] = useState(false)
 
   useEffect(() => {
     let stopped = false
@@ -63,12 +137,8 @@ export function useTrace(traceID: string | undefined): {
     let current: TraceState = emptyTraceState()
     let logCursor: string | undefined
     let loadingOlder = false
-    setLoadingLogs(false)
     const buffered: Array<TraceEvent> = []
-    setState(undefined)
-    setNotFound(false)
-    setError(undefined)
-    setLoading(connected && traceID != null)
+    dispatch({ type: 'reset', loading: connected && traceID != null })
     if (!connected || traceID == null) return
     const off = subscribe(
       ['span:start', 'span:end', 'log', 'trace:summary'],
@@ -79,8 +149,7 @@ export function useTrace(traceID: string | undefined): {
         if (pending) buffered.push(event)
         else {
           current = next
-          setState(current)
-          setNotFound(false)
+          dispatch({ type: 'publish', data: current, found: true })
         }
       },
     )
@@ -88,15 +157,13 @@ export function useTrace(traceID: string | undefined): {
     async function read() {
       if (stopped || pending) return
       pending = true
-      setLoading(true)
-      setError(undefined)
-      setNotFound(false)
+      dispatch({ type: 'read' })
       try {
         const result = await client.request('traces.get', { param: { traceID: selectedTraceID } })
         if (stopped) return
         current = applySnapshot(current, result)
         for (const event of buffered) current = applyEvent(current, event, selectedTraceID)
-        setState(current)
+        dispatch({ type: 'publish', data: current })
       } catch (error: unknown) {
         if (stopped) return
         const missing =
@@ -104,25 +171,28 @@ export function useTrace(traceID: string | undefined): {
           error != null &&
           'code' in error &&
           error.code === 'TRACE_NOT_FOUND'
-        setNotFound(missing)
-        if (!missing) setError(error instanceof Error ? error : new Error(String(error)))
+        if (missing) dispatch({ type: 'missing' })
+        else
+          dispatch({
+            type: 'failed',
+            error: error instanceof Error ? error : new Error(String(error)),
+          })
         if (buffered.length > 0) {
           for (const event of buffered) current = applyEvent(current, event, selectedTraceID)
-          setState(current)
-          setNotFound(false)
+          dispatch({ type: 'publish', data: current, found: true })
         }
       } finally {
         if (!stopped) {
           pending = false
           buffered.length = 0
-          setLoading(false)
+          dispatch({ type: 'finished' })
         }
       }
     }
     async function readOlderLogs() {
       if (stopped || loadingOlder) return
       loadingOlder = true
-      setLoadingLogs(true)
+      dispatch({ type: 'logs', status: 'loading' })
       try {
         const oldest = Math.min(...[...current.logs.values()].map((log) => log.timestamp))
         const result = await client.request('traces.logs', {
@@ -140,12 +210,16 @@ export function useTrace(traceID: string | undefined): {
         for (const log of result.logs) current = applyLog(current, log)
         logCursor = result.cursor
         current = { ...current, logsTruncated: result.cursor != null }
-        setState(current)
+        dispatch({ type: 'publish', data: current })
       } catch (error: unknown) {
-        if (!stopped) setError(error instanceof Error ? error : new Error(String(error)))
+        if (!stopped)
+          dispatch({
+            type: 'failed',
+            error: error instanceof Error ? error : new Error(String(error)),
+          })
       } finally {
         loadingOlder = false
-        if (!stopped) setLoadingLogs(false)
+        if (!stopped) dispatch({ type: 'logs', status: 'idle' })
       }
     }
     retryRead.current = () => void read()
@@ -154,8 +228,8 @@ export function useTrace(traceID: string | undefined): {
     return () => {
       stopped = true
       off()
-      retryRead.current = () => {}
-      loadOlder.current = () => {}
+      retryRead.current = noop
+      loadOlder.current = noop
     }
   }, [client, epoch, connected, subscribe, traceID])
 

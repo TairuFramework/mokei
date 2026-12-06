@@ -1,5 +1,5 @@
 import type { FlowEvent } from '@mokei/flow-client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef } from 'react'
 
 import { useFlow } from './FlowProvider.js'
 import { createGenerationGuard } from './reconcile.js'
@@ -16,16 +16,59 @@ export type ReconciledQuery<Data, Entry> = {
   observe?(event: FlowEvent): void
 }
 
+export type QueryResult = { result: 'success'; error?: never } | { result: 'error'; error: unknown }
+
+export type ReconciledQueryState<Data> = QueryResult & {
+  data: Data
+  status: 'loading' | 'ready'
+  revision: number
+}
+
+export type ReconciledQueryAction<Data> =
+  | { type: 'refresh' }
+  | { type: 'reset'; initial: Data; refreshing: boolean; ready: boolean }
+  | { type: 'snapshot'; data: Data }
+  | { type: 'update'; update(data: Data): Data }
+  | { type: 'failed'; error: unknown }
+  | { type: 'finished' }
+
+function queryReducer<Data>(
+  state: ReconciledQueryState<Data>,
+  action: ReconciledQueryAction<Data>,
+): ReconciledQueryState<Data> {
+  switch (action.type) {
+    case 'refresh':
+      return { ...state, revision: state.revision + 1 }
+    case 'reset':
+      return {
+        data: action.refreshing ? state.data : action.initial,
+        status: action.ready ? 'loading' : 'ready',
+        result: 'success',
+        revision: state.revision,
+      }
+    case 'snapshot':
+      return { data: action.data, status: 'loading', result: 'success', revision: state.revision }
+    case 'update':
+      return { ...state, data: action.update(state.data) }
+    case 'failed':
+      return { ...state, result: 'error', error: action.error }
+    case 'finished':
+      return { ...state, status: 'ready' }
+  }
+}
+
 export function useReconciledQuery<Data, Entry>(query: ReconciledQuery<Data, Entry>) {
   const { connected, epoch, on, status } = useFlow()
   const ready = connected && status?.state === 'ready'
   const guard = useRef(createGenerationGuard())
-  const [revision, setRevision] = useState(0)
-  const [state, setState] = useState<{ data: Data; loading: boolean; error?: unknown }>({
+  const [state, dispatch] = useReducer(queryReducer<Data>, {
     data: query.initial,
-    loading: ready,
+    status: ready ? 'loading' : 'ready',
+    result: 'success',
+    revision: 0,
   })
-  const refresh = useCallback(() => setRevision((value) => value + 1), [])
+  const { revision } = state
+  const refresh = useCallback(() => dispatch({ type: 'refresh' }), [])
   const source = useRef<{ epoch: number; query: ReconciledQuery<Data, Entry>; ready: boolean }>(
     undefined,
   )
@@ -37,11 +80,7 @@ export function useReconciledQuery<Data, Entry>(query: ReconciledQuery<Data, Ent
     const refreshing =
       previous?.epoch === epoch && previous.query === query && previous.ready === ready
     source.current = { epoch, query, ready }
-    setState((value) => {
-      return refreshing
-        ? { data: value.data, loading: ready }
-        : { data: query.initial, loading: ready }
-    })
+    dispatch({ type: 'reset', initial: query.initial, refreshing, ready })
     if (!ready) return
     let buffering = true
     let refreshAfterBuffer = false
@@ -57,16 +96,16 @@ export function useReconciledQuery<Data, Entry>(query: ReconciledQuery<Data, Ent
       if (id == null) return
       versions.set(id, (versions.get(id) ?? 0) + 1)
       if (buffering) buffered.add(id)
-      else setState((value) => ({ ...value, data: query.apply(value.data, event) }))
+      else dispatch({ type: 'update', update: (data) => query.apply(data, event) })
     })
     void (async () => {
       try {
         const snapshot = await query.read()
         if (!current()) return
-        setState({ data: snapshot, loading: true })
+        dispatch({ type: 'snapshot', data: snapshot })
       } catch (error) {
         if (!current()) return
-        setState((value) => ({ ...value, error }))
+        dispatch({ type: 'failed', error })
       }
       buffering = false
       await Promise.all(
@@ -75,17 +114,16 @@ export function useReconciledQuery<Data, Entry>(query: ReconciledQuery<Data, Ent
           try {
             const entry = await query.readAffected(id)
             if (current() && versions.get(id) === version) {
-              setState((value) => ({ ...value, data: query.merge(value.data, id, entry) }))
+              dispatch({ type: 'update', update: (data) => query.merge(data, id, entry) })
               if (query.refreshAfterAffected?.(entry)) refreshAfterBuffer = true
             }
           } catch (error) {
-            if (current() && versions.get(id) === version)
-              setState((value) => ({ ...value, error }))
+            if (current() && versions.get(id) === version) dispatch({ type: 'failed', error })
           }
         }),
       )
       if (refreshAfterBuffer && current()) refresh()
-      if (current()) setState((value) => ({ ...value, loading: false }))
+      if (current()) dispatch({ type: 'finished' })
     })()
     return () => {
       off()
@@ -93,5 +131,5 @@ export function useReconciledQuery<Data, Entry>(query: ReconciledQuery<Data, Ent
     }
   }, [epoch, on, query, ready, revision])
 
-  return { ...state, refresh }
+  return { data: state.data, loading: state.status === 'loading', error: state.error, refresh }
 }

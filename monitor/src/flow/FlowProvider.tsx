@@ -5,7 +5,17 @@ import {
   type InboxOutcome,
 } from '@mokei/flow-client'
 import type { FlowServiceStatus } from '@mokei/host-protocol'
-import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef } from 'react'
+import { atom, type PrimitiveAtom, useStore } from 'jotai'
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import type { HostClient } from '../host/client.js'
 import { useHostConnection } from '../host/useHostConnection.js'
@@ -21,7 +31,7 @@ export type FlowContextValue = {
 }
 
 export const FlowContext = createContext<FlowContextValue | null>(null)
-const InboxSettlementsContext = createContext<Map<string, InboxOutcome>>(new Map())
+const InboxSettlementsContext = createContext<PrimitiveAtom<Map<string, InboxOutcome>> | null>(null)
 
 export function useFlow(): FlowContextValue {
   const context = use(FlowContext)
@@ -30,14 +40,20 @@ export function useFlow(): FlowContextValue {
 }
 
 export function useInboxSettlements() {
-  return use(InboxSettlementsContext)
+  const state = use(InboxSettlementsContext)
+  const store = useStore()
+  return useCallback(
+    () => (state == null ? new Map<string, InboxOutcome>() : store.get(state)),
+    [store, state],
+  )
 }
 
 export function FlowProvider({ children }: { children: ReactNode }) {
   const { client, epoch, connected, restarted, subscribe, info } = useHostConnection()
   const control = useMemo(() => createRemoteFlowControl(client), [client])
   const listeners = useRef(new Set<(event: FlowEvent) => void>())
-  const settled = useRef(new Map<string, InboxOutcome>())
+  const store = useStore()
+  const [settled] = useState(() => atom(new Map<string, InboxOutcome>()))
   const on = useCallback((listener: (event: FlowEvent) => void) => {
     listeners.current.add(listener)
     return () => {
@@ -48,11 +64,13 @@ export function FlowProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     return subscribe(['run:state', 'inbox:added', 'inbox:settled'], (event) => {
       if (event.type === 'inbox:settled')
-        settled.current.set(event.data.item.id, event.data.outcome)
+        store.set(settled, (previous) =>
+          new Map(previous).set(event.data.item.id, event.data.outcome),
+        )
       const flowEvent = { type: event.type, data: event.data } as FlowEvent
       for (const listener of listeners.current) listener(flowEvent)
     })
-  }, [subscribe])
+  }, [subscribe, store, settled])
 
   const state: FlowContextValue = {
     client,
@@ -66,7 +84,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
 
   return (
     <FlowContext value={state}>
-      <InboxSettlementsContext value={settled.current}>{children}</InboxSettlementsContext>
+      <InboxSettlementsContext value={settled}>{children}</InboxSettlementsContext>
     </FlowContext>
   )
 }

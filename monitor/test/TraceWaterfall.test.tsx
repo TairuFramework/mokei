@@ -166,3 +166,28 @@ test('external span selection updates the inspector', () => {
   rendered.rerender(view('second'))
   expect(screen.getAllByText('second')).toHaveLength(3)
 })
+
+test('placeholder inspection does not filter logs and external selection preserves collapsed branches', () => {
+  const onSelectSpan = vi.fn()
+  const spans = [span('child', 'missing'), span('parent'), span('nested', 'parent')]
+  const view = (selectedSpanID?: string) => (
+    <MantineProvider>
+      <TraceWaterfall
+        spans={spans}
+        now={100}
+        selectedSpanID={selectedSpanID}
+        onSelectSpan={onSelectSpan}
+        onOpenContext={() => {}}
+      />
+    </MantineProvider>
+  )
+  const rendered = render(view())
+  fireEvent.click(screen.getByRole('button', { name: 'Missing span: missing' }))
+  expect(onSelectSpan).toHaveBeenLastCalledWith(undefined)
+  expect(screen.getByText('missing')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse parent' }))
+  rendered.rerender(view('child'))
+  expect(screen.getAllByText('child')).toHaveLength(3)
+  expect(screen.getByRole('button', { name: 'Expand parent' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'nested' })).toBeNull()
+})

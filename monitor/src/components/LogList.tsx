@@ -4,6 +4,8 @@ import type { TraceLog } from '@mokei/host-protocol'
 
 import { JsonPayload } from './JsonPayload.js'
 
+const logLevels = ['all', 'trace', 'debug', 'info', 'warning', 'error', 'fatal']
+
 export type LogListProps = { logs: Array<TraceLog>; spanID?: string }
 
 export function LogList({ logs, spanID }: LogListProps) {
@@ -19,12 +21,7 @@ export function LogList({ logs, spanID }: LogListProps) {
   return (
     <Stack>
       <Group align="end">
-        <NativeSelect
-          label="Log level"
-          value={level}
-          onChange={setLevel}
-          data={['all', 'trace', 'debug', 'info', 'warning', 'error', 'fatal']}
-        />
+        <NativeSelect label="Log level" value={level} onChange={setLevel} data={logLevels} />
         <TextInput label="Search logs" value={text} onChange={setText} />
         {spanID == null ? null : <Text size="sm">Span: {spanID}</Text>}
       </Group>
