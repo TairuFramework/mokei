@@ -151,3 +151,24 @@ describe('FormRunner', () => {
     expect(onDone).toHaveBeenCalledWith({})
   })
 })
+
+test('skipping an optional field preserves earlier answers and omits the skipped field', () => {
+  const onSubmit = vi.fn()
+  const { stdin } = render(
+    <SchemaForm
+      fields={[
+        { name: 'name', kind: 'text', required: true },
+        { name: 'note', kind: 'text', required: false },
+        { name: 'ok', kind: 'boolean', required: true },
+      ]}
+      onSubmit={onSubmit}
+      onCancel={() => {}}
+    />,
+  )
+  act(() => stdin.write('Alice'))
+  act(() => stdin.write('\r'))
+  act(() => stdin.write('\r'))
+  act(() => stdin.write('y'))
+  expect(onSubmit).toHaveBeenCalledOnce()
+  expect(onSubmit).toHaveBeenCalledWith({ name: 'Alice', ok: true })
+})

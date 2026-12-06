@@ -19,6 +19,8 @@ export type FooterProps = {
 
 const COMMAND_SUGGESTIONS = SLASH_COMMANDS.map((c) => `/${c.name}`)
 
+export type FooterInputState = { value: string; submitSeq: number }
+
 export function Footer({
   model,
   state,
@@ -28,14 +30,15 @@ export function Footer({
   disabled,
   defaultValue,
 }: FooterProps) {
-  const [value, setValue] = useState(defaultValue ?? '')
-  const [submitSeq, setSubmitSeq] = useState(0)
+  const [{ value, submitSeq }, setInput] = useState<FooterInputState>({
+    value: defaultValue ?? '',
+    submitSeq: 0,
+  })
 
   const suggestions = useMemo(() => matchSlashCommands(value), [value])
 
   const handleSubmit = (v: string) => {
-    setValue('')
-    setSubmitSeq((n) => n + 1)
+    setInput((current) => ({ value: '', submitSeq: current.submitSeq + 1 }))
     onSubmit(v)
   }
 
@@ -53,7 +56,7 @@ export function Footer({
             defaultValue={defaultValue}
             placeholder={placeholder ?? 'type a message or /help'}
             suggestions={COMMAND_SUGGESTIONS}
-            onChange={setValue}
+            onChange={(value) => setInput((current) => ({ ...current, value }))}
             onSubmit={handleSubmit}
           />
         </Box>

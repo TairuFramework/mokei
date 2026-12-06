@@ -14,12 +14,13 @@ export type AgentSessionLike<T extends ProviderTypes = ProviderTypes> = {
 }
 
 export type UseAgentTurnParams<T extends ProviderTypes = ProviderTypes> = {
-  createAgent: () => AgentSessionLike<T>
+  createAgent: (model?: string) => AgentSessionLike<T>
+  onSettled?: () => void
   onEvent?: (event: AgentEvent<T>) => void
 }
 
 export type UseAgentTurnReturn<T extends ProviderTypes = ProviderTypes> = TurnState<T> & {
-  submit: (text: string) => Promise<void>
+  submit: (text: string, model?: string) => Promise<void>
   abort: () => void
   cancelTool: () => void
 }
@@ -35,20 +36,20 @@ export function useAgentTurn<T extends ProviderTypes = ProviderTypes>(
   const abortRef = useRef<AbortController | null>(null)
   const agentRef = useRef<AgentSessionLike<T> | null>(null)
   const messagesRef = useRef<Array<Message<T['MessagePart'], T['ToolCall']>>>([])
-  const { createAgent, onEvent } = params
+  const { createAgent, onEvent, onSettled } = params
 
   useEffect(() => {
     return () => abortRef.current?.abort()
   }, [])
 
   const submit = useCallback(
-    async (text: string) => {
+    async (text: string, model?: string) => {
       if (text.trim() === '') return
       if (abortRef.current != null) return
       const controller = new AbortController()
       try {
         abortRef.current = controller
-        const agent = createAgent()
+        const agent = createAgent(model)
         agentRef.current = agent
         for await (const event of agent.stream({
           prompt: text,
@@ -57,6 +58,14 @@ export function useAgentTurn<T extends ProviderTypes = ProviderTypes>(
         })) {
           dispatch(event)
           onEvent?.(event)
+          if (
+            event.type === 'complete' ||
+            event.type === 'error' ||
+            event.type === 'timeout' ||
+            event.type === 'max-iterations'
+          ) {
+            onSettled?.()
+          }
           if (event.type === 'complete') {
             messagesRef.current = event.result.messages
           }
@@ -65,14 +74,16 @@ export function useAgentTurn<T extends ProviderTypes = ProviderTypes>(
       } finally {
         abortRef.current = null
         agentRef.current = null
+        onSettled?.()
       }
     },
-    [createAgent, onEvent],
+    [createAgent, onEvent, onSettled],
   )
 
   const abort = useCallback(() => {
     abortRef.current?.abort()
-  }, [])
+    onSettled?.()
+  }, [onSettled])
 
   const cancelTool = useCallback(() => {
     agentRef.current?.cancelToolCall?.()

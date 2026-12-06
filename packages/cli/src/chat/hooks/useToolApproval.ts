@@ -1,6 +1,6 @@
 import type { FunctionToolCall } from '@mokei/model-provider'
 import type { ToolApprovalContext, ToolApprovalFn } from '@mokei/session'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 export type PendingApproval = {
   call: FunctionToolCall<unknown>
@@ -18,24 +18,39 @@ export type ToolApprovalAPI = {
 export function useToolApproval(): ToolApprovalAPI {
   const [pending, setPending] = useState<PendingApproval | null>(null)
 
+  const pendingRef = useRef<PendingApproval | null>(null)
+
   const toolApprovalFn = useCallback<ToolApprovalFn>(({ toolCall, ...context }) => {
     return new Promise<boolean>((resolve) => {
-      setPending({ call: toolCall, context, resolve })
+      if (context.signal.aborted) {
+        resolve(false)
+        return
+      }
+      const abort = () => request.resolve(false)
+      const request: PendingApproval = {
+        call: toolCall,
+        context,
+        resolve: (ok) => {
+          context.signal.removeEventListener('abort', abort)
+          if (pendingRef.current === request) {
+            pendingRef.current = null
+            setPending(null)
+          }
+          resolve(ok)
+        },
+      }
+      pendingRef.current = request
+      context.signal.addEventListener('abort', abort, { once: true })
+      setPending(request)
     })
   }, [])
 
   const approve = useCallback(() => {
-    setPending((current) => {
-      current?.resolve(true)
-      return null
-    })
+    pendingRef.current?.resolve(true)
   }, [])
 
   const deny = useCallback(() => {
-    setPending((current) => {
-      current?.resolve(false)
-      return null
-    })
+    pendingRef.current?.resolve(false)
   }, [])
 
   return { pending, approve, deny, toolApprovalFn }

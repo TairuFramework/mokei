@@ -42,6 +42,8 @@ export async function promptForm(
   options: PromptOptions & { onInvalid?: (issues: Array<string>) => void } = {},
 ): Promise<Record<string, unknown> | undefined> {
   const fields = parseElicitationForm(item.requestedSchema)
+  options.signal?.throwIfAborted()
+  if (fields.length === 0) return {}
   let answer: Record<string, unknown> | undefined
   await runPrompt(
     createElement(FormRunner, {
