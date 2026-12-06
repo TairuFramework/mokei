@@ -1,7 +1,8 @@
 import { MantineProvider } from '@mantine/core'
 import type { FlowSummary } from '@mokei/flow-client'
 import type * as Router from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { StartRunForm } from '../src/components/StartRunForm.js'
@@ -194,4 +195,89 @@ test('check shows daemon errors', async () => {
   })
   fireEvent.click(screen.getByRole('button', { name: 'Check definition' }))
   expect(await screen.findByText('Error: Check failed')).toBeTruthy()
+})
+
+test.each(['close', 'replace'])('ignores a start completion after %s', async (action) => {
+  const user = userEvent.setup()
+  const pending = Promise.withResolvers<{ runID: string }>()
+  state.start.mockReturnValueOnce(pending.promise)
+  state.flows = [flow, { ...nested, id: 'other', name: 'Other' }]
+  showPage()
+  await user.click(within(screen.getByRole('row', { name: /Greeting/ })).getByRole('button'))
+  await user.type(screen.getByLabelText(/Name/), 'Ada')
+  await user.click(screen.getAllByRole('button', { name: 'Start run' })[2])
+  expect(state.start).toHaveBeenCalledWith({
+    flow: 'greet',
+    input: { name: 'Ada' },
+    label: undefined,
+  })
+  if (action === 'close') {
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+  } else {
+    await user.click(within(screen.getByRole('row', { name: /Other/ })).getByRole('button'))
+    expect(screen.getByRole('heading', { name: 'Start Other' })).toBeTruthy()
+  }
+  await act(async () => pending.resolve({ runID: 'stale-run' }))
+  expect(state.navigate).not.toHaveBeenCalled()
+  if (action === 'replace') {
+    await user.click(screen.getAllByRole('button', { name: 'Start run' })[2])
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        to: '/runs/$runID',
+        params: { runID: 'run-1' },
+      }),
+    )
+  }
+})
+
+const checkOutcomes = [
+  {
+    name: 'issues',
+    result: {
+      issues: [
+        { path: ['steps'], severity: 'error', code: 'MISSING_TOOL', message: 'Tool unavailable' },
+      ],
+      warnings: [],
+      formatted: '',
+    },
+    text: /Tool unavailable/,
+  },
+  {
+    name: 'no issues',
+    result: { warnings: [], formatted: '' },
+    text: /No issues found/,
+  },
+  { name: 'error', error: new Error('Check failed'), text: /Error: Check failed/ },
+]
+
+test.each(checkOutcomes)('editing invalidates a pending check: $name', async (outcome) => {
+  const user = userEvent.setup()
+  const pending = Promise.withResolvers<unknown>()
+  state.check.mockReturnValueOnce(pending.promise)
+  showPage()
+  const input = screen.getByLabelText('Flow definition JSON')
+  await user.clear(input)
+  await user.paste('{"name":"A"}')
+  await user.click(screen.getByRole('button', { name: 'Check definition' }))
+  expect(state.check).toHaveBeenCalledWith({ name: 'A' })
+  await user.clear(input)
+  await user.paste('{"name":"B"}')
+  await act(async () => {
+    if ('error' in outcome) pending.reject(outcome.error)
+    else pending.resolve(outcome.result)
+  })
+  expect(screen.queryByText(outcome.text)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Check definition' }))
+  expect(state.check).toHaveBeenLastCalledWith({ name: 'B' })
+})
+
+test.each(checkOutcomes)('editing clears a completed check: $name', async (outcome) => {
+  const user = userEvent.setup()
+  if ('error' in outcome) state.check.mockRejectedValue(outcome.error)
+  else state.check.mockResolvedValue(outcome.result)
+  showPage()
+  await user.click(screen.getByRole('button', { name: 'Check definition' }))
+  expect(await screen.findByText(outcome.text)).toBeTruthy()
+  await user.clear(screen.getByLabelText('Flow definition JSON'))
+  expect(screen.queryByText(outcome.text)).toBeNull()
 })

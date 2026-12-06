@@ -1,9 +1,10 @@
 import { Alert, Button, JsonInput, Stack, Text } from '@mantine/core'
 import { useSetState } from '@mantine/hooks'
 import type { FlowCheckResult } from '@mokei/flow-client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { useFlow } from '../flow/FlowProvider.js'
+import { createGenerationGuard } from '../flow/reconcile.js'
 import { isRecord } from '../flow/schema-fields.js'
 
 type CheckState =
@@ -18,6 +19,7 @@ export function CheckDefinition() {
     json: '{}',
   })
   const [state, setState] = useState<CheckState>({ status: 'idle' })
+  const guard = useRef(createGenerationGuard())
   const checking = state.status === 'checking'
   const error = state.status === 'error' ? state.error : undefined
   const result = state.status === 'done' ? state.result : undefined
@@ -34,10 +36,14 @@ export function CheckDefinition() {
       return
     }
     setInput({ jsonError: undefined })
+    const generation = guard.current.next()
     setState({ status: 'checking' })
     try {
-      setState({ status: 'done', result: await control.flows.check(definition) })
+      const result = await control.flows.check(definition)
+      if (!guard.current.isCurrent(generation)) return
+      setState({ status: 'done', result })
     } catch (error) {
+      if (!guard.current.isCurrent(generation)) return
       setState({ status: 'error', error: String(error) })
     }
   }
@@ -51,7 +57,11 @@ export function CheckDefinition() {
       <JsonInput
         label="Flow definition JSON"
         value={json}
-        onChange={(json) => setInput({ json })}
+        onChange={(json) => {
+          guard.current.next()
+          setInput({ json })
+          setState({ status: 'idle' })
+        }}
         error={jsonError}
         formatOnBlur
         rows={8}

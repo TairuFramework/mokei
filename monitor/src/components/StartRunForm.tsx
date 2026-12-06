@@ -1,9 +1,10 @@
 import { Alert, Button, JsonInput, Stack, TextInput } from '@mantine/core'
 import { useInputState, useSetState } from '@mantine/hooks'
 import type { FlowSummary } from '@mokei/flow-client'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useFlow } from '../flow/FlowProvider.js'
+import { createGenerationGuard } from '../flow/reconcile.js'
 import { isRecord, schemaToFields } from '../flow/schema-fields.js'
 import { SchemaForm } from './SchemaForm.js'
 
@@ -21,17 +22,27 @@ export function StartRunForm({ flow, onStarted }: StartRunFormProps) {
     json: '{}',
   })
   const [state, setState] = useState<StartState>({ status: 'idle' })
+  const guard = useRef(createGenerationGuard())
+  useEffect(() => {
+    const current = guard.current
+    return () => {
+      current.next()
+    }
+  }, [])
   const starting = state.status === 'starting'
   const error = state.status === 'error' ? state.error : undefined
   const disabled = !connected || status?.state !== 'ready' || starting
   async function start(input: Record<string, unknown>) {
     if (disabled) return
+    const generation = guard.current.next()
     setState({ status: 'starting' })
     try {
       const run = await control.runs.start({ flow: flow.id, input, label: label || undefined })
+      if (!guard.current.isCurrent(generation)) return
       onStarted(run.runID)
       setState({ status: 'idle' })
     } catch (error) {
+      if (!guard.current.isCurrent(generation)) return
       setState({ status: 'error', error: String(error) })
     }
   }
