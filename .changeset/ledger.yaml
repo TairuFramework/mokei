@@ -550,6 +550,10 @@
   dir: packages/http-server
   intents:
     - kokuin-0-9
+"@mokei/http-server@0.16.5":
+  dir: packages/http-server
+  intents:
+    - hono-5
 "@mokei/llama-provider@0.15.0":
   dir: packages/llama-provider
   intents:

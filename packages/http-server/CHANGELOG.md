@@ -1,5 +1,11 @@
 # @mokei/http-server
 
+## 0.16.5
+
+### Patch Changes
+
+- Move to Hono 5.
+
 ## 0.16.4
 
 ### Patch Changes
