@@ -24,17 +24,17 @@ publicHoistPattern:
 
 catalog:
   '@biomejs/biome': ^2.5.0
-  '@enkaku/client': ^0.23.8
-  '@enkaku/http-fetch': ^0.23.4
-  '@enkaku/http-serve': ^0.23.4
+  '@enkaku/client': ^0.23.11
+  '@enkaku/http-fetch': ^0.23.5
+  '@enkaku/http-serve': ^0.23.5
   '@enkaku/node-streams': ^0.23.3
-  '@enkaku/protocol': ^0.23.5
-  '@enkaku/react': ^0.23.5
-  '@enkaku/server': ^0.23.6
+  '@enkaku/protocol': ^0.23.7
+  '@enkaku/react': ^0.23.7
+  '@enkaku/server': ^0.23.8
   '@enkaku/socket': ^0.23.3
   '@enkaku/transport': ^0.23.3
-  '@kokuin/oauth': ^0.7.8
-  '@kokuin/token': ^0.8.1
+  '@kokuin/oauth': ^0.9.0
+  '@kokuin/token': ^0.9.0
   '@logtape/logtape': ^2.4.3
   '@napi-rs/keyring': ^2.1.2
   '@sozai/async': ^0.4.3
@@ -60,14 +60,14 @@ catalog:
   '@opentelemetry/exporter-metrics-otlp-http': ^0.301.2
   '@opentelemetry/resources': ^3.1.1
   '@sozai/stream': ^0.2.2
-  '@teikyo/oauth': ^0.4.0
+  '@teikyo/oauth': ^0.4.2
   '@standard-schema/spec': ^1.1.0
   '@tejika/cli': ^0.6.1
   '@tejika/db': ^0.5.0
   '@tejika/env': ^0.5.3
   '@tejika/log': ^0.4.2
-  '@tejika/process': ^0.7.1
-  '@tejika/server': ^0.6.0
+  '@tejika/process': ^0.7.2
+  '@tejika/server': ^0.6.1
   '@tejika/test': ^0.5.1
   '@tejika/ui': ^0.5.0
   '@hozon/adapter': ^0.3.4
