@@ -184,26 +184,26 @@ settings:
 catalogs:
   default:
     '@enkaku/client':
-      specifier: ^0.23.8
-      version: 0.23.8
+      specifier: ^0.23.11
+      version: 0.23.11
     '@enkaku/http-fetch':
-      specifier: ^0.23.4
-      version: 0.23.4
+      specifier: ^0.23.5
+      version: 0.23.5
     '@enkaku/http-serve':
-      specifier: ^0.23.4
-      version: 0.23.4
+      specifier: ^0.23.5
+      version: 0.23.5
     '@enkaku/node-streams':
       specifier: ^0.23.3
       version: 0.23.3
     '@enkaku/protocol':
-      specifier: ^0.23.5
-      version: 0.23.5
+      specifier: ^0.23.7
+      version: 0.23.7
     '@enkaku/react':
-      specifier: ^0.23.5
-      version: 0.23.5
+      specifier: ^0.23.7
+      version: 0.23.7
     '@enkaku/server':
-      specifier: ^0.23.6
-      version: 0.23.6
+      specifier: ^0.23.8
+      version: 0.23.8
     '@enkaku/socket':
       specifier: ^0.23.3
       version: 0.23.3
@@ -226,11 +226,11 @@ catalogs:
       specifier: ^2.0.0
       version: 2.0.0
     '@kokuin/oauth':
-      specifier: ^0.7.8
-      version: 0.7.8
+      specifier: ^0.9.0
+      version: 0.9.0
     '@kokuin/token':
-      specifier: ^0.8.1
-      version: 0.8.1
+      specifier: ^0.9.0
+      version: 0.9.0
     '@logtape/logtape':
       specifier: ^2.4.3
       version: 2.4.3
@@ -349,8 +349,8 @@ catalogs:
       specifier: ^1.170.0
       version: 1.170.0
     '@teikyo/oauth':
-      specifier: ^0.4.0
-      version: 0.4.0
+      specifier: ^0.4.2
+      version: 0.4.2
     '@tejika/cli':
       specifier: ^0.6.1
       version: 0.6.1
@@ -364,11 +364,11 @@ catalogs:
       specifier: ^0.4.2
       version: 0.4.2
     '@tejika/process':
-      specifier: ^0.7.1
-      version: 0.7.1
+      specifier: ^0.7.2
+      version: 0.7.2
     '@tejika/server':
-      specifier: ^0.6.0
-      version: 0.6.0
+      specifier: ^0.6.1
+      version: 0.6.1
     '@tejika/test':
       specifier: ^0.5.1
       version: 0.5.1
@@ -568,7 +568,7 @@ importers:
         version: link:../packages/system-one-client
       '@teikyo/oauth':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.3)(hono@4.13.23)
+        version: 0.4.2(@logtape/logtape@2.4.3)(hono@4.13.23)
       get-port:
         specifier: 'catalog:'
         version: 7.2.0
@@ -581,7 +581,7 @@ importers:
     devDependencies:
       '@enkaku/protocol':
         specifier: 'catalog:'
-        version: 0.23.5(@logtape/logtape@2.4.3)
+        version: 0.23.7(@logtape/logtape@2.4.3)
       '@modelcontextprotocol/client':
         specifier: 'catalog:'
         version: 2.4.0
@@ -752,13 +752,13 @@ importers:
     dependencies:
       '@enkaku/client':
         specifier: 'catalog:'
-        version: 0.23.8(@logtape/logtape@2.4.3)
+        version: 0.23.11(@logtape/logtape@2.4.3)
       '@enkaku/http-fetch':
         specifier: 'catalog:'
-        version: 0.23.4(@logtape/logtape@2.4.3)
+        version: 0.23.5(@logtape/logtape@2.4.3)
       '@enkaku/react':
         specifier: 'catalog:'
-        version: 0.23.5(@logtape/logtape@2.4.3)(react@19.3.1)
+        version: 0.23.7(@logtape/logtape@2.4.3)(react@19.3.1)
       '@mantine/code-highlight':
         specifier: 'catalog:'
         version: 9.8.3(@mantine/core@9.8.3(@mantine/hooks@9.8.3(react@19.3.1))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.3(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -801,7 +801,7 @@ importers:
     devDependencies:
       '@enkaku/protocol':
         specifier: 'catalog:'
-        version: 0.23.5(@logtape/logtape@2.4.3)
+        version: 0.23.7(@logtape/logtape@2.4.3)
       '@mokei/context-protocol':
         specifier: workspace:^
         version: link:../packages/context-protocol
@@ -1034,7 +1034,7 @@ importers:
         version: 0.6.1(@logtape/logtape@2.4.3)(ink@8.0.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
       '@tejika/process':
         specifier: 'catalog:'
-        version: 0.7.1(@logtape/logtape@2.4.3)
+        version: 0.7.2(@logtape/logtape@2.4.3)
       '@tejika/ui':
         specifier: 'catalog:'
         version: 0.5.0(ink@8.0.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
@@ -1438,7 +1438,7 @@ importers:
     dependencies:
       '@enkaku/client':
         specifier: 'catalog:'
-        version: 0.23.8(@logtape/logtape@2.4.3)
+        version: 0.23.11(@logtape/logtape@2.4.3)
       '@mokei/context-protocol':
         specifier: workspace:^
         version: link:../context-protocol
@@ -1527,7 +1527,7 @@ importers:
     dependencies:
       '@enkaku/server':
         specifier: 'catalog:'
-        version: 0.23.6(@logtape/logtape@2.4.3)
+        version: 0.23.8(@logtape/logtape@2.4.3)
       '@hozon/adapter':
         specifier: 'catalog:'
         version: 0.3.4
@@ -1582,16 +1582,16 @@ importers:
     devDependencies:
       '@enkaku/client':
         specifier: 'catalog:'
-        version: 0.23.8(@logtape/logtape@2.4.3)
+        version: 0.23.11(@logtape/logtape@2.4.3)
       '@enkaku/protocol':
         specifier: 'catalog:'
-        version: 0.23.5(@logtape/logtape@2.4.3)
+        version: 0.23.7(@logtape/logtape@2.4.3)
       '@enkaku/transport':
         specifier: 'catalog:'
         version: 0.23.3(@logtape/logtape@2.4.3)
       '@kokuin/token':
         specifier: 'catalog:'
-        version: 0.8.1(@logtape/logtape@2.4.3)
+        version: 0.9.0(@logtape/logtape@2.4.3)
       '@mokei/app-node':
         specifier: workspace:^
         version: link:../app-node
@@ -1698,7 +1698,7 @@ importers:
     dependencies:
       '@enkaku/http-serve':
         specifier: 'catalog:'
-        version: 0.23.4(@logtape/logtape@2.4.3)
+        version: 0.23.5(@logtape/logtape@2.4.3)
       '@enkaku/socket':
         specifier: 'catalog:'
         version: 0.23.3(@logtape/logtape@2.4.3)
@@ -1713,7 +1713,7 @@ importers:
         version: 0.5.3
       '@tejika/server':
         specifier: 'catalog:'
-        version: 0.6.0(@logtape/logtape@2.4.3)
+        version: 0.6.1(@logtape/logtape@2.4.3)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1723,13 +1723,13 @@ importers:
     dependencies:
       '@enkaku/client':
         specifier: 'catalog:'
-        version: 0.23.8(@logtape/logtape@2.4.3)
+        version: 0.23.11(@logtape/logtape@2.4.3)
       '@enkaku/node-streams':
         specifier: 'catalog:'
         version: 0.23.3(@logtape/logtape@2.4.3)
       '@enkaku/server':
         specifier: 'catalog:'
-        version: 0.23.6(@logtape/logtape@2.4.3)
+        version: 0.23.8(@logtape/logtape@2.4.3)
       '@enkaku/transport':
         specifier: 'catalog:'
         version: 0.23.3(@logtape/logtape@2.4.3)
@@ -1777,7 +1777,7 @@ importers:
         version: 0.5.3
       '@tejika/process':
         specifier: 'catalog:'
-        version: 0.7.1(@logtape/logtape@2.4.3)
+        version: 0.7.2(@logtape/logtape@2.4.3)
       nano-spawn:
         specifier: 'catalog:'
         version: 3.0.0
@@ -1805,7 +1805,7 @@ importers:
     dependencies:
       '@enkaku/protocol':
         specifier: 'catalog:'
-        version: 0.23.5(@logtape/logtape@2.4.3)
+        version: 0.23.7(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.7
@@ -1817,7 +1817,7 @@ importers:
         version: 0.23.3(@logtape/logtape@2.4.3)
       '@kokuin/oauth':
         specifier: 'catalog:'
-        version: 0.7.8
+        version: 0.9.0
       '@mokei/context-client':
         specifier: workspace:^
         version: link:../context-client
@@ -1875,14 +1875,14 @@ importers:
         version: 0.1.1
       '@teikyo/oauth':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.3)(hono@4.13.23)
+        version: 0.4.2(@logtape/logtape@2.4.3)(hono@4.13.23)
       hono:
         specifier: 'catalog:'
         version: 4.13.23
     devDependencies:
       '@kokuin/token':
         specifier: 'catalog:'
-        version: 0.8.1(@logtape/logtape@2.4.3)
+        version: 0.9.0(@logtape/logtape@2.4.3)
       '@mokei/http-client':
         specifier: workspace:^
         version: link:../http-client
@@ -3533,14 +3533,14 @@ packages:
   '@emnapi/wasi-threads@1.2.3':
     resolution: {integrity: sha512-ELEBe8PsLvvJ6QMr0zLt8ffvOHW/dc1m3CEzNMg7aJUv3bMaoDtw2TXyDAwkYBuroxxuHEwhRTLJSe5sya547g==}
 
-  '@enkaku/client@0.23.8':
-    resolution: {integrity: sha512-4etQi2J29cQWj0o14c9MVTLrfeb/2mFQ3X9dFtoOOZ5I1JFKt2jjmyqljepXZkP7wXqTL5r5ZAS5eO+2vociLA==}
+  '@enkaku/client@0.23.11':
+    resolution: {integrity: sha512-yCt+QLPz5fowMZ5fXclpVGX/+wQdwEe9RoFGi037fnrGDhua3V8ztN6G9RXhQylVzuVxUw8fdGdyp5LqLx+XMA==}
 
-  '@enkaku/http-fetch@0.23.4':
-    resolution: {integrity: sha512-rm0KOIbGmnwTpEqbyF0S/yJRp7QKp26RcdHA+6YSPMro91RQVOBdN/DdQLmdjetphWe53Flvz+F6BH4bsm7+jw==}
+  '@enkaku/http-fetch@0.23.5':
+    resolution: {integrity: sha512-JzniF18/gqqtDDN9oExa9nawwlpj7EiG+nWGeN3Odr2UEHpi40NnEcsn9rcqILguY5wuN6igmXmOmeDUrOuu8A==}
 
-  '@enkaku/http-serve@0.23.4':
-    resolution: {integrity: sha512-6zAO372lTZOtfN4bIOxThzOx8VbloJHTkuSWUD8OKwgCOt6FwkkDphu6BVibIkdmWblqMQ7tHVQgrKSX/ucDYw==}
+  '@enkaku/http-serve@0.23.5':
+    resolution: {integrity: sha512-GMd/cvbfYUdXcysCSbLXFVgGCmGMN0ciuyVPpit5m3smNzOWF+Ak4CX4scYFgUvOFVUkj/Ovql4LQz5WrZV5/w==}
 
   '@enkaku/node-streams@0.23.3':
     resolution: {integrity: sha512-HjSW3Mb2IeTi31fmZE/PGcZML80ranvLgs8KtVMIDkgAFiP//v0OD8q60bnBACeL08C4VahYlLWKbikO/0cv1A==}
@@ -3548,16 +3548,16 @@ packages:
   '@enkaku/otel@0.23.3':
     resolution: {integrity: sha512-uyLJxxo07idmCa9MU15eCyYdMQD2zBXLrQYPYGojjXV+gDtrAGgiV4QL0vKyIzJ3wCUizC6YZr9103kCPQKwPg==}
 
-  '@enkaku/protocol@0.23.5':
-    resolution: {integrity: sha512-FOxwjULRpGEo6dEtMCL7r93qrmtKE+YF9zuEdQJOvmRVm1OLqhe5bgXdJ+nSy72f3VpYUxFIwpkJZI4wgW+Tuw==}
+  '@enkaku/protocol@0.23.7':
+    resolution: {integrity: sha512-46h7R79JT6t0nwGnQdefw5eFn08AIL3XQDn8horj6OCKttD5xJkynKTfqh9It+LIYOCS1E55gRkXYyrXl9GVKg==}
 
-  '@enkaku/react@0.23.5':
-    resolution: {integrity: sha512-ZrMZwVU1vYmeJbIjcbJA9dqD0l6CGGRNiui9XEgNd6YkXdPxHaYf/Py/nTrBep1MCXNiV1ryUv1QCYeViYHkSw==}
+  '@enkaku/react@0.23.7':
+    resolution: {integrity: sha512-7yBtha5dfbGcmyCAThyVVuldcIdgYUPS8I9254GczVVsjPfQhL3eZH7Nn94JieMuAgCh9JS3RB2qlcIvkIlucA==}
     peerDependencies:
       react: ^19.0.0
 
-  '@enkaku/server@0.23.6':
-    resolution: {integrity: sha512-T8DpBhSkJqDuP/sFvQTzc9h9qKEm+G/HZDErhV4RBty/ptOmoKGjBLDFAifKJb+qPHCuWGyI5sP0MzSia55JJg==}
+  '@enkaku/server@0.23.8':
+    resolution: {integrity: sha512-UBc27RXww3cQKqs20n0sbO7RrYLDnM5h7ge2vdGPwQRL4x7icXJUPbHa0Fn/2z2IW7gCQV3NvzGgQcFkQIimQg==}
 
   '@enkaku/socket@0.23.3':
     resolution: {integrity: sha512-kIVxWOlpNceebjENUTXoGiriaGkR7tIAKjZIn1zzAwCxm7Tk78kGAFmDHyhhtMu1YJBTSgvzTFCPQrkib9RLOQ==}
@@ -4019,23 +4019,20 @@ packages:
     resolution: {integrity: sha512-kARj7lNJ4Fa0DCQsgEjtzdi+ImSTI3YtfgjWNQ9+SMcc0xceLbaLh9vBsblB/Vb58G5qJ4Fp4xgpWSDmYsTgJw==}
     hasBin: true
 
-  '@kokuin/capability@0.7.3':
-    resolution: {integrity: sha512-6tbrZmltuOakfC8XXSNyAui9XgRkYoODGqmwqSSl1cEXCQxT++1Sj5AXDKFRO5uMbytRWTmk15SI+WA48bAWag==}
+  '@kokuin/capability@0.9.0':
+    resolution: {integrity: sha512-NwhirAVGYttft/l+037jwEryL+Aoa8kMJKeoUIruLU09yKdQLpp9MuQilB515k0xG+iWAHIcL2FuQZWng8Rf1Q==}
 
-  '@kokuin/crypto@0.7.1':
-    resolution: {integrity: sha512-t13lUijnQiqEdLCVhOuaThKWD5zSRUg/BOpLQMg1EQZkr1qNIX/VYD26GD7Wh5EsNno3dcmaFqQySVd11v8KDA==}
+  '@kokuin/crypto@0.9.0':
+    resolution: {integrity: sha512-Kj80Ccg+0s9PmnAIQHqeXkiibD1q4CGGBFmA6gnDvA304W7zwHX/vv/OTyoZ93SRltg6rYgt11IpKEHTf2ZMTA==}
 
-  '@kokuin/oauth@0.7.8':
-    resolution: {integrity: sha512-0kbOimHV4dn57i/4hI9QFnEYyH1BBXFmGvyNz7HKQDu2NHoHd4dM0KoZHnNprQNtFE8Eh22AdoQzYgv8x3bRCg==}
+  '@kokuin/oauth@0.9.0':
+    resolution: {integrity: sha512-4x24PQTKZ6ux4F/13NxAVG0SoqgrQqHcORvGXHkuMV8EXasTHIAdk0sYbDIQCl1z2kPERBnFFTI3tdncZrtGMw==}
 
-  '@kokuin/otel@0.7.0':
-    resolution: {integrity: sha512-fscJEhELRZOxjKACEbTCUiv9TZKMxjz3lOpRJr3v+oSL1yBXmmG962cB85XtxmSgt+L6IyyynnxQtHcn65sEdg==}
+  '@kokuin/otel@0.9.0':
+    resolution: {integrity: sha512-AF6dQ4jIoTh67P6sZoNZd91YCmNp5IKVIcHkuU9Q+5ugYQxitPU1NyGAQvGYfn/WQuLRKeIDrkGi3M0LywMOKg==}
 
-  '@kokuin/token@0.7.0':
-    resolution: {integrity: sha512-Z0YkhB6CZHl565K0FyQcFa3AkdZlKuId5A49Z0ZfRmo9q5X2tsj70cTarf+CggXINvq9qlwOVKFFu2YBfOUECQ==}
-
-  '@kokuin/token@0.8.1':
-    resolution: {integrity: sha512-rk95h9Z9lM/+EgiuN1Yj3SkqP0k+yajQX2qCOooM/+kBvRmkLhHsh1FnvhPnjHq4jxK2e5acuj2n33NbxEp8xw==}
+  '@kokuin/token@0.9.0':
+    resolution: {integrity: sha512-/qHbguIuw+ZkKlVlbBQ9c16v3YNMOjITcGnJXsLZHPeJtFKIdIKd9UW7q4p6vTnTaZqaTl4xNjIs7jM8iUoNbA==}
 
   '@kwsites/file-exists@1.1.1':
     resolution: {integrity: sha512-m9/5YGR18lIwxSFDwfE3oA7bWuq9kdau6ugN4H2rJeyhFQZcG9AgSHkQtSD15a8WvTgfz9aikZMrKPHvbpqFiw==}
@@ -4351,8 +4348,8 @@ packages:
   '@napi-rs/wasm-runtime@1.0.7':
     resolution: {integrity: sha512-SeDnOO0Tk7Okiq6DbXmmBODgOAb9dp9gjlphokTUxmt8U3liIP1ZsozBahH69j/RJv+Rfs6IwUKHTgQYJ/HBAw==}
 
-  '@noble/curves@2.4.0':
-    resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
+  '@noble/curves@2.5.0':
+    resolution: {integrity: sha512-5PmvPl+TYtKIANX9oGbLxmwjRI2LDwO4jtu5KdHZxm+jVKpRcs8BGlBj3kZjIPkYnVMyEzEzdSXHtsuhcMuidQ==}
     engines: {node: '>= 20.19.0'}
 
   '@noble/hashes@1.8.0':
@@ -4361,6 +4358,14 @@ packages:
 
   '@noble/hashes@2.4.0':
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/hashes@2.5.0':
+    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/post-quantum@0.8.0':
+    resolution: {integrity: sha512-9ce7fJde2iItyW7zUS4GH3d3xhOshmLs9+a7Lv1nKyNELuLs0ylq9+wT6ASuERGjac0wH0MqaNlMcCAJRDYAtw==}
     engines: {node: '>= 20.19.0'}
 
   '@node-llama-cpp/linux-arm64@3.22.2':
@@ -4929,8 +4934,8 @@ packages:
   '@rspack/lite-tapable@1.1.0':
     resolution: {integrity: sha512-E2B0JhYFmVAwdDiG14+DW0Di4Ze4Jg10Pc4/lILUrd5DRCaklduz2OvJ5HYQ6G+hd+WTzqQb3QnDNfK4yvAFYw==}
 
-  '@scure/base@2.4.0':
-    resolution: {integrity: sha512-thZ1TuJwFwBblOhgsjDKvvGirBxNp+wSvY/DR6tJBJOTDhdAAcHJ8Vbr2eFnqaxeca4+t0i9KBf+uHYGWwZORg==}
+  '@scure/base@2.5.1':
+    resolution: {integrity: sha512-pi38Cjk4fPUzffos11L3gf7w5WQMcY1PUG96T7FNb7OOdUxpvJaKg/SCSU/O8xaDqoJdcfDj1w3bz75wYW6fqQ==}
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -5019,9 +5024,6 @@ packages:
 
   '@sozai/codec@0.4.4':
     resolution: {integrity: sha512-B4vSVd1XDC8hkeOQz48Q3ND8+CQsY5LEmnVbn36QKj5EnB5Oy3H9fWlctZxrtEtycdDa44fSD2fekkC5RnlStA==}
-
-  '@sozai/codec@0.4.5':
-    resolution: {integrity: sha512-vOXAx73UH5eJfTwcyqa/QQmBC7wC2BWDrOyqfVUo+0xzPhE6qFYaw7AYZZP7Uw8Q0+yoFoCln/RNrRY3CRPAmw==}
 
   '@sozai/codec@0.5.0':
     resolution: {integrity: sha512-yhZYnhdHFmT+qGLe3C43DQe6vu0VJUJXHWtBiDcT3Sl+0X5y8fAXTfzclPXE8j6wCNMXqlsew5LZbFfZwos1Yw==}
@@ -5476,17 +5478,17 @@ packages:
     resolution: {integrity: sha512-uhOeFyxLcU41HzvrxsGpiWdcMbScY1EDgbZ5K7DVRMYInbLYWAC0EA/kx9wXAoSM8q82bUG2hRl8+EAjE6XAbA==}
     engines: {node: '>=20.19'}
 
-  '@teikyo/oauth@0.4.0':
-    resolution: {integrity: sha512-+F+eqPqYDBMY/VcBmjCyXZLNyFyFRAjylNq2hEfqcTSCRVox5Na8GovvSF8iFgVSQD1ne2bIF39eEnwD9LR1gg==}
+  '@teikyo/oauth@0.4.2':
+    resolution: {integrity: sha512-rFoB2o24HXGYId64FrErWdnKP932J2ESv4DmF9DJ382Bog5+4YyVLPnblSnh13XH2DctOwVUuOcmKLYCp4TUsg==}
     engines: {node: '>=24'}
     peerDependencies:
-      hono: ^4.13.17
+      hono: ^4.13.23
 
-  '@teikyo/principal@0.1.0':
-    resolution: {integrity: sha512-pkx50xpKRUu9TllBpiJLsEXd1XNbak/lDN8RFUGE2fFmZCUBedO35O/b4iicTcfUwdyHKdkIotzwHJYoqbwxkw==}
+  '@teikyo/principal@0.1.3':
+    resolution: {integrity: sha512-bEKpkWSK2ikhfDIWWKaQrRaIusBM8CnnAMx1r5lNA4DRNgfuqt0wPTDRCVwpspKMBtFCXIReq/Ve9CnUuTl0BQ==}
     engines: {node: '>=24'}
     peerDependencies:
-      hono: ^4.13.17
+      hono: ^4.13.23
 
   '@tejika/cli@0.6.1':
     resolution: {integrity: sha512-zZNIXMSafhFpDF/JtatpVDw0pSHtYa1SjO8Xfb7xMk7Mo9vOtTL1NYS1chsN3I3KA0c8ZrQnliyemP+ZD8q7Zg==}
@@ -5509,12 +5511,12 @@ packages:
     peerDependencies:
       '@logtape/logtape': ^2.4.0
 
-  '@tejika/process@0.7.1':
-    resolution: {integrity: sha512-ac8QbcfZ0kU+LOFOzQMV38vPU6dcdiyaNtRRG/UoUdiu+A+QF1znxCTRCbwjFQRUz/YzeRZ6qqJZEbPKvIP2bQ==}
+  '@tejika/process@0.7.2':
+    resolution: {integrity: sha512-2Xd2t5dIgpFds17CF3SuO2/u/mwLOEjgJcg/HxIH8Mgpdt+xUcVnbHn9AI21W/Ze3BitxlR8dGiEL5TpgxU+xQ==}
     engines: {node: '>=24'}
 
-  '@tejika/server@0.6.0':
-    resolution: {integrity: sha512-j1zMfcx//j9Utl/HlutMutZPJmT34qMsBPAkb/d4UuaI5iebgg7daXKgn8H4I4wxjgVYy36Y/YI9aIRJjUpRqg==}
+  '@tejika/server@0.6.1':
+    resolution: {integrity: sha512-bpRYfBCa/DJBpAvd54E3s2Pou1gIM3R33c/9r6mJDkBfen60ElWBj1pNoIL8Q3PHcGZs2iBy67C8FudaFR/frQ==}
     engines: {node: '>=24'}
 
   '@tejika/test@0.5.1':
@@ -13828,12 +13830,13 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@enkaku/client@0.23.8(@logtape/logtape@2.4.3)':
+  '@enkaku/client@0.23.11(@logtape/logtape@2.4.3)':
     dependencies:
       '@enkaku/otel': 0.23.3(@logtape/logtape@2.4.3)
-      '@enkaku/protocol': 0.23.5(@logtape/logtape@2.4.3)
-      '@kokuin/token': 0.8.1(@logtape/logtape@2.4.3)
+      '@enkaku/protocol': 0.23.7(@logtape/logtape@2.4.3)
+      '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
       '@sozai/async': 0.4.6
+      '@sozai/codec': 0.5.0
       '@sozai/event': 0.1.7(@logtape/logtape@2.4.3)
       '@sozai/execution': 0.2.3
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.3)
@@ -13843,10 +13846,10 @@ snapshots:
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@enkaku/http-fetch@0.23.4(@logtape/logtape@2.4.3)':
+  '@enkaku/http-fetch@0.23.5(@logtape/logtape@2.4.3)':
     dependencies:
       '@enkaku/otel': 0.23.3(@logtape/logtape@2.4.3)
-      '@enkaku/protocol': 0.23.5(@logtape/logtape@2.4.3)
+      '@enkaku/protocol': 0.23.7(@logtape/logtape@2.4.3)
       '@enkaku/transport': 0.23.3(@logtape/logtape@2.4.3)
       '@sozai/http-client': 0.1.3
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
@@ -13856,12 +13859,12 @@ snapshots:
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@enkaku/http-serve@0.23.4(@logtape/logtape@2.4.3)':
+  '@enkaku/http-serve@0.23.5(@logtape/logtape@2.4.3)':
     dependencies:
       '@enkaku/otel': 0.23.3(@logtape/logtape@2.4.3)
-      '@enkaku/protocol': 0.23.5(@logtape/logtape@2.4.3)
+      '@enkaku/protocol': 0.23.7(@logtape/logtape@2.4.3)
       '@enkaku/transport': 0.23.3(@logtape/logtape@2.4.3)
-      '@kokuin/token': 0.8.1(@logtape/logtape@2.4.3)
+      '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
       '@sozai/async': 0.4.6
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/runtime': 0.1.1
@@ -13883,30 +13886,30 @@ snapshots:
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@enkaku/protocol@0.23.5(@logtape/logtape@2.4.3)':
+  '@enkaku/protocol@0.23.7(@logtape/logtape@2.4.3)':
     dependencies:
       '@enkaku/transport': 0.23.3(@logtape/logtape@2.4.3)
-      '@kokuin/token': 0.8.1(@logtape/logtape@2.4.3)
+      '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
       '@sozai/schema': 0.1.7
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@enkaku/react@0.23.5(@logtape/logtape@2.4.3)(react@19.3.1)':
+  '@enkaku/react@0.23.7(@logtape/logtape@2.4.3)(react@19.3.1)':
     dependencies:
-      '@enkaku/client': 0.23.8(@logtape/logtape@2.4.3)
-      '@enkaku/protocol': 0.23.5(@logtape/logtape@2.4.3)
+      '@enkaku/client': 0.23.11(@logtape/logtape@2.4.3)
+      '@enkaku/protocol': 0.23.7(@logtape/logtape@2.4.3)
       '@sozai/json': 0.4.0
       react: 19.3.1
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@enkaku/server@0.23.6(@logtape/logtape@2.4.3)':
+  '@enkaku/server@0.23.8(@logtape/logtape@2.4.3)':
     dependencies:
       '@enkaku/otel': 0.23.3(@logtape/logtape@2.4.3)
-      '@enkaku/protocol': 0.23.5(@logtape/logtape@2.4.3)
-      '@kokuin/capability': 0.7.3(@logtape/logtape@2.4.3)
-      '@kokuin/crypto': 0.7.1
-      '@kokuin/token': 0.8.1(@logtape/logtape@2.4.3)
+      '@enkaku/protocol': 0.23.7(@logtape/logtape@2.4.3)
+      '@kokuin/capability': 0.9.0(@logtape/logtape@2.4.3)
+      '@kokuin/crypto': 0.9.0
+      '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
       '@sozai/async': 0.4.6
       '@sozai/event': 0.1.7(@logtape/logtape@2.4.3)
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.3)
@@ -14411,55 +14414,43 @@ snapshots:
       - supports-color
       - vite
 
-  '@kokuin/capability@0.7.3(@logtape/logtape@2.4.3)':
+  '@kokuin/capability@0.9.0(@logtape/logtape@2.4.3)':
     dependencies:
-      '@kokuin/crypto': 0.7.1
-      '@kokuin/token': 0.8.1(@logtape/logtape@2.4.3)
+      '@kokuin/crypto': 0.9.0
+      '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
+      '@noble/hashes': 2.5.0
       '@sozai/bytes': 0.1.0
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@kokuin/crypto@0.7.1':
+  '@kokuin/crypto@0.9.0':
     dependencies:
-      '@noble/curves': 2.4.0
-      '@noble/hashes': 2.4.0
+      '@noble/curves': 2.5.0
+      '@noble/hashes': 2.5.0
+      '@noble/post-quantum': 0.8.0
 
-  '@kokuin/oauth@0.7.8':
+  '@kokuin/oauth@0.9.0':
     dependencies:
-      '@noble/hashes': 2.4.0
+      '@noble/hashes': 2.5.0
       '@sozai/bytes': 0.1.0
       '@sozai/codec': 0.5.0
       '@sozai/http-util': 0.1.0
       '@sozai/runtime': 0.1.1
 
-  '@kokuin/otel@0.7.0(@logtape/logtape@2.4.3)':
+  '@kokuin/otel@0.9.0(@logtape/logtape@2.4.3)':
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@kokuin/token@0.7.0(@logtape/logtape@2.4.3)':
+  '@kokuin/token@0.9.0(@logtape/logtape@2.4.3)':
     dependencies:
-      '@kokuin/crypto': 0.7.1
-      '@kokuin/otel': 0.7.0(@logtape/logtape@2.4.3)
-      '@noble/curves': 2.4.0
-      '@noble/hashes': 2.4.0
-      '@scure/base': 2.4.0
-      '@sozai/async': 0.4.6
-      '@sozai/codec': 0.4.5
-      '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
-      '@sozai/schema': 0.1.7
-    transitivePeerDependencies:
-      - '@logtape/logtape'
-
-  '@kokuin/token@0.8.1(@logtape/logtape@2.4.3)':
-    dependencies:
-      '@kokuin/crypto': 0.7.1
-      '@kokuin/otel': 0.7.0(@logtape/logtape@2.4.3)
-      '@noble/curves': 2.4.0
-      '@noble/hashes': 2.4.0
-      '@scure/base': 2.4.0
+      '@kokuin/crypto': 0.9.0
+      '@kokuin/otel': 0.9.0(@logtape/logtape@2.4.3)
+      '@noble/curves': 2.5.0
+      '@noble/hashes': 2.5.0
+      '@scure/base': 2.5.1
       '@sozai/async': 0.4.6
       '@sozai/bytes': 0.1.0
       '@sozai/codec': 0.5.0
@@ -14758,13 +14749,20 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@noble/curves@2.4.0':
+  '@noble/curves@2.5.0':
     dependencies:
-      '@noble/hashes': 2.4.0
+      '@noble/hashes': 2.5.0
 
   '@noble/hashes@1.8.0': {}
 
   '@noble/hashes@2.4.0': {}
+
+  '@noble/hashes@2.5.0': {}
+
+  '@noble/post-quantum@0.8.0':
+    dependencies:
+      '@noble/curves': 2.5.0
+      '@noble/hashes': 2.5.0
 
   '@node-llama-cpp/linux-arm64@3.22.2':
     optional: true
@@ -15292,7 +15290,7 @@ snapshots:
 
   '@rspack/lite-tapable@1.1.0': {}
 
-  '@scure/base@2.4.0': {}
+  '@scure/base@2.5.1': {}
 
   '@sec-ant/readable-stream@0.4.1': {}
 
@@ -15394,10 +15392,6 @@ snapshots:
   '@sozai/bytes@0.1.0': {}
 
   '@sozai/codec@0.4.4':
-    dependencies:
-      '@sozai/json': 0.3.0
-
-  '@sozai/codec@0.4.5':
     dependencies:
       '@sozai/json': 0.3.0
 
@@ -15876,21 +15870,22 @@ snapshots:
 
   '@tanstack/virtual-file-routes@1.162.0': {}
 
-  '@teikyo/oauth@0.4.0(@logtape/logtape@2.4.3)(hono@4.13.23)':
+  '@teikyo/oauth@0.4.2(@logtape/logtape@2.4.3)(hono@4.13.23)':
     dependencies:
-      '@kokuin/token': 0.7.0(@logtape/logtape@2.4.3)
-      '@noble/hashes': 2.4.0
-      '@sozai/codec': 0.4.5
+      '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
+      '@noble/hashes': 2.5.0
+      '@sozai/codec': 0.5.0
       '@sozai/http-server': 0.2.3(@logtape/logtape@2.4.3)(hono@4.13.23)
-      '@teikyo/principal': 0.1.0(@logtape/logtape@2.4.3)(hono@4.13.23)
+      '@sozai/json': 0.4.0
+      '@teikyo/principal': 0.1.3(@logtape/logtape@2.4.3)(hono@4.13.23)
       hono: 4.13.23
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@teikyo/principal@0.1.0(@logtape/logtape@2.4.3)(hono@4.13.23)':
+  '@teikyo/principal@0.1.3(@logtape/logtape@2.4.3)(hono@4.13.23)':
     dependencies:
-      '@kokuin/capability': 0.7.3(@logtape/logtape@2.4.3)
-      '@kokuin/token': 0.7.0(@logtape/logtape@2.4.3)
+      '@kokuin/capability': 0.9.0(@logtape/logtape@2.4.3)
+      '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
       '@sozai/http-server': 0.2.3(@logtape/logtape@2.4.3)(hono@4.13.23)
       hono: 4.13.23
     transitivePeerDependencies:
@@ -15900,7 +15895,7 @@ snapshots:
     dependencies:
       '@tejika/env': 0.5.3
       '@tejika/log': 0.4.2(@logtape/logtape@2.4.3)
-      '@tejika/process': 0.7.1(@logtape/logtape@2.4.3)
+      '@tejika/process': 0.7.2(@logtape/logtape@2.4.3)
       commander: 15.1.0
       ink: 8.0.0(@types/react@19.3.0)(react@19.3.1)
       react: 19.3.1
@@ -15926,11 +15921,11 @@ snapshots:
       '@logtape/logtape': 2.4.3
       '@tejika/env': 0.5.3
 
-  '@tejika/process@0.7.1(@logtape/logtape@2.4.3)':
+  '@tejika/process@0.7.2(@logtape/logtape@2.4.3)':
     dependencies:
-      '@enkaku/client': 0.23.8(@logtape/logtape@2.4.3)
-      '@enkaku/protocol': 0.23.5(@logtape/logtape@2.4.3)
-      '@enkaku/server': 0.23.6(@logtape/logtape@2.4.3)
+      '@enkaku/client': 0.23.11(@logtape/logtape@2.4.3)
+      '@enkaku/protocol': 0.23.7(@logtape/logtape@2.4.3)
+      '@enkaku/server': 0.23.8(@logtape/logtape@2.4.3)
       '@enkaku/socket': 0.23.3(@logtape/logtape@2.4.3)
       '@sozai/lock': 0.1.2
       '@tejika/env': 0.5.3
@@ -15938,11 +15933,11 @@ snapshots:
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@tejika/server@0.6.0(@logtape/logtape@2.4.3)':
+  '@tejika/server@0.6.1(@logtape/logtape@2.4.3)':
     dependencies:
-      '@enkaku/http-serve': 0.23.4(@logtape/logtape@2.4.3)
-      '@enkaku/protocol': 0.23.5(@logtape/logtape@2.4.3)
-      '@hono/node-server': 2.1.7(hono@4.13.23)
+      '@enkaku/http-serve': 0.23.5(@logtape/logtape@2.4.3)
+      '@enkaku/protocol': 0.23.7(@logtape/logtape@2.4.3)
+      '@hono/node-server': 2.1.11(hono@4.13.23)
       '@tejika/env': 0.5.3
       hono: 4.13.23
     transitivePeerDependencies:
@@ -15951,7 +15946,7 @@ snapshots:
   '@tejika/test@0.5.1(@logtape/logtape@2.4.3)':
     dependencies:
       '@tejika/env': 0.5.3
-      '@tejika/process': 0.7.1(@logtape/logtape@2.4.3)
+      '@tejika/process': 0.7.2(@logtape/logtape@2.4.3)
       node-pty: 1.1.0
       strip-ansi: 7.2.0
     transitivePeerDependencies:
