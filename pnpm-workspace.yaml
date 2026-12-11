@@ -42,7 +42,7 @@ catalog:
   '@sozai/codec': ^0.5.0
   '@sozai/event': ^0.1.7
   '@sozai/generator': ^0.2.3
-  '@sozai/http-server': ^0.2.3
+  '@sozai/http-server': ^0.3.0
   '@sozai/http-util': ^0.1.0
   '@sozai/log': ^0.4.0
   '@sozai/otel': ^0.4.0
@@ -60,14 +60,14 @@ catalog:
   '@opentelemetry/exporter-metrics-otlp-http': ^0.302.0
   '@opentelemetry/resources': ^3.1.2
   '@sozai/stream': ^0.2.2
-  '@teikyo/oauth': ^0.4.2
+  '@teikyo/oauth': ^0.5.0
   '@standard-schema/spec': ^1.1.0
   '@tejika/cli': ^0.6.1
   '@tejika/db': ^0.5.0
   '@tejika/env': ^0.5.3
   '@tejika/log': ^0.4.2
   '@tejika/process': ^0.7.2
-  '@tejika/server': ^0.6.1
+  '@tejika/server': ^0.6.2
   '@tejika/test': ^0.5.1
   '@tejika/ui': ^0.5.0
   '@hozon/adapter': ^0.3.4
