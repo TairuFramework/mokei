@@ -1,5 +1,11 @@
 # @mokei/flow-client
 
+## 0.16.4
+
+### Patch Changes
+
+- Move to kokuin 0.9 and the matching Enkaku, Teikyo and Tejika releases. Classical X25519 agreement identities are no longer supported - use X-Wing.
+
 ## 0.16.3
 
 ### Patch Changes

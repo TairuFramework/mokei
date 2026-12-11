@@ -1,5 +1,15 @@
 # @mokei/host-monitor
 
+## 0.16.4
+
+### Patch Changes
+
+- Move to kokuin 0.9 and the matching Enkaku, Teikyo and Tejika releases. Classical X25519 agreement identities are no longer supported - use X-Wing.
+
+- Monitor state moves to named reducers (trace queries, flow queries, host connection, trace cancellation), presence and inbox settlement history move to Jotai atoms, and static options and styles move to module scope.
+
+- Monitor: a run start that completes after its form closed or was replaced no longer navigates, and editing a flow definition clears its check result and ignores the pending check.
+
 ## 0.16.3
 
 ### Patch Changes

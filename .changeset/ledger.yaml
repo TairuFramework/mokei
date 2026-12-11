@@ -286,6 +286,10 @@
   dir: packages/flow-client
   intents:
     - test-package-boundaries
+"@mokei/flow-client@0.16.4":
+  dir: packages/flow-client
+  intents:
+    - kokuin-0-9
 "@mokei/flow-host-node@0.15.0":
   dir: packages/flow-host-node
   intents:
@@ -305,6 +309,10 @@
     - extension-registry
     - named-types
     - test-package-boundaries
+"@mokei/flow-host-node@0.16.4":
+  dir: packages/flow-host-node
+  intents:
+    - kokuin-0-9
 "@mokei/flow-host@0.15.0":
   dir: packages/flow-host
   intents:
@@ -348,6 +356,12 @@
   dir: packages/host-monitor
   intents:
     - named-types
+"@mokei/host-monitor@0.16.4":
+  dir: packages/host-monitor
+  intents:
+    - kokuin-0-9
+    - monitor-react-state
+    - monitor-stale-completions
 "@mokei/host-node@0.14.0":
   dir: packages/host-node
   intents:
@@ -379,6 +393,10 @@
   intents:
     - extension-registry
     - mcp-events
+"@mokei/host-node@0.16.4":
+  dir: packages/host-node
+  intents:
+    - kokuin-0-9
 "@mokei/host-protocol@0.15.0":
   dir: packages/host-protocol
   intents:
@@ -391,6 +409,10 @@
   intents:
     - sharp-trace-calls
     - stack-enkaku-0-23
+"@mokei/host-protocol@0.16.3":
+  dir: packages/host-protocol
+  intents:
+    - kokuin-0-9
 "@mokei/host@0.11.0":
   dir: packages/host
   intents:
@@ -479,6 +501,10 @@
     - oauth-client-credentials
     - sozai-http-util
     - sozai-package-split
+"@mokei/http-client@0.16.4":
+  dir: packages/http-client
+  intents:
+    - kokuin-0-9
 "@mokei/http-server@0.11.0":
   dir: packages/http-server
   intents:
@@ -520,6 +546,10 @@
   intents:
     - mcp-events
     - sozai-package-split
+"@mokei/http-server@0.16.4":
+  dir: packages/http-server
+  intents:
+    - kokuin-0-9
 "@mokei/llama-provider@0.15.0":
   dir: packages/llama-provider
   intents:
@@ -700,3 +730,9 @@ mokei@0.16.3:
     - mcp-events
     - named-types
     - oauth-client-credentials
+mokei@0.16.4:
+  dir: packages/cli
+  intents:
+    - chat-hook-lifecycle
+    - cli-react-workflows
+    - kokuin-0-9

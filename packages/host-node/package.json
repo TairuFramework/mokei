@@ -1,6 +1,6 @@
 {
   "name": "@mokei/host-node",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "description": "Mokei Context host Node stdio and daemon entry",
   "keywords": [
     "model",

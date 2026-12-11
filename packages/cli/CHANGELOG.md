@@ -1,5 +1,15 @@
 # mokei
 
+## 0.16.4
+
+### Patch Changes
+
+- Recover chat submission after agent creation fails and abort active turns on unmount. Scope cached model lists to their provider and ignore stale model responses after provider changes or unmount.
+
+- Chat and prompt UI state moves to named reducers. A pending prompt continues directly from model selection, pending tool approvals settle when the turn ends or aborts, a failed chat build sets the exit code, and an empty prompt form completes without rendering.
+
+- Move to kokuin 0.9 and the matching Enkaku, Teikyo and Tejika releases. Classical X25519 agreement identities are no longer supported - use X-Wing.
+
 ## 0.16.3
 
 ### Patch Changes
