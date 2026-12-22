@@ -35,7 +35,7 @@ const ACCESS_TOKEN = 'e2e-access'
 const verifier: OAuthTokenVerifier = {
   async verifyAccessToken(token) {
     if (token !== ACCESS_TOKEN)
-      throw new TokenVerificationError({ code: 'invalid_token', message: 'no' })
+      throw new TokenVerificationError({ reason: 'INVALID_TOKEN', message: 'no' })
     return { subject: 'u', scopes: ['read'] }
   },
 }
@@ -156,7 +156,7 @@ describe('OAuth client<->server interop', () => {
     const scopedVerifier: OAuthTokenVerifier = {
       async verifyAccessToken(token) {
         if (!token.startsWith('tok:'))
-          throw new TokenVerificationError({ code: 'invalid_token', message: 'no' })
+          throw new TokenVerificationError({ reason: 'INVALID_TOKEN', message: 'no' })
         return { subject: 'u', scopes: token.slice(4).split(',').filter(Boolean) }
       },
     }

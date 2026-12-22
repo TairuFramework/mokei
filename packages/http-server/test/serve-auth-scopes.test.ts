@@ -18,7 +18,7 @@ const verifier: OAuthTokenVerifier = {
   async verifyAccessToken(token) {
     const scopes = TOKENS[token]
     if (scopes == null) {
-      throw new TokenVerificationError({ code: 'invalid_token', message: 'unknown token' })
+      throw new TokenVerificationError({ reason: 'INVALID_TOKEN', message: 'unknown token' })
     }
     return { issuer: 'https://as.example', subject: 'alice', scopes }
   },

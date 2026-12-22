@@ -47,7 +47,15 @@ The host package imports no flow or desktop implementation.
 `info.flowService` is `starting`, `ready` or `failed` with a public error. Proxy serving and
 status inspection stay available during startup and after a flow failure. Configuration
 changes require a daemon restart. See the [flow service guide](../flow-host-node/README.md#composed-daemon)
-for initial reconciliation, resource shutdown, desktop policy and public error codes.
+for initial reconciliation, resource shutdown, desktop policy and [flow error reasons](../flow-host-node/README.md#procedures-and-live-events).
+
+Daemon replies carry `code` and `data.reason`. A missing trace returns `MK05` with
+reason `TRACE_NOT_FOUND`. See also the [monitor reasons](../flow-host-node/README.md#monitor-surface).
+
+If the daemon cannot start a command, `ProxyHost.spawn` rejects with `MK08` and
+reason `CONTEXT_SPAWN_FAILED`. The `mokei proxy` command prints
+`Could not start command: <command>` and exits even when stdin stays open.
+The daemon keeps command arguments out of the reply.
 
 The `events` stream includes context, flow service status, run and inbox changes with event IDs
 and timestamps, plus live trace spans, logs and summaries. Pass `{ types: [...] }` to receive only

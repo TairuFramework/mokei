@@ -26,7 +26,8 @@ const SERVER_CONFIG: ServerConfig = {
 
 const verifier: OAuthTokenVerifier = {
   async verifyAccessToken(token) {
-    if (token !== 'good') throw new TokenVerificationError({ code: 'invalid_token', message: 'no' })
+    if (token !== 'good')
+      throw new TokenVerificationError({ reason: 'INVALID_TOKEN', message: 'no' })
     return { subject: 'u', scopes: ['read'] }
   },
 }
@@ -78,7 +79,7 @@ describe('serveHTTP auth', () => {
     const identityVerifier: OAuthTokenVerifier = {
       async verifyAccessToken(token) {
         if (token !== 'alice' && token !== 'bob') {
-          throw new TokenVerificationError({ code: 'invalid_token', message: 'no' })
+          throw new TokenVerificationError({ reason: 'INVALID_TOKEN', message: 'no' })
         }
         return { issuer: 'https://issuer.example', subject: token, scopes: ['read'] }
       },

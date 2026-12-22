@@ -14,7 +14,19 @@ One interface over the flow service, with `flows` (`list`, `check`), `runs` (`st
 
 `inbox.prompt` opens a dialog for a pending item and resolves with the action taken (`accept`, `decline` or `cancel`). Adapters that cannot prompt leave it out.
 
-Failures are `FlowControlError`, carrying a `code` (`FLOW_UNAVAILABLE`, `FLOW_INVALID`, `FLOW_NOT_FOUND`, `RUN_NOT_FOUND`, `INBOX_ITEM_NOT_FOUND`, `INBOX_ANSWER_INVALID`, `PROMPT_UNSUPPORTED`, `PROMPT_IN_PROGRESS`, `INTERNAL_ERROR`, `DISCONNECTED`) and optional `data`. Use `isFlowControlError(error, code?)` to narrow.
+A `FlowControlError` carries a category code and a specific reason. Use
+`isFlowControlError(error, 'RUN_NOT_FOUND')` to narrow by reason. The reason is
+also available in `error.data.reason`. Validation errors include `data.issues`.
+
+| Code | Reason |
+| --- | --- |
+| `MK01` | `INTERNAL_ERROR` |
+| `MK02` | `FLOW_INVALID`, `INBOX_ANSWER_INVALID` |
+| `MK05` | `FLOW_NOT_FOUND`, `RUN_NOT_FOUND`, `INBOX_ITEM_NOT_FOUND` |
+| `MK06` | `PROMPT_IN_PROGRESS` |
+| `MK08` | `FLOW_UNAVAILABLE` |
+| `MK09` | `DISCONNECTED` (client only) |
+| `MK11` | `PROMPT_UNSUPPORTED` |
 
 ## Adapters
 
@@ -52,7 +64,11 @@ import { createFlowControlServer } from '@mokei/flow-client'
 const server = new ContextServer({ ...createFlowControlServer(control), transport })
 ```
 
-Tools never throw: failures are `isError` results that name the error code. Status-returning tools return a `RunStatus`, as text and as structured content.
+Tool failures set `isError`. For a missing run, the text stays
+`RUN_NOT_FOUND: Run not found: x` and `structuredContent` is
+`{ code: 'MK05', reason: 'RUN_NOT_FOUND', error: 'Run not found: x' }`.
+Failures without a flow reason return only `{ error }` in structured content.
+Status-returning tools return a `RunStatus`, as text and as structured content.
 
 | Tool | Params | Behaviour |
 |------|--------|-----------|

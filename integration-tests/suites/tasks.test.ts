@@ -207,7 +207,7 @@ describe('bearer owned HTTP tasks', () => {
   const verifier: OAuthTokenVerifier = {
     async verifyAccessToken(token) {
       if (token !== 'alice' && token !== 'bob') {
-        throw new TokenVerificationError({ code: 'invalid_token', message: 'Unknown token' })
+        throw new TokenVerificationError({ reason: 'INVALID_TOKEN', message: 'Unknown token' })
       }
       return { issuer: 'https://issuer.example', subject: token, scopes: ['read'] }
     },

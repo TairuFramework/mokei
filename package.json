@@ -11,6 +11,7 @@
     "build:types": "turbo run build:types",
     "build:types:ci": "pnpm run -r build:types:ci",
     "check:comments": "kigu-check-comments check",
+    "check:error-codes": "kigu-check-error-codes check",
     "format": "biome format --write .",
     "postinstall": "node scripts/fix-node-pty-permissions.mjs",
     "lint": "biome check --write ./integration-tests ./mcp-servers ./monitor ./packages ./scripts ./website",

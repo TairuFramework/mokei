@@ -86,16 +86,26 @@ A settled item is absent from the pending inbox. Reconcile by reading current st
 than applying an older buffered snapshot over a newer query result. Repeat this sequence
 after reconnecting. Event IDs do not provide a replay cursor.
 
-| Public error code | Meaning |
-|-------------------|---------|
-| `FLOW_UNAVAILABLE` | Service is starting, failed or shutting down. Composed handlers include safe status in error data. |
-| `FLOW_NOT_FOUND`, `RUN_NOT_FOUND`, `INBOX_ITEM_NOT_FOUND` | Requested registered flow, run or pending inbox item is missing. |
-| `FLOW_INVALID`, `INBOX_ANSWER_INVALID` | Definition or answer validation failed. Error data contains `issues`. |
-| `PROMPT_UNSUPPORTED` | No desktop adapter or supported dialog is available for the item. |
-| `PROMPT_IN_PROGRESS` | Another prompt operation owns the same item. |
-| `INTERNAL_ERROR` | Unexpected failure. Public message is `Flow request failed`, with details logged locally. |
+Read the category from `code` and the specific reason from `data.reason`.
+
+| Code | Reason | Meaning |
+| --- | --- | --- |
+| `MK08` | `FLOW_UNAVAILABLE` | Service is starting, failed or shutting down. Composed handlers include safe status in error data. |
+| `MK05` | `FLOW_NOT_FOUND`, `RUN_NOT_FOUND`, `INBOX_ITEM_NOT_FOUND` | Requested registered flow, run or pending inbox item is missing. |
+| `MK02` | `FLOW_INVALID`, `INBOX_ANSWER_INVALID` | Definition or answer validation failed. Error data contains `issues`. |
+| `MK11` | `PROMPT_UNSUPPORTED` | No desktop adapter or supported dialog is available for the item. |
+| `MK06` | `PROMPT_IN_PROGRESS` | Another prompt operation owns the same item. |
+| `MK01` | `INTERNAL_ERROR` | Unexpected failure. Public message is `Flow request failed`, with details logged locally. |
 
 ## Monitor surface
+
+| Code | Reason | Meaning |
+| --- | --- | --- |
+| `MK02` | `MONITOR_URL_INVALID` | The attachment URL must use `http://127.0.0.1:<port>/`. |
+| `MK02` | `MONITOR_ATTACHMENT_ID_REQUIRED` | The presence channel needs an attachment ID. |
+| `MK04` | `MONITOR_ATTACH_RESERVED` | Only the monitor process can attach on behalf of the browser. |
+| `MK05` | `MONITOR_ATTACHMENT_NOT_FOUND` | The attachment is missing or has closed. |
+| `MK11` | `MONITOR_UNAVAILABLE` | The daemon lacks monitor support. |
 
 The daemon routes inbox notifications and prompts through the monitor surface before the native
 desktop surface. Each open monitor tab reports Page Visibility API state and browser notification
