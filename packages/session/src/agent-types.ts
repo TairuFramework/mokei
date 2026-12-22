@@ -11,12 +11,7 @@ import type {
 import type { Session } from './session.js'
 
 export type JSONValue =
-  | null
-  | boolean
-  | number
-  | string
-  | Array<JSONValue>
-  | { [key: string]: JSONValue }
+  null | boolean | number | string | Array<JSONValue> | { [key: string]: JSONValue }
 
 export type ToolApprovalStrategy = 'auto' | 'ask' | 'never' | ToolApprovalFn
 

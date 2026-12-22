@@ -22,6 +22,9 @@ describe('concurrent request handling over stdio', () => {
     spawned = await spawnMokeiStdioClient(MOKEI_STDIO_SERVER_CONCURRENCY_PATH, PROTOCOL_VERSION)
     const { client } = spawned
 
+    const serverStarted = client.callTool({ name: 'quick', arguments: {} } as never)
+    await serverStarted
+
     const slow = client.callTool({ name: 'slow', arguments: {} } as never)
     slow.catch(() => {})
     await new Promise((resolve) => setTimeout(resolve, 100))

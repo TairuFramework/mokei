@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
+const manifest = createRequire(import.meta.url).resolve('typescript/package.json')
+const tsc = join(dirname(manifest), 'bin/tsc')
 const project = fileURLToPath(new URL('./tsconfig.json', import.meta.url))
 const result = spawnSync(process.execPath, [tsc, '-p', project, '--pretty', 'false'], {
   encoding: 'utf8',

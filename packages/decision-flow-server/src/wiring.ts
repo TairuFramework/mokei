@@ -45,10 +45,7 @@ export type FlowApprovalRequest = ToolApprovalRequest & {
 export type ToolApprovalResult = boolean | ToolApprovalDecision
 
 export type FlowApprovalStrategy =
-  | 'auto'
-  | 'ask'
-  | 'never'
-  | ((request: FlowApprovalRequest) => Promise<ToolApprovalResult>)
+  'auto' | 'ask' | 'never' | ((request: FlowApprovalRequest) => Promise<ToolApprovalResult>)
 
 export type DecisionFlowWiring = {
   lookupFlow(flowID: string): FlowDefinition | undefined

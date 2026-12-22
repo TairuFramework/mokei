@@ -118,8 +118,7 @@ export const serverResponse = {
   ],
 } as const satisfies Schema
 export type ServerResponse =
-  | FromSchema<typeof errorResponse>
-  | (FromSchema<typeof response> & { result: ServerResult })
+  FromSchema<typeof errorResponse> | (FromSchema<typeof response> & { result: ServerResult })
 
 export const serverMessage = {
   anyOf: [serverRequest, serverNotification, serverResponse],

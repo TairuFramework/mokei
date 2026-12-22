@@ -79,8 +79,7 @@ export const HEADER_ECHO_UNANNOTATED_SCHEMA = {
 } as const
 
 export type HeaderEchoSchema =
-  | typeof HEADER_ECHO_INPUT_SCHEMA
-  | typeof HEADER_ECHO_UNANNOTATED_SCHEMA
+  typeof HEADER_ECHO_INPUT_SCHEMA | typeof HEADER_ECHO_UNANNOTATED_SCHEMA
 
 export type SDKServerOptions = {
   headerEchoSchema?: () => HeaderEchoSchema

@@ -120,9 +120,7 @@ export type CompleteHandler = (
 ) => CompleteResult | Promise<CompleteResult>
 
 export type PromptHandlerReturn =
-  | GetPromptResult
-  | InputRequiredResult
-  | Promise<GetPromptResult | InputRequiredResult>
+  GetPromptResult | InputRequiredResult | Promise<GetPromptResult | InputRequiredResult>
 
 export type GenericPromptHandler = (
   request: HandlerRequest<{ input: unknown }>,

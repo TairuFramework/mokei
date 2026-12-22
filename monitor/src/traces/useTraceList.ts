@@ -35,8 +35,7 @@ export type TraceListFilters = {
 }
 
 export type TraceListOutcome =
-  | { status: 'idle' | 'loading' | 'ready'; error?: never }
-  | { status: 'error'; error: Error }
+  { status: 'idle' | 'loading' | 'ready'; error?: never } | { status: 'error'; error: Error }
 
 export type TraceListState = {
   summaries: Map<string, TraceSummary>
