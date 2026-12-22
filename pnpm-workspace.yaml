@@ -40,6 +40,7 @@ catalog:
   '@sozai/async': ^0.4.3
   '@sozai/bytes': ^0.1.0
   '@sozai/codec': ^0.5.0
+  '@sozai/error': ^0.1.0
   '@sozai/event': ^0.1.7
   '@sozai/generator': ^0.2.3
   '@sozai/http-server': ^0.3.0

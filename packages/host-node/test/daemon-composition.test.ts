@@ -201,7 +201,8 @@ describe('daemon composition', () => {
     const client = connect()
     expect(await client.request('flows.list')).toEqual([])
     await expect(client.request('inbox.get', { param: { id: 'missing' } })).rejects.toMatchObject({
-      code: 'FLOW_UNAVAILABLE',
+      code: 'MK08',
+      data: { reason: 'FLOW_UNAVAILABLE' },
     })
     expect((await client.request('info')).flowService).toMatchObject({
       state: 'failed',
@@ -212,7 +213,10 @@ describe('daemon composition', () => {
   test('standalone flow procedures return FLOW_UNAVAILABLE', async () => {
     await serveHostDaemon({ events: new EventEmitter<HostEvents>() })
     const client = connect()
-    await expect(client.request('flows.list')).rejects.toMatchObject({ code: 'FLOW_UNAVAILABLE' })
+    await expect(client.request('flows.list')).rejects.toMatchObject({
+      code: 'MK08',
+      data: { reason: 'FLOW_UNAVAILABLE' },
+    })
   })
 
   test('acknowledges shutdown before closing and invokes cleanup once', async () => {

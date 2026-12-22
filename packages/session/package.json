@@ -47,6 +47,7 @@
     "@mokei/model-provider": "workspace:^",
     "@opentelemetry/api": "catalog:",
     "@sozai/async": "catalog:",
+    "@sozai/error": "catalog:",
     "@sozai/event": "catalog:",
     "@sozai/generator": "catalog:"
   },

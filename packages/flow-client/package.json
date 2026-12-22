@@ -41,13 +41,16 @@
   },
   "dependencies": {
     "@enkaku/client": "catalog:",
+    "@enkaku/protocol": "catalog:",
     "@mokei/context-protocol": "workspace:^",
     "@mokei/context-server": "workspace:^",
     "@mokei/host-protocol": "workspace:^",
     "@sozai/async": "catalog:",
+    "@sozai/error": "catalog:",
     "@sozai/schema": "catalog:"
   },
   "devDependencies": {
+    "@enkaku/server": "catalog:",
     "@enkaku/transport": "catalog:"
   }
 }

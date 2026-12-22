@@ -42,13 +42,18 @@
   },
   "dependencies": {
     "@enkaku/http-serve": "catalog:",
+    "@enkaku/protocol": "catalog:",
     "@enkaku/socket": "catalog:",
     "@mokei/host-protocol": "workspace:^",
     "@sozai/async": "catalog:",
+    "@sozai/error": "catalog:",
     "@tejika/env": "catalog:",
     "@tejika/server": "catalog:"
   },
   "devDependencies": {
+    "@enkaku/client": "catalog:",
+    "@enkaku/server": "catalog:",
+    "@enkaku/transport": "catalog:",
     "@types/node": "catalog:"
   }
 }
