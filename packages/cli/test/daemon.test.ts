@@ -17,7 +17,7 @@ import {
 import { startMonitor } from '@mokei/host-monitor'
 import type * as HostNodeExports from '@mokei/host-node'
 import { createClient, runDaemon, serveHostDaemon } from '@mokei/host-node'
-import type { HostEvent } from '@mokei/host-protocol'
+import { HostErrors, type HostEvent } from '@mokei/host-protocol'
 import type * as TejikaCLIExports from '@tejika/cli'
 import { runInk } from '@tejika/cli'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -107,6 +107,32 @@ test('launch wrapper selects the composed entry', async () => {
     socketPath: params.socketPath,
     entry: fileURLToPath(new URL('../src/daemon-entry.js', import.meta.url)),
   })
+})
+
+test('proxy stops reading open input and releases the client when spawn fails', async () => {
+  const error = HostErrors.create('CONTEXT_SPAWN_FAILED', {
+    message: 'Could not start command: mokei-no-such-command',
+  })
+  const dispose = vi.fn(async () => {})
+  const cancel = vi.fn()
+  const channel = Object.assign(Promise.reject(error), {
+    readable: new ReadableStream({ start: (controller) => controller.close() }),
+    writable: new WritableStream(),
+  })
+  void channel.catch(() => {})
+  vi.mocked(runDaemon).mockResolvedValueOnce({
+    createChannel: () => channel,
+    dispose,
+  } as unknown as HostNodeExports.HostClient)
+  vi.mocked(createTransportStream).mockResolvedValueOnce({
+    readable: new ReadableStream({ cancel }),
+    writable: new WritableStream(),
+  })
+  await expect(
+    createProxyCommand().parseAsync(['mokei-no-such-command'], { from: 'user' }),
+  ).rejects.toBe(error)
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(dispose).toHaveBeenCalledOnce()
 })
 
 test('proxy and monitor select the composed entry', async () => {

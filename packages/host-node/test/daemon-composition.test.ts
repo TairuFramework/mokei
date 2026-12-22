@@ -29,6 +29,7 @@ import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vi
 
 import { runDaemon } from '../src/daemon.js'
 import { composeHandlers, serveHostDaemon } from '../src/daemon-server.js'
+import { ProxyHost } from '../src/proxy.js'
 import { createHandlers, killChildren } from '../src/server.js'
 import * as spawnModule from '../src/spawn.js'
 import { useTestTracing } from './support/otel.js'
@@ -110,6 +111,48 @@ function subscribe(client: Client<Protocol>): {
 }
 
 describe('daemon composition', () => {
+  test.each(['missing command', 'private error'])(
+    'redacts spawn failures for %s',
+    async (failure) => {
+      if (failure === 'private error') {
+        vi.spyOn(spawnModule, 'spawnContextServer').mockRejectedValueOnce(new Error('private text'))
+      }
+      await serveHostDaemon({ events: new EventEmitter<HostEvents>(), handleSignals: false })
+      const client = connect()
+      const channel = client.createChannel('spawn', {
+        param: {
+          command: 'mokei-no-such-command',
+          args: ['--token=secret'],
+          env: { TOKEN: 'hidden' },
+        },
+      })
+      await expect(channel).rejects.toMatchObject({
+        code: 'MK08',
+        data: { reason: 'CONTEXT_SPAWN_FAILED' },
+        message: 'Could not start command: mokei-no-such-command',
+      })
+      const error = await channel.catch((cause: Error) => cause)
+      expect(JSON.stringify(error)).not.toMatch(/secret|hidden|private text/)
+      expect((await client.request('info')).activeContexts).toEqual({})
+    },
+  )
+
+  test('reports the daemon spawn error through ProxyHost', async () => {
+    vi.spyOn(spawnModule, 'spawnContextServer').mockRejectedValueOnce(new Error('private text'))
+    await serveHostDaemon({ events: new EventEmitter<HostEvents>(), handleSignals: false })
+    const proxy = new ProxyHost({ client: connect() })
+    try {
+      const context = await proxy.spawn({ key: 'missing', command: 'mokei-no-such-command' })
+      await expect(context.initialize()).rejects.toMatchObject({
+        code: 'MK08',
+        data: { reason: 'CONTEXT_SPAWN_FAILED' },
+        message: 'Could not start command: mokei-no-such-command',
+      })
+    } finally {
+      await proxy.dispose()
+    }
+  })
+
   test('rejects duplicate registrations', () => {
     const info: ProcedureHandlers<Protocol>['info'] = () => ({
       activeContexts: {},

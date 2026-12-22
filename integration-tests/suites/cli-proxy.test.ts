@@ -97,6 +97,25 @@ function proxyRoundTrip(
 }
 
 describe('CLI proxy — stdio round-trip', () => {
+  test('reports a missing command and exits with input open', async () => {
+    const child = spawn(process.execPath, [CLI_BINARY, 'proxy', 'mokei-no-such-command'], {
+      cwd: CLI_CWD,
+      env: DAEMON_ENV,
+      timeout: 20_000,
+    })
+    let stderr = ''
+    child.stderr.setEncoding('utf8').on('data', (text: string) => {
+      stderr += text
+    })
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('close', resolve)
+    })
+    expect(code).not.toBeNull()
+    expect(code).not.toBe(0)
+    expect(stderr).toContain('Could not start command: mokei-no-such-command')
+  }, 25_000)
+
   test('waits for a complete response after delayed subprocess startup', async () => {
     const { stdout, hasAnsi } = await proxyRoundTrip({ jsonrpc: '2.0', id: 1 }, [
       '-e',

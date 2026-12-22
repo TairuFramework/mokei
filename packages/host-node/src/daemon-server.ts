@@ -21,7 +21,7 @@ import { tap } from '@sozai/stream'
 import { type DaemonHandle, runDaemon as tejikaRunDaemon } from '@tejika/process'
 
 import { createProxyTracing } from './proxy-tracing.js'
-import { spawnContextServer } from './spawn.js'
+import { type SpawnedContext, spawnContextServer } from './spawn.js'
 
 export type HandlersContext = {
   activeContexts: Record<string, ActiveContextInfo>
@@ -120,7 +120,15 @@ export function createHandlers({
     spawn: async (ctx) => {
       if (ctx.signal.aborted || shutdownSignal?.aborted) return
       const contextID = randomUUID()
-      const spawned = await spawnContextServer(ctx.param)
+      let spawned: SpawnedContext
+      try {
+        spawned = await spawnContextServer(ctx.param)
+      } catch (cause) {
+        throw HostErrors.create('CONTEXT_SPAWN_FAILED', {
+          cause,
+          message: `Could not start command: ${ctx.param.command}`,
+        })
+      }
       if (ctx.signal.aborted || shutdownSignal?.aborted) {
         spawned.childProcess.kill()
         return
