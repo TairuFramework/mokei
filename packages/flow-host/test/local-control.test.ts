@@ -1,4 +1,5 @@
-import { type FlowRunSnapshot, isFlowControlError } from '@mokei/flow-client'
+import { FlowControlError, type FlowRunSnapshot, isFlowControlError } from '@mokei/flow-client'
+import { HostErrors } from '@mokei/host-protocol'
 import { CodedError, isPublicError } from '@sozai/error'
 import type { FlowDefinition } from '@sozai/flow-graph'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -195,4 +196,14 @@ test('hides a private peer failure', async () => {
     message: 'Flow request failed',
     cause,
   })
+})
+
+test('keeps a flow control error from a remote host private and unchanged', async () => {
+  const { host } = await setup()
+  const { code, data } = HostErrors.params('DISCONNECTED')
+  const cause = new FlowControlError({ code, data, message: 'Lost connection' })
+  vi.spyOn(host, 'get').mockRejectedValueOnce(cause)
+  const error = await rejection(createLocalFlowControl(host).runs.get('x'))
+  expect(error).toBe(cause)
+  expect(isPublicError(error)).toBe(false)
 })

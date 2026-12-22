@@ -25,6 +25,8 @@ const hostReasons = [
 ] as const
 
 function toFlowControlError(error: unknown): FlowControlError {
+  if (error instanceof FlowControlError) return error
+
   if (isPublicError(error)) {
     const reason = hostReasons.find((reason) => HostErrors.isDirect(error, reason))
     if (reason)

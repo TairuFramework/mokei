@@ -31,8 +31,8 @@ and `FlowHostErrorDescription`.
 
 `waitForRun` resumes following a run across a daemon restart. The monitor
 now explains how to restart a daemon that lacks attachment support.
-If a command cannot start, `ProxyHost.spawn` reports `CONTEXT_SPAWN_FAILED`
-and `mokei proxy` prints the command without its arguments and exits.
+If a command cannot start, the first use of the client that `ProxyHost.spawn`
+returns rejects with `CONTEXT_SPAWN_FAILED`, and `mokei proxy` prints the command without its arguments and exits.
 
 `SessionErrors` and `TaskErrors` identify tool timeouts, cancellations and
 inactive tasks locally. Decision flows and CLI chat use typed checks so

@@ -135,6 +135,22 @@ test('proxy stops reading open input and releases the client when spawn fails', 
   expect(dispose).toHaveBeenCalledOnce()
 })
 
+test('proxy ends normally when a started server stops by itself', async () => {
+  const channel = Object.assign(Promise.reject(new Error('Context server exited')), {
+    readable: new ReadableStream({ start: (controller) => controller.close() }),
+    writable: new WritableStream(),
+  })
+  void channel.catch(() => {})
+  vi.mocked(runDaemon).mockResolvedValueOnce({
+    createChannel: () => channel,
+  } as unknown as HostNodeExports.HostClient)
+  vi.mocked(createTransportStream).mockResolvedValueOnce({
+    readable: new ReadableStream({ start: (controller) => controller.close() }),
+    writable: new WritableStream(),
+  })
+  await expect(createProxyCommand().parseAsync(['node'], { from: 'user' })).resolves.toBeDefined()
+})
+
 test('proxy and monitor select the composed entry', async () => {
   const channel = {
     readable: new ReadableStream({ start: (controller) => controller.close() }),

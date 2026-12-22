@@ -52,8 +52,8 @@ for initial reconciliation, resource shutdown, desktop policy and [flow error re
 Daemon replies carry `code` and `data.reason`. A missing trace returns `MK05` with
 reason `TRACE_NOT_FOUND`. See also the [monitor reasons](../flow-host-node/README.md#monitor-surface).
 
-If the daemon cannot start a command, `ProxyHost.spawn` rejects with `MK08` and
-reason `CONTEXT_SPAWN_FAILED`. The `mokei proxy` command prints
+If the daemon cannot start a command, the first use of the client that
+`ProxyHost.spawn` returns rejects with `MK08` and reason `CONTEXT_SPAWN_FAILED`. The `mokei proxy` command prints
 `Could not start command: <command>` and exits even when stdin stays open.
 The daemon keeps command arguments out of the reply.
 

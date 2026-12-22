@@ -17,5 +17,6 @@
     "PROMPT_UNSUPPORTED",
     "RUN_NOT_FOUND",
     "TRACE_NOT_FOUND"
-  ]
+  ],
+  "extraSources": ["monitor/src/**/*.ts", "monitor/src/**/*.tsx", "mcp-servers/*/src/**/*.ts"]
 }
