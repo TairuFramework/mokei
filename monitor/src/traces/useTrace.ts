@@ -1,4 +1,4 @@
-import type { HostEvent } from '@mokei/host-protocol'
+import { HostErrors, type HostEvent } from '@mokei/host-protocol'
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 
 import { useHostConnection } from '../host/useHostConnection.js'
@@ -166,12 +166,7 @@ export function useTrace(traceID: string | undefined): {
         dispatch({ type: 'publish', data: current })
       } catch (error: unknown) {
         if (stopped) return
-        const missing =
-          typeof error === 'object' &&
-          error != null &&
-          'code' in error &&
-          error.code === 'TRACE_NOT_FOUND'
-        if (missing) dispatch({ type: 'missing' })
+        if (HostErrors.isDirect(error, 'TRACE_NOT_FOUND')) dispatch({ type: 'missing' })
         else
           dispatch({
             type: 'failed',

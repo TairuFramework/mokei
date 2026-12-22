@@ -1,3 +1,6 @@
+import { HostErrors } from '@mokei/host-protocol'
+import { toErrorObject } from '@sozai/error'
+
 export type MonitorPipes = {
   done: Promise<void>
   dispose: () => Promise<void>
@@ -76,16 +79,15 @@ export function createMonitorFilter(
     const msg = message as BrowserMessage
     const { payload } = msg
     if (payload.prc === 'monitor.attach') {
+      const { code, message, data } = toErrorObject(
+        HostErrors.create('MONITOR_ATTACH_RESERVED', {
+          message: 'Monitor attachment is reserved for the monitor process',
+        }),
+      )
       return {
         reply: {
           header: {},
-          payload: {
-            typ: 'error',
-            rid: payload.rid,
-            code: 'FORBIDDEN',
-            msg: 'Monitor attachment is reserved for the monitor process',
-            data: {},
-          },
+          payload: { typ: 'error', rid: payload.rid, code, msg: message, data },
         },
       }
     }
