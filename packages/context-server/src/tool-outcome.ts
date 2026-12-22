@@ -8,8 +8,7 @@ import type { GenericToolDefinition } from './types.js'
 export type ToolOutcome = { result: CallToolResult } | { error: unknown }
 
 export type SettledToolOutcome =
-  | { result: CallToolResult }
-  | { error: { code: number; message: string; data?: unknown } }
+  { result: CallToolResult } | { error: { code: number; message: string; data?: unknown } }
 
 const outputValidators = new WeakMap<GenericToolDefinition, Validator<unknown>>()
 

@@ -7,12 +7,7 @@ import type {
 } from '@mokei/context-protocol'
 
 export type JSONValue =
-  | null
-  | boolean
-  | number
-  | string
-  | Array<JSONValue>
-  | { [key: string]: JSONValue }
+  null | boolean | number | string | Array<JSONValue> | { [key: string]: JSONValue }
 
 export type TaskOwner = { issuer?: string; subject: string; scopes: Array<string> }
 

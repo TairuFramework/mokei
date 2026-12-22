@@ -13,13 +13,7 @@ import {
 import { fromB64 } from '@sozai/codec'
 
 export type SkillVerificationReason =
-  | 'invalid-entry'
-  | 'limits'
-  | 'unlisted'
-  | 'response'
-  | 'size'
-  | 'digest'
-  | 'frontmatter'
+  'invalid-entry' | 'limits' | 'unlisted' | 'response' | 'size' | 'digest' | 'frontmatter'
 
 export type SkillVerificationErrorParams = {
   reason: SkillVerificationReason

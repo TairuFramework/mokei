@@ -16,8 +16,7 @@ export type ElicitFormField = {
   maxLength?: number
 }
 export type ElicitFormResult =
-  | { ok: true; fields: Array<ElicitFormField> }
-  | { ok: false; reason: string }
+  { ok: true; fields: Array<ElicitFormField> } | { ok: false; reason: string }
 
 const COMPOSITION_KEYS = ['$ref', 'allOf', 'anyOf', 'oneOf', 'not']
 

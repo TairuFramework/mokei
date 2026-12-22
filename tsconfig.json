@@ -1,9 +1,8 @@
 {
   "extends": "./tsconfig.build.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
-      "@mokei/*": ["packages/*"]
+      "@mokei/*": ["./packages/*"]
     },
     "noEmit": true
   }

@@ -3,11 +3,7 @@ import type { RPCError } from '@mokei/context-rpc'
 export const TRANSPORT_FAILURE: unique symbol = Symbol.for('dev.mokei/transport-failure')
 
 export type TransportFailureKind =
-  | 'network'
-  | 'timeout'
-  | 'auth-required'
-  | 'http'
-  | 'session-expired'
+  'network' | 'timeout' | 'auth-required' | 'http' | 'session-expired'
 
 export type TransportFailure = { kind: TransportFailureKind; status?: number }
 

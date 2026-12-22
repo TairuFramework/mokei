@@ -11,15 +11,10 @@ import { traceDisplayTitle } from '../traces/trace-summary.js'
 import { RunStateBadge } from './RunStateBadge.js'
 
 export type CancelState =
-  | { status: 'idle' }
-  | { status: 'cancelling' }
-  | { status: 'error'; error: unknown }
+  { status: 'idle' } | { status: 'cancelling' } | { status: 'error'; error: unknown }
 
 export type CancelAction =
-  | { type: 'cancel' }
-  | { type: 'clear' }
-  | { type: 'failed'; error: unknown }
-  | { type: 'finished' }
+  { type: 'cancel' } | { type: 'clear' } | { type: 'failed'; error: unknown } | { type: 'finished' }
 
 function cancelReducer(state: CancelState, action: CancelAction): CancelState {
   switch (action.type) {

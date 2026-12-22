@@ -8,8 +8,7 @@ import { type FetchLike, type FetchMiddleware, HTTPTransport } from '../src/tran
 const URL_MCP = 'https://example.test/mcp'
 
 type Connection =
-  | { type: 'failed'; error: { name: string; url: string } }
-  | { type: 'session-expired' }
+  { type: 'failed'; error: { name: string; url: string } } | { type: 'session-expired' }
 type Frame = { id?: unknown; error?: { code: number; message: string; data?: unknown } }
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {

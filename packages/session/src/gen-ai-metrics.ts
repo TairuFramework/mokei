@@ -26,11 +26,7 @@ type Instruments = {
 }
 
 export type TokenKind =
-  | 'input'
-  | 'output'
-  | 'cache_read.input'
-  | 'cache_write.input'
-  | 'reasoning.output'
+  'input' | 'output' | 'cache_read.input' | 'cache_write.input' | 'reasoning.output'
 
 const TOKEN_KINDS: Array<TokenKind> = [
   'input',

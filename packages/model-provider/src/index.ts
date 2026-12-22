@@ -101,8 +101,7 @@ export type StructuredOutputErrorParams = {
 }
 
 export type StructuredValidationResult<T> =
-  | { success: true; data: T }
-  | { success: false; error: StructuredOutputError }
+  { success: true; data: T } | { success: false; error: StructuredOutputError }
 
 export type StructuredOutputParams<S extends Schema = Schema> = {
   schema: S
@@ -171,9 +170,7 @@ export type AggregatedMessage<RawToolCall, TStructured = unknown> = {
 }
 
 export type Message<RawMessage, RawToolCall> =
-  | ClientMessage
-  | ServerMessage<RawMessage, RawToolCall>
-  | AggregatedMessage<RawToolCall>
+  ClientMessage | ServerMessage<RawMessage, RawToolCall> | AggregatedMessage<RawToolCall>
 
 export type MessagePart<RawMessagePart, RawToolCall> =
   | { type: 'text-delta'; raw: RawMessagePart; text: string; role?: string }
