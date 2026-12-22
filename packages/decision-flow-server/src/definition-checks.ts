@@ -129,6 +129,18 @@ export function checkInputNodes(definition: FlowDefinition): Array<FlowIssue> {
   return issues
 }
 
+function checkWaitNodes(definition: FlowDefinition): Array<FlowIssue> {
+  return Object.entries(definition.nodes)
+    .filter(([, node]) => isObject(node) && node.kind === 'wait')
+    .map(([id]) => ({
+      severity: 'error',
+      code: 'wait_not_supported',
+      path: ['nodes', id, 'kind'],
+      message: 'Wait nodes are not supported by the flow server.',
+      hint: 'Use an input node to pause for an answer, with a timeout for a deadline.',
+    }))
+}
+
 export type FlowCheckFailure = { readonly issues: ReadonlyArray<FlowIssue> }
 
 export type FlowCheckResult = (
@@ -189,7 +201,7 @@ export async function checkFlow(params: {
   }
   const reached = reachableFlows(raw, lookup, 'all')
   for (const [index, flow] of reached.entries()) {
-    const issues = checkInputNodes(flow)
+    const issues = [...checkInputNodes(flow), ...checkWaitNodes(flow)]
     all.push(
       ...(index === 0
         ? issues

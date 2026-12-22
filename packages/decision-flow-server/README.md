@@ -120,3 +120,10 @@ time. A deadline resumes its timeout edge. Decline or cancel ends the flow task 
 the node has a `decline: { to }` edge. The node then continues at `to` with
 `results.<node> = { declined: 'decline' | 'cancel' }`; a missing response counts as cancel.
 Inside a called flow, the edge belongs to that called flow's input node.
+
+## Wait nodes
+
+The server cannot deliver named events to a run, so `wait` nodes are refused with
+`wait_not_supported`, including in called flows. Use an `input` node to pause for an answer.
+`flowDefinitionSchema` from `@mokei/decision-flow` still describes `wait`, because a host that
+drives a graph itself can resume one.
