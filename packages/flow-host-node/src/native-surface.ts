@@ -7,6 +7,7 @@ import type {
   DesktopNotifyOptions,
   RequestedSchema,
 } from '@mokei/host-desktop'
+import { HostErrors } from '@mokei/host-protocol'
 import { raceSignal, settleAll } from '@sozai/async'
 import { createValidator, type Schema, type Validator } from '@sozai/schema'
 
@@ -17,12 +18,6 @@ import {
 } from './desktop.js'
 import { inboxItemMessage } from './inbox-message.js'
 import type { InboxSurface, SurfaceDelivery } from './surfaces.js'
-
-const QUIET_CLICK_ERRORS = new Set([
-  'InboxPromptInProgressError',
-  'DesktopPromptUnavailableError',
-  'InboxItemNotFoundError',
-])
 
 function createRequestedSchemaValidator(): Validator<RequestedSchema> {
   return createValidator<Schema, RequestedSchema>(
@@ -185,7 +180,12 @@ export function createNativeSurface(params: {
       if (
         !signal.aborted &&
         !disposal.signal.aborted &&
-        !(error instanceof Error && QUIET_CLICK_ERRORS.has(error.name))
+        !HostErrors.isDirect(
+          error,
+          'PROMPT_IN_PROGRESS',
+          'PROMPT_UNSUPPORTED',
+          'INBOX_ITEM_NOT_FOUND',
+        )
       )
         params.onError(error)
     })

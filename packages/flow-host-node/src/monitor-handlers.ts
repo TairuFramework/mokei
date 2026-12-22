@@ -1,13 +1,8 @@
-import { HandlerError, type ProcedureHandlers } from '@enkaku/server'
+import type { ProcedureHandlers } from '@enkaku/server'
 import type { MonitorProcedure, Protocol } from '@mokei/host-protocol'
+import { HostErrors } from '@mokei/host-protocol'
 
-import {
-  type MonitorAttachment,
-  MonitorAttachmentNotFoundError,
-  type MonitorConnection,
-  type MonitorPresence,
-  MonitorURLError,
-} from './monitor-presence.js'
+import type { MonitorConnection, MonitorPresence } from './monitor-presence.js'
 
 export type MonitorHandlers = Pick<ProcedureHandlers<Protocol>, MonitorProcedure>
 
@@ -15,15 +10,7 @@ export function createMonitorHandlers(presence: MonitorPresence): MonitorHandler
   return {
     'monitor.attach': async ({ param, signal, writable }) => {
       if (signal.aborted) return
-      let attachment: MonitorAttachment
-      try {
-        attachment = presence.attach(param.url)
-      } catch (error) {
-        if (error instanceof MonitorURLError) {
-          throw HandlerError.from(error, { code: 'INVALID_PARAMS', message: error.message })
-        }
-        throw error
-      }
+      const attachment = presence.attach(param.url)
       const writer = writable.getWriter()
       let finish = () => {}
       const ended = new Promise<void>((resolve) => {
@@ -44,8 +31,7 @@ export function createMonitorHandlers(presence: MonitorPresence): MonitorHandler
     'monitor.presence': async ({ param, signal, readable, writable }) => {
       if (signal.aborted) return
       if (param.attachmentID === undefined) {
-        throw new HandlerError({
-          code: 'INVALID_PARAMS',
+        throw HostErrors.create('MONITOR_ATTACHMENT_ID_REQUIRED', {
           message: 'Missing monitor attachment ID',
         })
       }
@@ -62,12 +48,6 @@ export function createMonitorHandlers(presence: MonitorPresence): MonitorHandler
         })
       } catch (error) {
         writer.releaseLock()
-        if (error instanceof MonitorAttachmentNotFoundError) {
-          throw HandlerError.from(error, {
-            code: 'MONITOR_ATTACHMENT_NOT_FOUND',
-            message: error.message,
-          })
-        }
         throw error
       }
       signal.addEventListener('abort', abort, { once: true })

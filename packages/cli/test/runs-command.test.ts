@@ -8,6 +8,7 @@ import {
   type InboxItem,
   type MemoryControl,
 } from '@mokei/flow-client'
+import { HostErrors } from '@mokei/host-protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { createRunsCommand } from '../src/commands/runs.js'
@@ -299,11 +300,12 @@ test('followRun interactive re-prompts when the answer is invalid', async () => 
   vi.spyOn(memory.control.inbox, 'answer').mockImplementation(async (id, content) => {
     calls++
     if (calls === 1) {
-      throw new FlowControlError({
-        code: 'INBOX_ANSWER_INVALID',
-        message: 'bad',
-        data: { issues: ['name is too short'] },
-      })
+      throw new FlowControlError(
+        HostErrors.params('INBOX_ANSWER_INVALID', {
+          message: 'bad',
+          data: { issues: ['name is too short'] },
+        }),
+      )
     }
     await answer(id, content)
     memory.setRun(snapshot('r1', 'completed', { result: { content: [] } }))

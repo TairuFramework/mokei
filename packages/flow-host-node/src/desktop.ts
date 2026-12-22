@@ -2,7 +2,9 @@ import type { ElicitResult } from '@mokei/context-protocol'
 import type { FlowHost, InboxItem, InboxOutcome } from '@mokei/flow-host'
 import { InboxItemNotFoundError } from '@mokei/flow-host'
 import type { DesktopElicitRequest, DesktopNotifyOptions } from '@mokei/host-desktop'
+import { HostErrors } from '@mokei/host-protocol'
 import { settleAll } from '@sozai/async'
+import { CodedError } from '@sozai/error'
 
 import type { NativeSurface } from './native-surface.js'
 import type { InboxSurface, PromptOutcome, SurfaceDelivery } from './surfaces.js'
@@ -22,17 +24,25 @@ export type FlowDesktopController = {
 }
 export type InboxPromptInProgressErrorParams = { itemID: string }
 
-export class InboxPromptInProgressError extends Error {
+export class InboxPromptInProgressError extends CodedError {
   constructor(params: InboxPromptInProgressErrorParams) {
-    super(`Inbox prompt already in progress: ${params.itemID}`)
+    super(
+      HostErrors.params('PROMPT_IN_PROGRESS', {
+        message: `Inbox prompt already in progress: ${params.itemID}`,
+      }),
+    )
     this.name = 'InboxPromptInProgressError'
   }
 }
 export type DesktopPromptUnavailableErrorParams = { itemID: string }
 
-export class DesktopPromptUnavailableError extends Error {
+export class DesktopPromptUnavailableError extends CodedError {
   constructor(params: DesktopPromptUnavailableErrorParams) {
-    super(`Desktop prompt is unavailable for inbox item: ${params.itemID}`)
+    super(
+      HostErrors.params('PROMPT_UNSUPPORTED', {
+        message: `Desktop prompt is unavailable for inbox item: ${params.itemID}`,
+      }),
+    )
     this.name = 'DesktopPromptUnavailableError'
   }
 }

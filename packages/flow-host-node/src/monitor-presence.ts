@@ -1,21 +1,35 @@
-import type { MonitorPresenceReceive, MonitorPresenceSend } from '@mokei/host-protocol'
+import {
+  HostErrors,
+  type MonitorPresenceReceive,
+  type MonitorPresenceSend,
+} from '@mokei/host-protocol'
+import { CodedError } from '@sozai/error'
 
 export const PRESENCE_REPLY_TIMEOUT_MS = 5_000
 
 export type MonitorURLErrorParams = { url: string; cause?: unknown }
 
-export class MonitorURLError extends Error {
+export class MonitorURLError extends CodedError {
   constructor(params: MonitorURLErrorParams) {
-    super(`Invalid monitor URL: ${params.url}`, params)
+    super(
+      HostErrors.params('MONITOR_URL_INVALID', {
+        ...params,
+        message: `Invalid monitor URL: ${params.url}`,
+      }),
+    )
     this.name = 'MonitorURLError'
   }
 }
 
 export type MonitorAttachmentNotFoundErrorParams = { attachmentID: string }
 
-export class MonitorAttachmentNotFoundError extends Error {
+export class MonitorAttachmentNotFoundError extends CodedError {
   constructor(params: MonitorAttachmentNotFoundErrorParams) {
-    super(`Monitor attachment not found: ${params.attachmentID}`)
+    super(
+      HostErrors.params('MONITOR_ATTACHMENT_NOT_FOUND', {
+        message: `Monitor attachment not found: ${params.attachmentID}`,
+      }),
+    )
     this.name = 'MonitorAttachmentNotFoundError'
   }
 }

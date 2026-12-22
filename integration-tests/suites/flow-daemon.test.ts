@@ -101,7 +101,8 @@ test('restores approval and launches the sibling tool exactly once', async () =>
     await expect(
       second.request('inbox.answer', { timeout: 10_000, param: { id: item.id } }),
     ).rejects.toMatchObject({
-      code: 'INBOX_ITEM_NOT_FOUND',
+      code: 'MK05',
+      data: { reason: 'INBOX_ITEM_NOT_FOUND' },
     })
     await fixture.stop()
     expect(fixture.siblingRecords().filter((record) => record.type === 'echo')).toEqual([
@@ -122,7 +123,8 @@ test('invalid flow configuration preserves proxy echo and shared monitor state',
       flowService: { state: 'failed', error: { type: 'FlowConfigError' } },
     })
     await expect(first.request('runs.list', { timeout: 10_000, param: {} })).rejects.toMatchObject({
-      code: 'FLOW_UNAVAILABLE',
+      code: 'MK08',
+      data: { reason: 'FLOW_UNAVAILABLE' },
     })
     const proxy = new ProxyHost({ client: first })
     try {

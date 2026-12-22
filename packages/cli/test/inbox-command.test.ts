@@ -7,6 +7,7 @@ import {
   type InboxItem,
   type MemoryControl,
 } from '@mokei/flow-client'
+import { HostErrors } from '@mokei/host-protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { createInboxCommand } from '../src/commands/inbox.js'
@@ -191,11 +192,12 @@ test('answer --value invalid reports the issues and exits 1', async () => {
   const { memory } = connect()
   memory.addItem(inputItem('i1'))
   vi.spyOn(memory.control.inbox, 'answer').mockRejectedValue(
-    new FlowControlError({
-      code: 'INBOX_ANSWER_INVALID',
-      message: 'Invalid answer',
-      data: { issues: ['name: required'] },
-    }),
+    new FlowControlError(
+      HostErrors.params('INBOX_ANSWER_INVALID', {
+        message: 'Invalid answer',
+        data: { issues: ['name: required'] },
+      }),
+    ),
   )
   await run('answer', 'i1', '--value', '{}', '-s', SOCKET)
   expect(process.exitCode).toBe(1)
@@ -280,11 +282,12 @@ test('INBOX_ANSWER_INVALID shows the issues and prompts again', async () => {
   memory.addItem(inputItem('i1'))
   const spy = vi.spyOn(memory.control.inbox, 'answer')
   spy.mockRejectedValueOnce(
-    new FlowControlError({
-      code: 'INBOX_ANSWER_INVALID',
-      message: 'Invalid answer',
-      data: { issues: ['name: too short'] },
-    }),
+    new FlowControlError(
+      HostErrors.params('INBOX_ANSWER_INVALID', {
+        message: 'Invalid answer',
+        data: { issues: ['name: too short'] },
+      }),
+    ),
   )
   await run('answer', 'i1', '-s', SOCKET)
   expect(promptForm).toHaveBeenCalledTimes(2)
@@ -359,10 +362,11 @@ test('PROMPT_UNSUPPORTED exits 1 with the message', async () => {
   const { memory } = connect(
     createMemoryControl({
       prompt: async () => {
-        throw new FlowControlError({
-          code: 'PROMPT_UNSUPPORTED',
-          message: 'The desktop cannot render this prompt',
-        })
+        throw new FlowControlError(
+          HostErrors.params('PROMPT_UNSUPPORTED', {
+            message: 'The desktop cannot render this prompt',
+          }),
+        )
       },
     }),
   )

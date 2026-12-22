@@ -55,11 +55,11 @@ function setup(endReadable = false) {
   return { client, presence }
 }
 
-test('attach rejects invalid URLs with INVALID_PARAMS', async () => {
+test('attach rejects invalid URLs with MONITOR_URL_INVALID', async () => {
   const { client, presence } = setup()
   await expect(
     client.createStream('monitor.attach', { param: { url: 'http://localhost:4000/' } }),
-  ).rejects.toMatchObject({ code: 'INVALID_PARAMS' })
+  ).rejects.toMatchObject({ code: 'MK02', data: { reason: 'MONITOR_URL_INVALID' } })
   expect(presence.currentURL()).toBeUndefined()
 })
 
@@ -79,10 +79,11 @@ test('attach emits attached and keeps registration until abort', async () => {
   await vi.waitFor(() => expect(presence.currentURL()).toBeUndefined())
 })
 
-test('presence rejects a missing attachment ID with INVALID_PARAMS', async () => {
+test('presence rejects a missing attachment ID with MONITOR_ATTACHMENT_ID_REQUIRED', async () => {
   const { client, presence } = setup()
   await expect(client.createChannel('monitor.presence', { param: {} })).rejects.toMatchObject({
-    code: 'INVALID_PARAMS',
+    code: 'MK02',
+    data: { reason: 'MONITOR_ATTACHMENT_ID_REQUIRED' },
     message: 'Missing monitor attachment ID',
   })
   expect(presence.tabs()).toEqual([])
@@ -92,7 +93,7 @@ test('presence rejects unknown attachments', async () => {
   const { client } = setup()
   await expect(
     client.createChannel('monitor.presence', { param: { attachmentID: 'missing' } }),
-  ).rejects.toMatchObject({ code: 'MONITOR_ATTACHMENT_NOT_FOUND' })
+  ).rejects.toMatchObject({ code: 'MK05', data: { reason: 'MONITOR_ATTACHMENT_NOT_FOUND' } })
 })
 
 test('presence forwards state, ping and pong and disconnects on abort', async () => {

@@ -1,6 +1,7 @@
 import { createTool, type Schema, type ServerConfig } from '@mokei/context-server'
+import { HostErrors } from '@mokei/host-protocol'
 
-import { isFlowControlError } from './errors.js'
+import { type FlowControlErrorReason, isFlowControlError } from './errors.js'
 import type { FlowControl, PendingItem, RunStatus } from './types.js'
 import { isActionable, runStatus, waitForRun } from './wait.js'
 
@@ -32,16 +33,19 @@ function success(data: Record<string, unknown>, text?: string): CallToolResult {
   }
 }
 
-function failure(message: string, code?: string): CallToolResult {
+function failure(message: string, reason?: FlowControlErrorReason): CallToolResult {
   return {
-    content: [{ type: 'text', text: code == null ? message : `${code}: ${message}` }],
-    structuredContent: code == null ? { error: message } : { code, error: message },
+    content: [{ type: 'text', text: reason == null ? message : `${reason}: ${message}` }],
+    structuredContent:
+      reason == null
+        ? { error: message }
+        : { code: HostErrors.params(reason, { message }).code, reason, error: message },
     isError: true,
   }
 }
 
 function toFailure(error: unknown): CallToolResult {
-  if (isFlowControlError(error)) return failure(error.message, error.code)
+  if (isFlowControlError(error)) return failure(error.message, error.reason)
   const message = error instanceof Error ? error.message : String(error)
   return failure(message, 'INTERNAL_ERROR')
 }
@@ -270,18 +274,18 @@ export function createFlowControlServer(
             return failure(`Prompt for item ${id} was cancelled; the item stays pending`)
           }
           if (isFlowControlError(error)) {
-            switch (error.code) {
+            switch (error.reason) {
               case 'INBOX_ITEM_NOT_FOUND':
-                return failure(`Item ${id} was settled elsewhere`, error.code)
+                return failure(`Item ${id} was settled elsewhere`, error.reason)
               case 'PROMPT_IN_PROGRESS':
                 return failure(
                   `Another caller already owns the prompt for item ${id}; the item stays pending`,
-                  error.code,
+                  error.reason,
                 )
               case 'PROMPT_UNSUPPORTED':
                 return failure(
                   `The desktop cannot render the prompt for item ${id}; the item stays pending`,
-                  error.code,
+                  error.reason,
                 )
             }
           }

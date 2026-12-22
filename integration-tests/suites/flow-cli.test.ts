@@ -329,7 +329,7 @@ describe('flows mcp over stdio', () => {
     const late = await mcp.call('answer_input', { id, value: { value: 'late' } })
     expect(late.isError).toBe(true)
     expect(late.content[0]?.text).toMatch(/^INBOX_ITEM_NOT_FOUND: /)
-    expect(late.structuredContent).toMatchObject({ code: 'INBOX_ITEM_NOT_FOUND' })
+    expect(late.structuredContent).toMatchObject({ code: 'MK05', reason: 'INBOX_ITEM_NOT_FOUND' })
   })
 
   test('wait_flow times out on a working run', async () => {

@@ -1,6 +1,8 @@
+import { HostErrors } from '@mokei/host-protocol'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
+  FlowControlError,
   type FlowRunSnapshot,
   hasChanged,
   type InboxItem,
@@ -440,4 +442,17 @@ describe('waitForRun', () => {
       waitForRun(memory.control, 'missing', { until: isCompleted, timeoutMs: 5 }),
     ).rejects.toSatisfy((error) => isFlowControlError(error, 'RUN_NOT_FOUND'))
   })
+})
+
+test('retries a disconnected read', async () => {
+  const memory = createMemoryControl()
+  memory.setRun(snapshot('completed'))
+  vi.spyOn(memory.control.runs, 'get').mockRejectedValueOnce(
+    new FlowControlError(
+      HostErrors.params('DISCONNECTED', { message: 'Lost connection to the flow daemon' }),
+    ),
+  )
+  await expect(
+    waitForRun(memory.control, 'run-1', { until: isCompleted, timeoutMs: 5000 }),
+  ).resolves.toMatchObject({ timedOut: false, status: { state: 'completed' } })
 })

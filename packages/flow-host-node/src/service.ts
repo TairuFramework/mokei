@@ -4,8 +4,10 @@ import type { FlowHost, TraceStore } from '@mokei/flow-host'
 import { createFlowHost, RegisteredFlowError } from '@mokei/flow-host'
 import { NodeContextHost } from '@mokei/host-node'
 import type { FlowServiceStatus, HostEvent } from '@mokei/host-protocol'
+import { HostErrors } from '@mokei/host-protocol'
 import { NodeSession } from '@mokei/session-node'
 import { lazy } from '@sozai/async'
+import { CodedError } from '@sozai/error'
 
 import { FlowConfigError, loadFlowConfig } from './config.js'
 import type { FlowDesktopAdapter, FlowDesktopController } from './desktop.js'
@@ -47,11 +49,16 @@ export type FlowServiceUnavailableErrorParams = {
   stopping?: boolean
 }
 
-export class FlowServiceUnavailableError extends Error {
+export class FlowServiceUnavailableError extends CodedError {
   #status: FlowServiceStatus
 
   constructor(params: FlowServiceUnavailableErrorParams) {
-    super(params.stopping ? 'Flow service is shutting down' : 'Flow service is unavailable')
+    super(
+      HostErrors.params('FLOW_UNAVAILABLE', {
+        message: params.stopping ? 'Flow service is shutting down' : 'Flow service is unavailable',
+        data: { status: structuredClone(params.status) },
+      }),
+    )
     this.name = 'FlowServiceUnavailableError'
     this.#status = structuredClone(params.status)
   }

@@ -195,7 +195,10 @@ test('failed flow initialization preserves info, events and proxy handlers', asy
         flowService: { state: 'failed', error: { type: 'FlowConfigError' } },
       })
     })
-    await expect(client.request('flows.list')).rejects.toMatchObject({ code: 'FLOW_UNAVAILABLE' })
+    await expect(client.request('flows.list')).rejects.toMatchObject({
+      code: 'MK08',
+      data: { reason: 'FLOW_UNAVAILABLE' },
+    })
     const proxy = client.createChannel('spawn', {
       param: {
         command: process.execPath,

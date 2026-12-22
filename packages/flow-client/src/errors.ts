@@ -1,4 +1,7 @@
-export const FLOW_CONTROL_ERROR_CODES = [
+import { HostErrors } from '@mokei/host-protocol'
+import { CodedError, type CodedErrorParams } from '@sozai/error'
+
+export const FLOW_CONTROL_ERROR_REASONS = [
   'FLOW_UNAVAILABLE',
   'FLOW_INVALID',
   'FLOW_NOT_FOUND',
@@ -11,38 +14,24 @@ export const FLOW_CONTROL_ERROR_CODES = [
   'DISCONNECTED',
 ] as const
 
-export type FlowControlErrorCode = (typeof FLOW_CONTROL_ERROR_CODES)[number]
+export type FlowControlErrorReason = (typeof FLOW_CONTROL_ERROR_REASONS)[number]
 
-export type FlowControlErrorParams = {
-  code: FlowControlErrorCode
-  message: string
-  data?: Record<string, unknown>
-  cause?: unknown
-}
-
-export class FlowControlError extends Error {
-  #code: FlowControlErrorCode
-  #data?: Record<string, unknown>
-
-  constructor(params: FlowControlErrorParams) {
-    super(params.message, params.cause === undefined ? undefined : { cause: params.cause })
+export class FlowControlError extends CodedError {
+  constructor(params: CodedErrorParams) {
+    super(params)
+    if (!HostErrors.isDirect(this, ...FLOW_CONTROL_ERROR_REASONS))
+      throw new TypeError('Invalid flow control error')
     this.name = 'FlowControlError'
-    this.#code = params.code
-    this.#data = params.data
   }
 
-  get code(): FlowControlErrorCode {
-    return this.#code
-  }
-
-  get data(): Record<string, unknown> | undefined {
-    return this.#data
+  override get reason(): FlowControlErrorReason {
+    return super.reason as FlowControlErrorReason
   }
 }
 
 export function isFlowControlError(
   error: unknown,
-  code?: FlowControlErrorCode,
+  reason?: FlowControlErrorReason,
 ): error is FlowControlError {
-  return error instanceof FlowControlError && (code === undefined || error.code === code)
+  return error instanceof FlowControlError && (reason === undefined || error.reason === reason)
 }

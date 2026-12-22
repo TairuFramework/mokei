@@ -4,10 +4,11 @@ import {
   FlowControlError,
   type FlowEvent,
   type FlowSubscription,
-  isFlowControlError,
 } from '@mokei/flow-client'
+import { HostErrors } from '@mokei/host-protocol'
+import { isPublicError } from '@sozai/error'
 
-import { describeFlowHostError, InboxItemNotFoundError, RunNotFoundError } from './errors.js'
+import { InboxItemNotFoundError, RunNotFoundError } from './errors.js'
 import type { FlowHost, StartRunParams } from './types.js'
 
 export type LocalFlowControlExtras = {
@@ -15,17 +16,25 @@ export type LocalFlowControlExtras = {
   prompt?: FlowControl['inbox']['prompt']
 }
 
+const hostReasons = [
+  'FLOW_NOT_FOUND',
+  'FLOW_INVALID',
+  'RUN_NOT_FOUND',
+  'INBOX_ITEM_NOT_FOUND',
+  'INBOX_ANSWER_INVALID',
+] as const
+
 function toFlowControlError(error: unknown): FlowControlError {
-  if (isFlowControlError(error)) return error
-  const description = describeFlowHostError(error)
-  if (description != null) {
-    return new FlowControlError({ ...description, cause: error })
+  if (isPublicError(error)) {
+    const reason = hostReasons.find((reason) => HostErrors.isDirect(error, reason))
+    if (reason)
+      return new FlowControlError(
+        HostErrors.params(reason, { message: error.message, data: error.data, cause: error }),
+      )
   }
-  return new FlowControlError({
-    code: 'INTERNAL_ERROR',
-    message: 'Flow request failed',
-    cause: error,
-  })
+  return new FlowControlError(
+    HostErrors.params('INTERNAL_ERROR', { message: 'Flow request failed', cause: error }),
+  )
 }
 
 async function call<T>(work: () => T | Promise<T>): Promise<T> {
