@@ -486,24 +486,52 @@ test('a checkpoint rejected after client cancellation stops quietly', async () =
   await expect(h.drive()).resolves.not.toMatchObject({ isError: true })
 })
 
-test('a failed status write fails the run with a flow status RPC error', async () => {
-  const h = harness()
-  h.handle.setStatus = async () => {
-    throw new Error('store failure')
-  }
-  await expect(h.drive()).rejects.toMatchObject({
-    code: -32603,
-    message: 'Flow status update failed',
-  })
-})
+for (const [method, message] of [
+  ['setStatus', 'Flow status update failed'],
+  ['checkpoint', 'Flow checkpoint failed'],
+] as const) {
+  test.each(['store failure', 'Task is no longer active'])(
+    `${method} reports an RPC error for %s`,
+    async (text) => {
+      const h = harness()
+      const error = new Error(text)
+      h.handle[method] = async () => {
+        throw error
+      }
+      const run = h.drive()
+      await expect(run).rejects.toBeInstanceOf(RPCError)
+      await expect(run).rejects.toMatchObject({ code: -32603, message, cause: error })
+    },
+  )
 
-test('a terminal status write stops the run quietly', async () => {
-  const h = harness()
-  h.handle.setStatus = async () => {
-    throw new Error('Task is no longer active')
-  }
-  await expect(h.drive()).resolves.toEqual({ content: [] })
-})
+  test(`${method} on a completed task stops the run quietly`, async () => {
+    const manager = createTaskManager({ store: createMemoryTaskStore() })
+    try {
+      const h = harness()
+      const finished = Promise.withResolvers<TaskHandle>()
+      const created = await manager.create({
+        toolName: 'flow',
+        tool: {
+          description: 'Flow',
+          inputSchema: { type: 'object' },
+          handler: () => ({ content: [] }),
+        },
+        clientCapabilities: {},
+        work: async (handle) => {
+          finished.resolve(handle)
+          return { content: [] }
+        },
+      })
+      const handle = await finished.promise
+      await expect.poll(async () => (await manager.get(created.taskId)).status).toBe('completed')
+      if (method === 'setStatus') h.handle.setStatus = handle.setStatus
+      else h.handle.checkpoint = handle.checkpoint
+      await expect(h.drive()).resolves.toEqual({ content: [] })
+    } finally {
+      await manager.dispose()
+    }
+  })
+}
 
 test('a failed sibling wait resumes the tool as a failed task', async () => {
   const h = harness({

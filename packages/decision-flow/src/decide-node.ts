@@ -27,6 +27,7 @@ import type { Schema } from '@sozai/schema'
 
 import { checkDecide, decideTargets } from './check-decide.js'
 import { describeDecisionError, errorTypeOf, retryableDecision } from './decide-error.js'
+import { InvalidDecisionStateError } from './invalid-decision-state-error.js'
 import { decideResultSchema } from './result-schema.js'
 
 const SEMCONV_SCHEMA_URL = 'https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev'
@@ -86,19 +87,6 @@ export type DecideNode = {
   default: string
   onError?: string
   retry?: FlowRetryPolicy
-}
-
-export class InvalidDecisionStateError extends Error {
-  #code = 'invalid_state'
-
-  constructor() {
-    super('Decision state must be a string, object, or array.')
-    this.name = 'InvalidDecisionStateError'
-  }
-
-  get code(): string {
-    return this.#code
-  }
 }
 
 export function decideKind(params: { client: Predictor }): NodeKind<DecideNode> {

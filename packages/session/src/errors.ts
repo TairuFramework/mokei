@@ -1,11 +1,18 @@
-export class ToolCallTimeoutError extends Error {
+import { CodedError } from '@sozai/error'
+
+import { SessionErrors } from './error-registry.js'
+
+export class ToolCallTimeoutError extends CodedError {
   #toolName: string
   #timeoutMs: number
 
   constructor(params: ToolCallTimeoutErrorParams) {
-    super(`tool "${params.toolName}" timed out after ${params.timeoutMs}ms`, {
-      cause: params.cause,
-    })
+    super(
+      SessionErrors.params('TOOL_CALL_TIMEOUT', {
+        ...params,
+        message: `tool "${params.toolName}" timed out after ${params.timeoutMs}ms`,
+      }),
+    )
     this.name = 'ToolCallTimeoutError'
     this.#toolName = params.toolName
     this.#timeoutMs = params.timeoutMs
@@ -21,11 +28,16 @@ export class ToolCallTimeoutError extends Error {
 }
 export type ToolCallTimeoutErrorParams = { toolName: string; timeoutMs: number; cause?: unknown }
 
-export class ToolCallCancelledError extends Error {
+export class ToolCallCancelledError extends CodedError {
   #toolName: string
 
   constructor(params: ToolCallCancelledErrorParams) {
-    super(`tool "${params.toolName}" cancelled by user`, { cause: params.cause })
+    super(
+      SessionErrors.params('TOOL_CALL_CANCELLED', {
+        ...params,
+        message: `tool "${params.toolName}" cancelled by user`,
+      }),
+    )
     this.name = 'ToolCallCancelledError'
     this.#toolName = params.toolName
   }
