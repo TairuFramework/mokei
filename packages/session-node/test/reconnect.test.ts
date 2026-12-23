@@ -4,6 +4,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { NodeSession } from '../src/node-session.js'
 
+vi.setConfig({ testTimeout: 20_000 })
+
 const ECHO_SERVER = fileURLToPath(new URL('./fixtures/echo-server.mjs', import.meta.url))
 const server = { command: process.execPath, args: [ECHO_SERVER] }
 

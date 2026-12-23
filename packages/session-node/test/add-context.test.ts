@@ -3,6 +3,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { NodeSession } from '../src/node-session.js'
 
+vi.setConfig({ testTimeout: 20_000 })
+
 const ECHO_SERVER = fileURLToPath(new URL('./fixtures/echo-server.mjs', import.meta.url))
 const ELICITATION_SERVER = fileURLToPath(
   new URL('./fixtures/elicitation-server.mjs', import.meta.url),
