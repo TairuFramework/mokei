@@ -23,6 +23,9 @@
 '@mokei/http-server': minor
 '@mokei/session': minor
 '@mokei/session-node': minor
+'@mokei/mcp-fetch': minor
+'@mokei/mcp-sqlite': minor
+'@mokei/mcp-system-one': minor
 'mokei': minor
 ---
 
