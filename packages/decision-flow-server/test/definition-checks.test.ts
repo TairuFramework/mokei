@@ -349,6 +349,38 @@ test('reports callee input issues with a flows prefix', async () => {
   )
 })
 
+const waitNodes = {
+  review: {
+    kind: 'wait',
+    on: { approved: { to: 'done' } },
+    prompt: { value: 'Review this change' },
+    timeout: { afterMs: 1000, to: 'done' },
+  },
+  done: end,
+} as const
+
+test('refuses a wait node', async () => {
+  const checked = await check(definition(waitNodes))
+  expect(checked.issues).toMatchObject([
+    { code: 'wait_not_supported', severity: 'error', path: ['nodes', 'review', 'kind'] },
+  ])
+})
+
+test('refuses a wait node in a called flow', async () => {
+  const waiting = { ...definition(waitNodes), id: 'waiting' }
+  const checked = await check(
+    definition({ call: { kind: 'call', flow: 'waiting', version: 1, next: 'done' }, done: end }),
+    [waiting],
+  )
+  expect(checked.issues).toMatchObject([
+    {
+      code: 'wait_not_supported',
+      severity: 'error',
+      path: ['flows', 'waiting', 1, 'nodes', 'review', 'kind'],
+    },
+  ])
+})
+
 test('warns input_without_elicitation for a callee input node', async () => {
   const valid = {
     ...callee,

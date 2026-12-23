@@ -2888,6 +2888,440 @@ exports[`createDecisionFlowGraph > provides the default retry policy and compose
                 ],
               },
             },
+            "description": "wait node",
+            "examples": [
+              {
+                "kind": "wait",
+              },
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/definitions/value",
+                "description": "value",
+              },
+              "description": {
+                "description": "Human-readable purpose",
+                "type": "string",
+              },
+              "kind": {
+                "const": "wait",
+                "description": "Node kind",
+              },
+              "on": {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "schema": {
+                      "description": "schema",
+                      "type": "object",
+                    },
+                    "to": {
+                      "description": "Node ID or label",
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "to",
+                  ],
+                  "type": "object",
+                },
+                "description": "on",
+                "minProperties": 1,
+                "propertyNames": {
+                  "description": "Safe path segment",
+                  "not": {
+                    "enum": [
+                      "__proto__",
+                      "constructor",
+                      "prototype",
+                    ],
+                  },
+                  "type": "string",
+                },
+                "type": "object",
+              },
+              "prompt": {
+                "$ref": "#/definitions/value",
+                "description": "value",
+              },
+              "timeout": {
+                "additionalProperties": false,
+                "description": "timeout",
+                "properties": {
+                  "afterMs": {
+                    "description": "afterMs",
+                    "maximum": 2147483647,
+                    "minimum": 1000,
+                    "type": "integer",
+                  },
+                  "to": {
+                    "description": "Node ID or label",
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "afterMs",
+                  "to",
+                ],
+                "type": "object",
+              },
+            },
+            "required": [
+              "kind",
+              "on",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "definitions": {
+              "filter": {
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "is": {
+                        "additionalProperties": false,
+                        "description": "is",
+                        "minProperties": 1,
+                        "properties": {
+                          "contains": {
+                            "description": "contains",
+                            "type": "string",
+                          },
+                          "equalTo": {
+                            "allOf": [
+                              {
+                                "$ref": "#/definitions/json",
+                              },
+                              {
+                                "not": {
+                                  "type": "null",
+                                },
+                              },
+                            ],
+                            "description": "equalTo",
+                          },
+                          "greaterThan": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                              },
+                              {
+                                "type": "string",
+                              },
+                            ],
+                            "description": "greaterThan",
+                          },
+                          "greaterThanOrEqualTo": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                              },
+                              {
+                                "type": "string",
+                              },
+                            ],
+                            "description": "greaterThanOrEqualTo",
+                          },
+                          "in": {
+                            "description": "in",
+                            "items": {
+                              "$ref": "#/definitions/json",
+                            },
+                            "minItems": 1,
+                            "type": "array",
+                          },
+                          "includesAll": {
+                            "description": "includesAll",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                },
+                                {
+                                  "type": "number",
+                                },
+                              ],
+                            },
+                            "minItems": 1,
+                            "type": "array",
+                          },
+                          "includesAny": {
+                            "description": "includesAny",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                },
+                                {
+                                  "type": "number",
+                                },
+                              ],
+                            },
+                            "minItems": 1,
+                            "type": "array",
+                          },
+                          "isNull": {
+                            "description": "isNull",
+                            "type": "boolean",
+                          },
+                          "lessThan": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                              },
+                              {
+                                "type": "string",
+                              },
+                            ],
+                            "description": "lessThan",
+                          },
+                          "lessThanOrEqualTo": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                              },
+                              {
+                                "type": "string",
+                              },
+                            ],
+                            "description": "lessThanOrEqualTo",
+                          },
+                          "notEqualTo": {
+                            "allOf": [
+                              {
+                                "$ref": "#/definitions/json",
+                              },
+                              {
+                                "not": {
+                                  "type": "null",
+                                },
+                              },
+                            ],
+                            "description": "notEqualTo",
+                          },
+                          "notIn": {
+                            "description": "notIn",
+                            "items": {
+                              "$ref": "#/definitions/json",
+                            },
+                            "minItems": 1,
+                            "type": "array",
+                          },
+                          "presence": {
+                            "description": "presence",
+                            "enum": [
+                              "null",
+                              "nonNull",
+                              "empty",
+                              "nonEmpty",
+                              "nullOrEmpty",
+                            ],
+                          },
+                        },
+                        "type": "object",
+                      },
+                      "path": {
+                        "description": "Scope-rooted path",
+                        "examples": [
+                          [
+                            "state",
+                            "count",
+                          ],
+                        ],
+                        "items": {
+                          "description": "Safe path segment",
+                          "not": {
+                            "enum": [
+                              "__proto__",
+                              "constructor",
+                              "prototype",
+                            ],
+                          },
+                          "type": "string",
+                        },
+                        "minItems": 1,
+                        "type": "array",
+                      },
+                    },
+                    "required": [
+                      "path",
+                      "is",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "and": {
+                        "description": "and",
+                        "items": {
+                          "$ref": "#/definitions/filter",
+                        },
+                        "minItems": 1,
+                        "type": "array",
+                      },
+                    },
+                    "required": [
+                      "and",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "or": {
+                        "description": "or",
+                        "items": {
+                          "$ref": "#/definitions/filter",
+                        },
+                        "minItems": 1,
+                        "type": "array",
+                      },
+                    },
+                    "required": [
+                      "or",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "not": {
+                        "$ref": "#/definitions/filter",
+                        "description": "not",
+                      },
+                    },
+                    "required": [
+                      "not",
+                    ],
+                    "type": "object",
+                  },
+                ],
+              },
+              "json": {
+                "anyOf": [
+                  {
+                    "type": "null",
+                  },
+                  {
+                    "type": "boolean",
+                  },
+                  {
+                    "type": "number",
+                  },
+                  {
+                    "type": "string",
+                  },
+                  {
+                    "items": {
+                      "$ref": "#/definitions/json",
+                    },
+                    "type": "array",
+                  },
+                  {
+                    "additionalProperties": {
+                      "$ref": "#/definitions/json",
+                    },
+                    "type": "object",
+                  },
+                ],
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "ref": {
+                        "description": "Scope-rooted path",
+                        "examples": [
+                          [
+                            "state",
+                            "count",
+                          ],
+                        ],
+                        "items": {
+                          "description": "Safe path segment",
+                          "not": {
+                            "enum": [
+                              "__proto__",
+                              "constructor",
+                              "prototype",
+                            ],
+                          },
+                          "type": "string",
+                        },
+                        "minItems": 1,
+                        "type": "array",
+                      },
+                    },
+                    "required": [
+                      "ref",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "value": {
+                        "$ref": "#/definitions/json",
+                        "description": "value",
+                      },
+                    },
+                    "required": [
+                      "value",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "object": {
+                        "additionalProperties": {
+                          "$ref": "#/definitions/value",
+                        },
+                        "description": "object",
+                        "propertyNames": {
+                          "description": "Safe path segment",
+                          "not": {
+                            "enum": [
+                              "__proto__",
+                              "constructor",
+                              "prototype",
+                            ],
+                          },
+                          "type": "string",
+                        },
+                        "type": "object",
+                      },
+                    },
+                    "required": [
+                      "object",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "array": {
+                        "description": "array",
+                        "items": {
+                          "$ref": "#/definitions/value",
+                        },
+                        "type": "array",
+                      },
+                    },
+                    "required": [
+                      "array",
+                    ],
+                    "type": "object",
+                  },
+                ],
+              },
+            },
             "description": "end node",
             "examples": [
               {

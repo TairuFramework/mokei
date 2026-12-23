@@ -137,6 +137,30 @@ test('invalid run_flow returns formatted issues before approval or task creation
   await expect(client.tasks.get('unknown-task')).rejects.toThrow()
 })
 
+const waiting: FlowDefinition = {
+  ...flow(),
+  start: 'review',
+  nodes: {
+    review: { kind: 'wait', on: { approved: { to: 'done' } } },
+    done: { kind: 'end', outcome: 'done' },
+  },
+}
+
+test('run_flow refuses a wait node before approval or task creation', async () => {
+  const { client, create, approval } = await setup({ approval: () => ({ tools: [] }) })
+  const result = await client.callTool({ name: 'run_flow', arguments: { definition: waiting } })
+  expect(result).toMatchObject({
+    isError: true,
+    content: [{ type: 'text', text: expect.stringContaining('wait_not_supported') }],
+  })
+  expect(create).not.toHaveBeenCalled()
+  expect(approval).not.toHaveBeenCalled()
+})
+
+test('construction rejects a registered flow with a wait node', async () => {
+  await expect(setup({ flows: [waiting] })).rejects.toThrow('wait_not_supported')
+})
+
 test.each([
   ['invalid', 'bad', 'Invalid flow depth'],
   ['negative', -1, 'Invalid flow depth'],

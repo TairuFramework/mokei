@@ -298,8 +298,8 @@ catalogs:
       specifier: ^0.1.7
       version: 0.1.7
     '@sozai/flow-graph':
-      specifier: ^0.3.1
-      version: 0.3.1
+      specifier: ^0.3.2
+      version: 0.3.2
     '@sozai/generator':
       specifier: ^0.2.3
       version: 0.2.3
@@ -325,8 +325,8 @@ catalogs:
       specifier: ^0.1.1
       version: 0.1.1
     '@sozai/schema':
-      specifier: ^0.1.6
-      version: 0.1.7
+      specifier: ^0.1.9
+      version: 0.1.9
     '@sozai/stream':
       specifier: ^0.2.2
       version: 0.2.2
@@ -650,13 +650,13 @@ importers:
         version: 0.4.6
       '@sozai/flow-graph':
         specifier: 'catalog:'
-        version: 0.3.1(@logtape/logtape@2.4.3)
+        version: 0.3.2(@logtape/logtape@2.4.3)
       '@sozai/generator':
         specifier: 'catalog:'
         version: 0.2.3
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@tejika/env':
         specifier: 'catalog:'
         version: 0.5.3
@@ -743,7 +743,7 @@ importers:
     devDependencies:
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -807,7 +807,7 @@ importers:
         version: link:../packages/context-protocol
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@tanstack/router-devtools':
         specifier: 'catalog:'
         version: 1.167.5(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@tanstack/router-core@1.172.0)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -840,7 +840,7 @@ importers:
         version: 17.15.0
       jsdom:
         specifier: 'catalog:'
-        version: 31.1.0(@noble/hashes@2.4.0)
+        version: 31.1.0(@noble/hashes@2.5.0)
       postcss:
         specifier: 'catalog:'
         version: 8.5.34
@@ -858,7 +858,7 @@ importers:
         version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.4.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/anthropic-provider:
     dependencies:
@@ -870,7 +870,7 @@ importers:
         version: link:../model-provider
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       eventsource-parser:
         specifier: 'catalog:'
         version: 4.1.3
@@ -880,7 +880,7 @@ importers:
     devDependencies:
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.4.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/app-node:
     dependencies:
@@ -934,7 +934,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@tejika/db':
         specifier: 'catalog:'
         version: 0.5.0(@logtape/logtape@2.4.3)
@@ -1071,7 +1071,7 @@ importers:
         version: 4.0.0(@types/react@19.3.3)
       jsdom:
         specifier: 'catalog:'
-        version: 31.1.0(@noble/hashes@2.4.0)
+        version: 31.1.0(@noble/hashes@2.5.0)
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
@@ -1080,7 +1080,7 @@ importers:
         version: 7.1.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.4.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/context-client:
     dependencies:
@@ -1113,7 +1113,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@sozai/stream':
         specifier: 'catalog:'
         version: 0.2.2
@@ -1135,7 +1135,7 @@ importers:
     dependencies:
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
 
   packages/context-rpc:
     dependencies:
@@ -1153,7 +1153,7 @@ importers:
         version: 0.1.7(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
 
   packages/context-server:
     dependencies:
@@ -1177,7 +1177,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@opentelemetry/api':
         specifier: ^1.10.0
@@ -1221,13 +1221,13 @@ importers:
         version: 0.4.6
       '@sozai/flow-graph':
         specifier: 'catalog:'
-        version: 0.3.1(@logtape/logtape@2.4.3)
+        version: 0.3.2(@logtape/logtape@2.4.3)
       '@sozai/otel':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@opentelemetry/sdk-metrics':
         specifier: 'catalog:'
@@ -1273,10 +1273,10 @@ importers:
         version: 0.4.6
       '@sozai/flow-graph':
         specifier: 'catalog:'
-        version: 0.3.1(@logtape/logtape@2.4.3)
+        version: 0.3.2(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@standard-schema/spec':
         specifier: 'catalog:'
         version: 1.1.0
@@ -1307,7 +1307,7 @@ importers:
         version: 0.4.6
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@enkaku/transport':
         specifier: 'catalog:'
@@ -1344,7 +1344,7 @@ importers:
         version: 0.1.1
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@enkaku/transport':
         specifier: 'catalog:'
@@ -1388,7 +1388,7 @@ importers:
         version: link:../extension-skills-server
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -1453,7 +1453,7 @@ importers:
         version: 0.4.6
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@enkaku/transport':
         specifier: 'catalog:'
@@ -1502,7 +1502,7 @@ importers:
         version: 0.1.7(@logtape/logtape@2.4.3)
       '@sozai/flow-graph':
         specifier: 'catalog:'
-        version: 0.3.1(@logtape/logtape@2.4.3)
+        version: 0.3.2(@logtape/logtape@2.4.3)
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.3)
@@ -1566,13 +1566,13 @@ importers:
         version: 0.4.6
       '@sozai/flow-graph':
         specifier: 'catalog:'
-        version: 0.3.1(@logtape/logtape@2.4.3)
+        version: 0.3.2(@logtape/logtape@2.4.3)
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@tejika/env':
         specifier: 'catalog:'
         version: 0.5.3
@@ -1642,7 +1642,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@opentelemetry/sdk-metrics':
         specifier: 'catalog:'
@@ -1679,7 +1679,7 @@ importers:
         version: 0.4.0
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       execa:
         specifier: 'catalog:'
         version: 10.2.1
@@ -1808,7 +1808,7 @@ importers:
         version: 0.23.7(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
 
   packages/http-client:
     dependencies:
@@ -1906,7 +1906,7 @@ importers:
         version: 0.4.6
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       node-llama-cpp:
         specifier: '>=3.0.0'
         version: 3.22.2(supports-color@8.1.1)(typescript@6.0.3)
@@ -1931,11 +1931,11 @@ importers:
         version: 0.1.0
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.4.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/ollama-provider:
     dependencies:
@@ -1947,7 +1947,7 @@ importers:
         version: link:../model-provider
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@sozai/stream':
         specifier: 'catalog:'
         version: 0.2.2
@@ -1957,7 +1957,7 @@ importers:
     devDependencies:
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.4.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/openai-provider:
     dependencies:
@@ -1969,7 +1969,7 @@ importers:
         version: link:../model-provider
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       eventsource-parser:
         specifier: 'catalog:'
         version: 4.1.3
@@ -1979,7 +1979,7 @@ importers:
     devDependencies:
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.4.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/session:
     dependencies:
@@ -2071,7 +2071,7 @@ importers:
         version: 0.1.0
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       ky:
         specifier: 'catalog:'
         version: 2.3.0
@@ -2099,7 +2099,7 @@ importers:
         version: 3.1.1(@types/react@19.3.3)(react@19.3.1)
       '@orama/plugin-docusaurus-v3':
         specifier: ^3.1.18
-        version: 3.1.18(231f2710ffd2a5d48aaec4e356096247)
+        version: 3.1.18(dd86e86e63fe4dc20b391016d1e4c519)
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
@@ -4357,10 +4357,6 @@ packages:
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
 
-  '@noble/hashes@2.4.0':
-    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
-    engines: {node: '>= 20.19.0'}
-
   '@noble/hashes@2.5.0':
     resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
     engines: {node: '>= 20.19.0'}
@@ -5027,8 +5023,14 @@ packages:
   '@sozai/bytes@0.1.0':
     resolution: {integrity: sha512-ADQhbN6mHjc7XePBh2W1Bo/fyTHSITRGlzgWmldcrbdmWIfNrf7LUpkrhB5b2u1rN/ijy8MFlEnl0ZRXwnwskg==}
 
+  '@sozai/cache@0.1.0':
+    resolution: {integrity: sha512-qXFj++nPMUmlLnzwZxXeiEn8paGFnNFVXsX8CO6cVlP7MXmmkozrutGXXev9MRfbyh/q6mSo9c5JkxsB32r3ow==}
+
   '@sozai/codec@0.5.0':
     resolution: {integrity: sha512-yhZYnhdHFmT+qGLe3C43DQe6vu0VJUJXHWtBiDcT3Sl+0X5y8fAXTfzclPXE8j6wCNMXqlsew5LZbFfZwos1Yw==}
+
+  '@sozai/codec@0.5.1':
+    resolution: {integrity: sha512-ebC50jlgGAH22Gs8zMALqB/kIVWKEZ68Y4huHqNmakDGuyWrP6MwPdBUzU4FxQNjfwezdABqAEFGVGiItZVnxw==}
 
   '@sozai/event@0.1.7':
     resolution: {integrity: sha512-M48i1dfPOJEB140U4F9krSUzjzOzYwgyCbBXED0umGDt7Q1f4hjYi4dneGcGmmE/8soxMTUfN+ApN2wxR6TDIQ==}
@@ -5036,8 +5038,8 @@ packages:
   '@sozai/execution@0.2.3':
     resolution: {integrity: sha512-sknU9ABs/gIklF7mmDBzS47n89qaviKMGxnfZPMN/lZqgcF0wJgBJUcW4RKS5KzcCeBL7f88yIia08ZxkeRoqA==}
 
-  '@sozai/flow-graph@0.3.1':
-    resolution: {integrity: sha512-UOqKMTnFp2YBE2joERSw/0ZgOULZn4ALh/ILPnnbnLMZjiH9e7qX2gBrRS6S92/glFgoVc6BiPe5+/Movf135Q==}
+  '@sozai/flow-graph@0.3.2':
+    resolution: {integrity: sha512-g7YgIH6IvKUSIBd+H3a+rg2LwwA8+xNR7dl3kUkcha7tDohnHGXXCLRyDSpqUM2fOcrydLYACV9Eb9Px11NrLQ==}
 
   '@sozai/generator@0.2.3':
     resolution: {integrity: sha512-57AVRcfO1eFCmG5J5zq2YwommnC7AlsF99usYjaYsepCBNQ3TGoaFwNOXoI8PNvPOF7d0peWCPM3TbQSAfp5iA==}
@@ -5057,6 +5059,9 @@ packages:
   '@sozai/json@0.4.0':
     resolution: {integrity: sha512-9x89FjWwdlftCp844MtQc/B40Hej/NghRFXcDhp0iIWGPy0PGYIsBJqELaYH1LDxyWAgo1UkgKhootyTjn4hvw==}
 
+  '@sozai/json@0.4.1':
+    resolution: {integrity: sha512-kZiYmYB2GNKjXXzt2V7UMbJtFBF0ZcEH/f3zd2rE22xVJ72FeuNx1DsWJycYM3xHjOIVNDKhTAy1y4pYMcwF6Q==}
+
   '@sozai/lock@0.1.2':
     resolution: {integrity: sha512-OiC2CI9KULPQhlrIBJ6OcGbvIh5CD45gcVU+4YNs52tkzJtCb3jC2ThhPea3CLkpBbOnByJoqRRoZouqQKucfw==}
 
@@ -5074,8 +5079,8 @@ packages:
   '@sozai/runtime@0.1.1':
     resolution: {integrity: sha512-620f3tYGfSzVXdm+TBb4R+AoMdbj6lpvqYZGeIsU4N2HmUD+I9segc0w0ZURS1gZy1mt+dz+x1fPM7kc0cIeVw==}
 
-  '@sozai/schema@0.1.7':
-    resolution: {integrity: sha512-1CwHldtqT4FP4WfJut75FqP+ljRLsXOu8B+N7mJ2/ohZ+VmcMyJjzHk/q/VzapTXxKUWVVqwf3jnSVw36SUN5Q==}
+  '@sozai/schema@0.1.9':
+    resolution: {integrity: sha512-+6cFrmklwnQPXQwm4C/Kn9MojJmOscufz40mln8GHLp0t68vBlY15wmV8jVMKRJg9vJh5dAS1wmTf5Tc1PgGxQ==}
 
   '@sozai/stream@0.2.2':
     resolution: {integrity: sha512-Xd8HzwVZm7Uej4WCehqkKdNCSyBAAYyf3NNoaVclVzunFO8Phdjwv1fFA21LVxVTmTjWu4/56vAFBw69IRRulg==}
@@ -14143,7 +14148,7 @@ snapshots:
     dependencies:
       '@enkaku/transport': 0.23.3(@logtape/logtape@2.4.3)
       '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
-      '@sozai/schema': 0.1.7
+      '@sozai/schema': 0.1.9
     transitivePeerDependencies:
       - '@logtape/logtape'
 
@@ -14168,7 +14173,7 @@ snapshots:
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/runtime': 0.1.1
-      '@sozai/schema': 0.1.7
+      '@sozai/schema': 0.1.9
       '@sozai/stream': 0.2.2
     transitivePeerDependencies:
       - '@logtape/logtape'
@@ -14268,14 +14273,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@exodus/bytes@1.16.0(@noble/hashes@2.4.0)':
-    optionalDependencies:
-      '@noble/hashes': 2.4.0
-
   '@exodus/bytes@1.16.0(@noble/hashes@2.5.0)':
     optionalDependencies:
       '@noble/hashes': 2.5.0
-    optional: true
 
   '@floating-ui/core@1.8.0':
     dependencies:
@@ -14649,7 +14649,7 @@ snapshots:
       '@swc/core': 1.16.32
       '@types/node': 26.6.12
       '@typescript/typescript6': 6.0.2
-      '@vitest/ui': 5.1.2(jsdom@31.1.0(@noble/hashes@2.5.0))(vitest@5.1.2)
+      '@vitest/ui': 5.1.2(vitest@5.1.2)
       del-cli: 8.0.1
       tsx: 4.23.16
       turbo: 2.11.17
@@ -14715,7 +14715,7 @@ snapshots:
       '@sozai/codec': 0.5.0
       '@sozai/json': 0.4.0
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
-      '@sozai/schema': 0.1.7
+      '@sozai/schema': 0.1.9
     transitivePeerDependencies:
       - '@logtape/logtape'
 
@@ -15017,8 +15017,6 @@ snapshots:
 
   '@noble/hashes@1.8.0': {}
 
-  '@noble/hashes@2.4.0': {}
-
   '@noble/hashes@2.5.0': {}
 
   '@noble/post-quantum@0.8.0':
@@ -15183,7 +15181,7 @@ snapshots:
     dependencies:
       '@orama/orama': 3.1.18
 
-  '@orama/plugin-docusaurus-v3@3.1.18(231f2710ffd2a5d48aaec4e356096247)':
+  '@orama/plugin-docusaurus-v3@3.1.18(dd86e86e63fe4dc20b391016d1e4c519)':
     dependencies:
       '@docusaurus/plugin-content-docs': 3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.16.22)(@swc/html@1.16.18)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(uglify-js@3.19.3))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(postcss@8.5.34)(svgo@3.3.5)(uglify-js@3.19.3))(@mdx-js/react@3.1.1(@types/react@19.3.3)(react@19.3.1))(@rspack/core@1.7.12)(@swc/core@1.16.22)(@swc/html@1.16.18)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(debug@4.4.3(supports-color@8.1.1))(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(typescript@6.0.3)(uglify-js@3.19.3)
       '@docusaurus/theme-common': 3.10.2(a7ede88d488af806fb7d80d75d8310fe)
@@ -15197,7 +15195,7 @@ snapshots:
       '@oramacloud/client': 2.1.4
       github-slugger: 2.0.0
       gray-matter: 4.0.3
-      jsdom: 27.4.0(@noble/hashes@2.4.0)(supports-color@8.1.1)
+      jsdom: 27.4.0(@noble/hashes@2.5.0)(supports-color@8.1.1)
       markdown-it: 14.3.3
       pako: 2.2.0
       tslib: 2.9.1
@@ -15655,7 +15653,11 @@ snapshots:
 
   '@sozai/bytes@0.1.0': {}
 
+  '@sozai/cache@0.1.0': {}
+
   '@sozai/codec@0.5.0': {}
+
+  '@sozai/codec@0.5.1': {}
 
   '@sozai/event@0.1.7(@logtape/logtape@2.4.3)':
     dependencies:
@@ -15669,16 +15671,17 @@ snapshots:
       '@sozai/async': 0.4.6
       '@sozai/result': 0.2.2
 
-  '@sozai/flow-graph@0.3.1(@logtape/logtape@2.4.3)':
+  '@sozai/flow-graph@0.3.2(@logtape/logtape@2.4.3)':
     dependencies:
-      '@noble/hashes': 2.4.0
+      '@noble/hashes': 2.5.0
       '@sozai/async': 0.4.6
+      '@sozai/cache': 0.1.0
       '@sozai/event': 0.1.7(@logtape/logtape@2.4.3)
-      '@sozai/json': 0.4.0
+      '@sozai/json': 0.4.1
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/runtime': 0.1.1
-      '@sozai/schema': 0.1.7
+      '@sozai/schema': 0.1.9
       '@standard-schema/spec': 1.1.0
     transitivePeerDependencies:
       - '@logtape/logtape'
@@ -15712,6 +15715,10 @@ snapshots:
     dependencies:
       '@sozai/codec': 0.5.0
 
+  '@sozai/json@0.4.1':
+    dependencies:
+      '@sozai/codec': 0.5.1
+
   '@sozai/lock@0.1.2':
     dependencies:
       '@sozai/async': 0.4.6
@@ -15734,9 +15741,10 @@ snapshots:
 
   '@sozai/runtime@0.1.1': {}
 
-  '@sozai/schema@0.1.7':
+  '@sozai/schema@0.1.9':
     dependencies:
-      '@sozai/json': 0.4.0
+      '@sozai/cache': 0.1.0
+      '@sozai/json': 0.4.1
       '@standard-schema/spec': 1.1.0
       ajv: 8.20.0
       ajv-formats: 3.0.1
@@ -16626,20 +16634,7 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@vitest/ui@5.1.2(jsdom@31.1.0(@noble/hashes@2.4.0))(vitest@5.1.2)':
-    dependencies:
-      '@vitest/utils': 5.1.2
-      fflate: 0.8.4
-      flatted: 3.6.1
-      pathe: 2.0.3
-      sirv: 3.0.2
-      tinyrainbow: 3.2.1
-      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.4.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
-    transitivePeerDependencies:
-      - jsdom
-    optional: true
-
-  '@vitest/ui@5.1.2(jsdom@31.1.0(@noble/hashes@2.5.0))(vitest@5.1.2)':
+  '@vitest/ui@5.1.2(vitest@5.1.2)':
     dependencies:
       '@vitest/utils': 5.1.2
       fflate: 0.8.4
@@ -16648,8 +16643,6 @@ snapshots:
       sirv: 3.0.2
       tinyrainbow: 3.2.1
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
-    transitivePeerDependencies:
-      - jsdom
 
   '@vitest/utils@5.1.2':
     dependencies:
@@ -17687,20 +17680,12 @@ snapshots:
       whatwg-mimetype: 5.0.0
       whatwg-url: 15.1.0
 
-  data-urls@8.0.0(@noble/hashes@2.4.0):
-    dependencies:
-      whatwg-mimetype: 5.0.0
-      whatwg-url: 17.3.1(@noble/hashes@2.4.0)
-    transitivePeerDependencies:
-      - '@noble/hashes'
-
   data-urls@8.0.0(@noble/hashes@2.5.0):
     dependencies:
       whatwg-mimetype: 5.0.0
       whatwg-url: 17.3.1(@noble/hashes@2.5.0)
     transitivePeerDependencies:
       - '@noble/hashes'
-    optional: true
 
   debounce@1.2.1: {}
 
@@ -18754,15 +18739,9 @@ snapshots:
       domhandler: 5.0.3
       htmlparser2: 10.1.0
 
-  html-encoding-sniffer@6.0.0(@noble/hashes@2.4.0):
+  html-encoding-sniffer@6.0.0(@noble/hashes@2.5.0):
     dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
-    transitivePeerDependencies:
-      - '@noble/hashes'
-
-  html-encoding-sniffer@7.0.0(@noble/hashes@2.4.0):
-    dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.5.0)
     transitivePeerDependencies:
       - '@noble/hashes'
 
@@ -18771,7 +18750,6 @@ snapshots:
       '@exodus/bytes': 1.16.0(@noble/hashes@2.5.0)
     transitivePeerDependencies:
       - '@noble/hashes'
-    optional: true
 
   html-enumerated-attributes@0.1.0: {}
 
@@ -19205,15 +19183,15 @@ snapshots:
     dependencies:
       argparse: 2.0.1
 
-  jsdom@27.4.0(@noble/hashes@2.4.0)(supports-color@8.1.1):
+  jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@8.1.1):
     dependencies:
       '@acemir/cssom': 0.9.32
       '@asamuzakjp/dom-selector': 6.8.1
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
+      '@exodus/bytes': 1.16.0(@noble/hashes@2.5.0)
       cssstyle: 5.3.7
       data-urls: 6.0.1
       decimal.js: 10.6.0
-      html-encoding-sniffer: 6.0.0(@noble/hashes@2.4.0)
+      html-encoding-sniffer: 6.0.0(@noble/hashes@2.5.0)
       http-proxy-agent: 7.0.2(supports-color@8.1.1)
       https-proxy-agent: 7.0.6(supports-color@8.1.1)
       is-potential-custom-element-name: 1.0.1
@@ -19232,29 +19210,6 @@ snapshots:
       - bufferutil
       - supports-color
       - utf-8-validate
-
-  jsdom@31.1.0(@noble/hashes@2.4.0):
-    dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
-      bcp-47: 3.0.1
-      bcp-47-match: 3.0.0
-      data-urls: 8.0.0(@noble/hashes@2.4.0)
-      decimal.js: 10.6.0
-      html-encoding-sniffer: 7.0.0(@noble/hashes@2.4.0)
-      is-potential-custom-element-name: 1.0.1
-      lru-cache: 11.6.0
-      parse5: 8.1.1
-      parse5-parser-stream: 8.1.1
-      saxes: 6.0.0
-      tough-cookie: 6.1.0
-      undici: 8.14.1
-      w3c-xmlserializer: 6.0.0
-      webidl-conversions: 8.0.1
-      whatwg-mimetype: 5.0.0
-      whatwg-url: 17.3.1(@noble/hashes@2.4.0)
-      xml-name-validator: 5.0.0
-    transitivePeerDependencies:
-      - '@noble/hashes'
 
   jsdom@31.1.0(@noble/hashes@2.5.0):
     dependencies:
@@ -19278,7 +19233,6 @@ snapshots:
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - '@noble/hashes'
-    optional: true
 
   jsesc@3.1.0: {}
 
@@ -22865,30 +22819,6 @@ snapshots:
       tsx: 4.23.16
       yaml: 2.9.1
 
-  vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.4.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1)):
-    dependencies:
-      '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
-      chai: 6.3.0
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 1.4.5
-      obug: 3.0.0
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 6.2.5
-      tinyexec: 1.4.0
-      tinyglobby: 0.2.17
-      vite: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1)
-      why-is-node-running: 3.2.1
-    optionalDependencies:
-      '@opentelemetry/api': 1.10.0
-      '@types/node': 26.6.12
-      '@vitest/ui': 5.1.2(jsdom@31.1.0(@noble/hashes@2.4.0))(vitest@5.1.2)
-      jsdom: 31.1.0(@noble/hashes@2.4.0)
-    transitivePeerDependencies:
-      - msw
-
   vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jsdom@31.1.0(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sugarss@5.0.2(postcss@8.5.34))(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
@@ -22908,7 +22838,7 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@types/node': 26.6.12
-      '@vitest/ui': 5.1.2(jsdom@31.1.0(@noble/hashes@2.5.0))(vitest@5.1.2)
+      '@vitest/ui': 5.1.2(vitest@5.1.2)
       jsdom: 31.1.0(@noble/hashes@2.5.0)
     transitivePeerDependencies:
       - msw
@@ -23120,14 +23050,6 @@ snapshots:
       tr46: 6.0.0
       webidl-conversions: 8.0.1
 
-  whatwg-url@17.3.1(@noble/hashes@2.4.0):
-    dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.4.0)
-      tr46: 7.0.0
-      webidl-conversions: 8.0.1
-    transitivePeerDependencies:
-      - '@noble/hashes'
-
   whatwg-url@17.3.1(@noble/hashes@2.5.0):
     dependencies:
       '@exodus/bytes': 1.16.0(@noble/hashes@2.5.0)
@@ -23135,7 +23057,6 @@ snapshots:
       webidl-conversions: 8.0.1
     transitivePeerDependencies:
       - '@noble/hashes'
-    optional: true
 
   which-command@0.1.0: {}
 
