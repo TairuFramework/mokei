@@ -1,6 +1,6 @@
 {
   "name": "@mokei/extension-events-server",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "description": "Mokei MCP Events extension server support",
   "keywords": [
     "model",

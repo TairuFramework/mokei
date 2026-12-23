@@ -25,6 +25,10 @@
   dir: packages/app-node
   intents:
     - named-types
+"@mokei/app-node@0.17.0":
+  dir: packages/app-node
+  intents:
+    - coded-errors
 "@mokei/context-client@0.11.0":
   dir: packages/context-client
   intents:
@@ -77,6 +81,10 @@
     - oauth-client-credentials
     - skills-extension
     - sozai-event-listeners
+"@mokei/context-client@0.17.0":
+  dir: packages/context-client
+  intents:
+    - coded-errors
 "@mokei/context-protocol@0.11.0":
   dir: packages/context-protocol
   intents:
@@ -154,6 +162,10 @@
   dir: packages/context-rpc
   intents:
     - mcp-events
+"@mokei/context-rpc@0.17.0":
+  dir: packages/context-rpc
+  intents:
+    - coded-errors
 "@mokei/context-server-node@0.15.0":
   dir: packages/context-server-node
   intents:
@@ -162,6 +174,10 @@
   dir: packages/context-server-node
   intents:
     - stack-enkaku-0-23
+"@mokei/context-server-node@0.17.0":
+  dir: packages/context-server-node
+  intents:
+    - coded-errors
 "@mokei/context-server@0.11.0":
   dir: packages/context-server
   intents:
@@ -209,6 +225,10 @@
     - oauth-client-credentials
     - skills-extension
     - sozai-event-listeners
+"@mokei/context-server@0.17.0":
+  dir: packages/context-server
+  intents:
+    - coded-errors
 "@mokei/decision-flow-server@0.15.0":
   dir: packages/decision-flow-server
   intents:
@@ -230,6 +250,11 @@
   intents:
     - extension-registry
     - named-types
+"@mokei/decision-flow-server@0.17.0":
+  dir: packages/decision-flow-server
+  intents:
+    - coded-errors
+    - refuse-wait-nodes
 "@mokei/decision-flow@0.15.0":
   dir: packages/decision-flow
   intents:
@@ -245,28 +270,53 @@
   dir: packages/decision-flow
   intents:
     - adopt-upstream-gaps
+"@mokei/decision-flow@0.17.0":
+  dir: packages/decision-flow
+  intents:
+    - coded-errors
+    - refuse-wait-nodes
 "@mokei/extension-events-client@0.16.2":
   dir: packages/extension-events-client
   intents:
     - mcp-events
+"@mokei/extension-events-client@0.17.0":
+  dir: packages/extension-events-client
+  intents:
+    - coded-errors
 "@mokei/extension-events-server@0.16.2":
   dir: packages/extension-events-server
   intents:
     - mcp-events
     - sozai-package-split
+"@mokei/extension-events-server@0.17.0":
+  dir: packages/extension-events-server
+  intents:
+    - coded-errors
 "@mokei/extension-skills-client@0.16.2":
   dir: packages/extension-skills-client
   intents:
     - skills-extension
+"@mokei/extension-skills-client@0.17.0":
+  dir: packages/extension-skills-client
+  intents:
+    - coded-errors
 "@mokei/extension-skills-node@0.16.2":
   dir: packages/extension-skills-node
   intents:
     - skills-extension
+"@mokei/extension-skills-node@0.17.0":
+  dir: packages/extension-skills-node
+  intents:
+    - coded-errors
 "@mokei/extension-skills-server@0.16.2":
   dir: packages/extension-skills-server
   intents:
     - skills-extension
     - sozai-package-split
+"@mokei/extension-skills-server@0.17.0":
+  dir: packages/extension-skills-server
+  intents:
+    - coded-errors
 "@mokei/extension-skills@0.16.2":
   dir: packages/extension-skills
   intents:
@@ -290,6 +340,10 @@
   dir: packages/flow-client
   intents:
     - kokuin-0-9
+"@mokei/flow-client@0.17.0":
+  dir: packages/flow-client
+  intents:
+    - coded-errors
 "@mokei/flow-host-node@0.15.0":
   dir: packages/flow-host-node
   intents:
@@ -313,6 +367,11 @@
   dir: packages/flow-host-node
   intents:
     - kokuin-0-9
+"@mokei/flow-host-node@0.17.0":
+  dir: packages/flow-host-node
+  intents:
+    - coded-errors
+    - refuse-wait-nodes
 "@mokei/flow-host@0.15.0":
   dir: packages/flow-host
   intents:
@@ -329,6 +388,11 @@
   intents:
     - extension-registry
     - named-types
+"@mokei/flow-host@0.17.0":
+  dir: packages/flow-host
+  intents:
+    - coded-errors
+    - refuse-wait-nodes
 "@mokei/host-desktop@0.15.0":
   dir: packages/host-desktop
   intents:
@@ -339,6 +403,10 @@
   dir: packages/host-desktop
   intents:
     - named-types
+"@mokei/host-desktop@0.17.0":
+  dir: packages/host-desktop
+  intents:
+    - coded-errors
 "@mokei/host-monitor@0.15.0":
   dir: packages/host-monitor
   intents:
@@ -362,6 +430,10 @@
     - kokuin-0-9
     - monitor-react-state
     - monitor-stale-completions
+"@mokei/host-monitor@0.17.0":
+  dir: packages/host-monitor
+  intents:
+    - coded-errors
 "@mokei/host-node@0.14.0":
   dir: packages/host-node
   intents:
@@ -397,6 +469,10 @@
   dir: packages/host-node
   intents:
     - kokuin-0-9
+"@mokei/host-node@0.17.0":
+  dir: packages/host-node
+  intents:
+    - coded-errors
 "@mokei/host-protocol@0.15.0":
   dir: packages/host-protocol
   intents:
@@ -413,6 +489,10 @@
   dir: packages/host-protocol
   intents:
     - kokuin-0-9
+"@mokei/host-protocol@0.17.0":
+  dir: packages/host-protocol
+  intents:
+    - coded-errors
 "@mokei/host@0.11.0":
   dir: packages/host
   intents:
@@ -456,6 +536,10 @@
     - extension-registry
     - mcp-events
     - oauth-client-credentials
+"@mokei/host@0.17.0":
+  dir: packages/host
+  intents:
+    - coded-errors
 "@mokei/http-client@0.11.0":
   dir: packages/http-client
   intents:
@@ -505,6 +589,10 @@
   dir: packages/http-client
   intents:
     - kokuin-0-9
+"@mokei/http-client@0.17.0":
+  dir: packages/http-client
+  intents:
+    - coded-errors
 "@mokei/http-server@0.11.0":
   dir: packages/http-server
   intents:
@@ -554,6 +642,10 @@
   dir: packages/http-server
   intents:
     - hono-5
+"@mokei/http-server@0.17.0":
+  dir: packages/http-server
+  intents:
+    - coded-errors
 "@mokei/llama-provider@0.15.0":
   dir: packages/llama-provider
   intents:
@@ -571,10 +663,18 @@
   dir: mcp-servers/fetch
   intents:
     - ancient-boxes-invent
+"@mokei/mcp-fetch@0.17.0":
+  dir: mcp-servers/fetch
+  intents:
+    - coded-errors
 "@mokei/mcp-sqlite@0.16.0":
   dir: mcp-servers/sqlite
   intents:
     - ancient-boxes-invent
+"@mokei/mcp-sqlite@0.17.0":
+  dir: mcp-servers/sqlite
+  intents:
+    - coded-errors
 "@mokei/mcp-system-one@0.15.0":
   dir: mcp-servers/system-one
   intents:
@@ -584,6 +684,10 @@
   dir: mcp-servers/system-one
   intents:
     - ancient-boxes-invent
+"@mokei/mcp-system-one@0.17.0":
+  dir: mcp-servers/system-one
+  intents:
+    - coded-errors
 "@mokei/model-provider@0.14.0":
   dir: packages/model-provider
   intents:
@@ -652,6 +756,10 @@
   dir: packages/session-node
   intents:
     - extension-registry
+"@mokei/session-node@0.17.0":
+  dir: packages/session-node
+  intents:
+    - coded-errors
 "@mokei/session@0.11.0":
   dir: packages/session
   intents:
@@ -685,6 +793,10 @@
     - named-types
     - oauth-client-credentials
     - sozai-event-listeners
+"@mokei/session@0.17.0":
+  dir: packages/session
+  intents:
+    - coded-errors
 "@mokei/system-one-client@0.14.0":
   dir: packages/system-one-client
   intents:
@@ -740,3 +852,7 @@ mokei@0.16.4:
     - chat-hook-lifecycle
     - cli-react-workflows
     - kokuin-0-9
+mokei@0.17.0:
+  dir: packages/cli
+  intents:
+    - coded-errors

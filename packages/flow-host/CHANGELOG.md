@@ -1,5 +1,52 @@
 # @mokei/flow-host
 
+## 0.17.0
+
+### Minor Changes
+
+- Upgrade the daemon and clients together. Daemon errors carry a category in
+  `code` and the specific reason in `data.reason`. Use `HostErrors` and
+  `HostErrorReason` from `@mokei/host-protocol` for these errors.
+
+  In `@mokei/flow-client`, replace `FLOW_CONTROL_ERROR_CODES` and
+  `FlowControlErrorCode` with `FLOW_CONTROL_ERROR_REASONS` and
+  `FlowControlErrorReason`. Pass a reason to `isFlowControlError(error, reason?)`.
+  `FlowControlError` takes `CodedErrorParams` from `@sozai/error` in place of
+  the removed `FlowControlErrorParams`. Use `HostErrors.params(reason, options)`
+  for local errors. Flow tool failures keep their text and now return
+  `{ code: 'MK05', reason: 'RUN_NOT_FOUND', error }` in `structuredContent`
+  for a missing run.
+
+  In `@mokei/flow-host`, the flow error classes extend `CodedError`. Read their
+  `code`, `reason` and `data` directly. The package removes `describeFlowHostError`
+  and `FlowHostErrorDescription`.
+
+  `waitForRun` resumes following a run across a daemon restart. The monitor
+  now explains how to restart a daemon that lacks attachment support.
+  If a command cannot start, the first use of the client that `ProxyHost.spawn`
+  returns rejects with `CONTEXT_SPAWN_FAILED`, and `mokei proxy` prints the command without its arguments and exits.
+
+  `SessionErrors` and `TaskErrors` identify tool timeouts, cancellations and
+  inactive tasks locally. Decision flows and CLI chat use typed checks so
+  unrelated errors with similar names or messages keep their own meaning.
+  OAuth headers and bodies stay unchanged.
+
+### Patch Changes
+
+- Require `@sozai/flow-graph` 0.3.2, whose definition schema adds `wait` nodes. The flow server cannot deliver named events, so its flow check refuses `wait` nodes with `wait_not_supported`, including in called flows. Registering a flow that contains or calls one now throws `RegisteredFlowError` instead of failing at run time.
+
+  Require `@sozai/schema` 0.1.9, the version flow-graph 0.3.2 uses. With an older copy installed alongside it, flow-graph did not recognise validation errors from the Mokei validators and accepted invalid flow input.
+
+- Updated dependencies:
+  - @mokei/context-client@0.17.0
+  - @mokei/context-server@0.17.0
+  - @mokei/decision-flow@0.17.0
+  - @mokei/decision-flow-server@0.17.0
+  - @mokei/flow-client@0.17.0
+  - @mokei/host@0.17.0
+  - @mokei/host-protocol@0.17.0
+  - @mokei/session@0.17.0
+
 ## 0.16.3
 
 ### Patch Changes
