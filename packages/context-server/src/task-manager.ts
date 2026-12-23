@@ -13,6 +13,7 @@ import { RPCError } from '@mokei/context-rpc'
 import { sleep } from '@sozai/async'
 import { EventEmitter, type EventsSource } from '@sozai/event'
 
+import { TaskErrors } from './error-registry.js'
 import { missingInputCapabilities } from './mrtr.js'
 import {
   createMemoryTaskStore,
@@ -455,7 +456,10 @@ class ManagedTasks implements TaskManager {
     })
     if (updated === undefined) throw controller.signal.reason ?? taskNotFound()
     if (isTerminal(updated) || controller.signal.aborted)
-      throw controller.signal.reason ?? new Error('Task is no longer active')
+      throw (
+        controller.signal.reason ??
+        TaskErrors.create('TASK_NOT_ACTIVE', { message: 'Task is no longer active' })
+      )
     return updated
   }
 
@@ -553,7 +557,7 @@ class ManagedTasks implements TaskManager {
           return reject(
             controller.signal.aborted
               ? controller.signal.reason
-              : new Error('Task is no longer active'),
+              : TaskErrors.create('TASK_NOT_ACTIVE', { message: 'Task is no longer active' }),
           )
         })
     }

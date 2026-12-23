@@ -20,6 +20,7 @@ export {
   ToolOutputValidationError,
   type ToolOutputValidationErrorParams,
 } from './definitions.js'
+export { TaskErrors } from './error-registry.js'
 export type {
   ExtensionHandlerRequest,
   ExtensionHub,

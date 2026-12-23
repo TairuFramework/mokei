@@ -6,7 +6,6 @@ export {
   type DecideNode,
   decideKind,
   decideNodeSchema,
-  InvalidDecisionStateError,
   type PredictCall,
   type Predictor,
   type PredictParams,
@@ -16,4 +15,5 @@ export {
   type DecisionFlowGraphOptions,
   flowDefinitionSchema,
 } from './decision-graph.js'
+export { InvalidDecisionStateError } from './invalid-decision-state-error.js'
 export { decideResultSchema } from './result-schema.js'

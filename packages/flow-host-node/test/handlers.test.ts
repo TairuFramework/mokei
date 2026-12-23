@@ -4,7 +4,12 @@ import { serve } from '@enkaku/server'
 import { DirectTransports } from '@enkaku/transport'
 import { randomIdentity } from '@kokuin/token'
 import { createMemoryTaskStore } from '@mokei/context-server'
-import { createFlowHost, createMemoryRunStore, createMemoryTraceStore } from '@mokei/flow-host'
+import {
+  createFlowHost,
+  createMemoryRunStore,
+  createMemoryTraceStore,
+  RunNotFoundError,
+} from '@mokei/flow-host'
 import type {
   ClientMessage,
   FlowServiceStatus,
@@ -13,6 +18,7 @@ import type {
 } from '@mokei/host-protocol'
 import { protocol } from '@mokei/host-protocol'
 import { Session } from '@mokei/session'
+import { CodedError } from '@sozai/error'
 import type { FlowDefinition } from '@sozai/flow-graph'
 import { createValidator } from '@sozai/schema'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -26,6 +32,7 @@ import { createFlowHandlers } from '../src/index.js'
 import { createNativeSurface } from '../src/native-surface.js'
 import type { FlowService } from '../src/service.js'
 import { FlowServiceUnavailableError } from '../src/service.js'
+import { ForeignErrors } from './error-registry.js'
 import { inputFlow, predictor } from './support/input-flow.js'
 import { logRecord, runRecord, spanRecord } from './support/records.js'
 
@@ -237,8 +244,8 @@ test('invalid answers preserve pending input and valid answers settle it', async
   await expect(
     client.request('inbox.answer', { param: { id, content: { value: 12 } } }),
   ).rejects.toMatchObject({
-    code: 'INBOX_ANSWER_INVALID',
-    data: { issues: expect.any(Array) },
+    code: 'MK02',
+    data: { reason: 'INBOX_ANSWER_INVALID', issues: expect.any(Array) },
   })
   expect(await client.request('inbox.get', { param: { id } })).toMatchObject({ id, kind: 'input' })
   expect(
@@ -266,19 +273,22 @@ test('returns settlement acknowledgements for decline, cancel and prompt', async
 test('distinguishes absent records and invalid definitions', async () => {
   const { client } = await setup()
   await expect(client.request('runs.start', { param: { flow: 'absent' } })).rejects.toMatchObject({
-    code: 'FLOW_NOT_FOUND',
+    code: 'MK05',
+    data: { reason: 'FLOW_NOT_FOUND' },
   })
   await expect(client.request('runs.start', { param: { definition: {} } })).rejects.toMatchObject({
-    code: 'FLOW_INVALID',
-    data: { issues: expect.any(Array) },
+    code: 'MK02',
+    data: { reason: 'FLOW_INVALID', issues: expect.any(Array) },
   })
   for (const procedure of ['runs.get', 'runs.cancel', 'runs.trace'] as const) {
     await expect(client.request(procedure, { param: { runID: 'absent' } })).rejects.toMatchObject({
-      code: 'RUN_NOT_FOUND',
+      code: 'MK05',
+      data: { reason: 'RUN_NOT_FOUND' },
     })
   }
   await expect(client.request('inbox.get', { param: { id: 'absent' } })).rejects.toMatchObject({
-    code: 'INBOX_ITEM_NOT_FOUND',
+    code: 'MK05',
+    data: { reason: 'INBOX_ITEM_NOT_FOUND' },
   })
 })
 
@@ -322,21 +332,30 @@ test.each<FlowServiceStatus>([
     () => client.request('inbox.prompt', { param: { id: 'unknown' } }),
   ]
   for (const request of requests)
-    await expect(request()).rejects.toMatchObject({ code: 'FLOW_UNAVAILABLE' })
+    await expect(request()).rejects.toMatchObject({
+      code: 'MK08',
+      data: { reason: 'FLOW_UNAVAILABLE', status },
+    })
   expect(service.run).toHaveBeenCalledTimes(13)
 })
 
-test('hides unexpected exception messages', async () => {
+test.each([
+  new Error('password=secret'),
+  ForeignErrors.create('HIDDEN', { message: 'secret' }),
+  new Error('outer', { cause: new RunNotFoundError({ runID: 'x' }) }),
+  new CodedError({ code: 'MK05', data: { reason: 'RUN_NOT_FOUND' }, message: 'secret' }),
+])('hides unexpected exception messages %o', async (error) => {
   const { client, host } = await setup()
-  const error = new Error('password=secret')
   const report = vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(host, 'flows').mockImplementation(() => {
     throw error
   })
   await expect(client.request('flows.list')).rejects.toMatchObject({
-    code: 'INTERNAL_ERROR',
+    code: 'MK01',
+    data: { reason: 'INTERNAL_ERROR' },
     message: 'Flow request failed',
   })
+  expect(report).toHaveBeenCalledTimes(1)
   expect(report).toHaveBeenCalledWith('[@mokei/flow-host-node] Flow request failed', error)
 })
 
@@ -369,13 +388,15 @@ test('maps unsupported and already owned desktop prompts', async () => {
     new DesktopPromptUnavailableError({ itemID: 'item' }),
   )
   await expect(client.request('inbox.prompt', { param: { id: 'item' } })).rejects.toMatchObject({
-    code: 'PROMPT_UNSUPPORTED',
+    code: 'MK11',
+    data: { reason: 'PROMPT_UNSUPPORTED' },
   })
   vi.mocked(service.prompt).mockRejectedValueOnce(
     new InboxPromptInProgressError({ itemID: 'item' }),
   )
   await expect(client.request('inbox.prompt', { param: { id: 'item' } })).rejects.toMatchObject({
-    code: 'PROMPT_IN_PROGRESS',
+    code: 'MK06',
+    data: { reason: 'PROMPT_IN_PROGRESS' },
   })
 })
 

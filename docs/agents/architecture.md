@@ -640,10 +640,22 @@ The portable host protocol exposes `flows.list`, `flows.check`, `runs.start`, `r
 `inbox.decline`, `inbox.cancel` and `inbox.prompt`. Wire snapshots exclude private persistence
 metadata and validation functions. Trace reads merge recorder memory and persisted data, and do
 not force flushing. A known run without a trace yields empty spans/logs through the deprecated
-`runs.trace` adapter. Public error codes
-distinguish unavailable, missing, invalid, unsupported and competing-prompt requests. Unexpected
-failures return `INTERNAL_ERROR` with a generic message. The
-[procedure guide](../../packages/flow-host-node/README.md#procedures-and-live-events) lists exact codes.
+`runs.trace` adapter. `HostErrors` in `@mokei/host-protocol` defines daemon codes and reasons.
+The [flow procedures](../../packages/flow-host-node/README.md#procedures-and-live-events),
+[monitor](../../packages/flow-host-node/README.md#monitor-surface) and
+[host](../../packages/host-node/README.md) guides list the public pairs.
+Flow handlers forward only locally created public HostErrors. Unexpected failures
+return `MK01` with `data.reason` set to `INTERNAL_ERROR` and the message `Flow request failed`.
+A client rebuilding an error from a reply leaves it private.
+
+The flow client maps connection failures, lost connections and client closure to
+`MK09` (`DISCONNECTED`). This local reason lets `waitForRun` resume reads across a
+daemon restart without replaying writes. The monitor suggests restarting the daemon
+when attachment fails with category `unsupported` or Enkaku reason `INVALID_MESSAGE`.
+
+The session keeps `TOOL_CALL_TIMEOUT` (`MK09`) and `TOOL_CALL_CANCELLED` (`MK10`)
+private. The context server uses `TASK_NOT_ACTIVE` (`MK06`) locally for a finished task.
+MCP replies retain their JSON-RPC numbers.
 
 Every connection shares the service and event source. `service:status`, `run:state`,
 `inbox:added` and `inbox:settled` join existing context events with event IDs and timestamps.

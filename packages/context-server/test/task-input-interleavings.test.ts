@@ -3,6 +3,7 @@ import { type DetailedTask, INVALID_PARAMS, type InputResponse } from '@mokei/co
 import { RPCError } from '@mokei/context-rpc'
 import { test } from 'vitest'
 
+import { TaskErrors } from '../src/error-registry.js'
 import {
   createTaskManager,
   InputRequestWithdrawnError,
@@ -27,7 +28,6 @@ const responses: Record<'a' | 'b', InputResponse> = {
   a: { roots: [{ uri: 'file:///a' }] },
   b: { roots: [{ uri: 'file:///b' }] },
 }
-const TERMINAL_REASONS = ['Task cancelled', 'Task is no longer active']
 
 type Settlement =
   | { state: 'pending' }
@@ -163,7 +163,8 @@ test.each(Array.from({ length: SEEDS }, (_, seed) => seed))(
       } else if (
         !terminal ||
         !(settlement.error instanceof Error) ||
-        !TERMINAL_REASONS.includes(settlement.error.message)
+        (settlement.error.message !== 'Task cancelled' &&
+          !TaskErrors.isDirect(settlement.error, 'TASK_NOT_ACTIVE'))
       ) {
         fail(`${name} rejected with ${String(settlement.error)} while status is ${final?.status}`)
       }

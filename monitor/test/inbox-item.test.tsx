@@ -5,6 +5,7 @@ import {
   type FlowEvent,
   type InboxItem,
 } from '@mokei/flow-client'
+import { HostErrors } from '@mokei/host-protocol'
 import { createMemoryHistory, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -104,7 +105,7 @@ test('observes settlement while open and reports presence on mount and unmount',
 test('not-found on load shows No longer pending', async () => {
   const f = fixture()
   vi.mocked(f.control.inbox.get).mockRejectedValue(
-    new FlowControlError({ code: 'INBOX_ITEM_NOT_FOUND', message: 'Missing' }),
+    new FlowControlError(HostErrors.params('INBOX_ITEM_NOT_FOUND', { message: 'Missing' })),
   )
   render(f.view())
   expect(await screen.findByText('No longer pending')).toBeTruthy()
@@ -130,7 +131,7 @@ test.each(['Approve', 'Deny'])(
 test('a submit race shows an already settled notice', async () => {
   const f = fixture()
   vi.mocked(f.control.inbox.answer).mockRejectedValue(
-    new FlowControlError({ code: 'INBOX_ITEM_NOT_FOUND', message: 'Missing' }),
+    new FlowControlError(HostErrors.params('INBOX_ITEM_NOT_FOUND', { message: 'Missing' })),
   )
   render(f.view())
   fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
@@ -196,11 +197,12 @@ test('daemon validation errors keep typed values and allow a corrected retry', a
     },
   })
   vi.mocked(f.control.inbox.answer).mockRejectedValueOnce(
-    new FlowControlError({
-      code: 'INBOX_ANSWER_INVALID',
-      message: 'Invalid',
-      data: { issues: ['Name is too short'] },
-    }),
+    new FlowControlError(
+      HostErrors.params('INBOX_ANSWER_INVALID', {
+        message: 'Invalid',
+        data: { issues: ['Name is too short'] },
+      }),
+    ),
   )
   render(f.view())
   await screen.findByRole('button', { name: 'Accept' })

@@ -17,7 +17,7 @@ import {
 import { startMonitor } from '@mokei/host-monitor'
 import type * as HostNodeExports from '@mokei/host-node'
 import { createClient, runDaemon, serveHostDaemon } from '@mokei/host-node'
-import type { HostEvent } from '@mokei/host-protocol'
+import { HostErrors, type HostEvent } from '@mokei/host-protocol'
 import type * as TejikaCLIExports from '@tejika/cli'
 import { runInk } from '@tejika/cli'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -109,6 +109,48 @@ test('launch wrapper selects the composed entry', async () => {
   })
 })
 
+test('proxy stops reading open input and releases the client when spawn fails', async () => {
+  const error = HostErrors.create('CONTEXT_SPAWN_FAILED', {
+    message: 'Could not start command: mokei-no-such-command',
+  })
+  const dispose = vi.fn(async () => {})
+  const cancel = vi.fn()
+  const channel = Object.assign(Promise.reject(error), {
+    readable: new ReadableStream({ start: (controller) => controller.close() }),
+    writable: new WritableStream(),
+  })
+  void channel.catch(() => {})
+  vi.mocked(runDaemon).mockResolvedValueOnce({
+    createChannel: () => channel,
+    dispose,
+  } as unknown as HostNodeExports.HostClient)
+  vi.mocked(createTransportStream).mockResolvedValueOnce({
+    readable: new ReadableStream({ cancel }),
+    writable: new WritableStream(),
+  })
+  await expect(
+    createProxyCommand().parseAsync(['mokei-no-such-command'], { from: 'user' }),
+  ).rejects.toBe(error)
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(dispose).toHaveBeenCalledOnce()
+})
+
+test('proxy ends normally when a started server stops by itself', async () => {
+  const channel = Object.assign(Promise.reject(new Error('Context server exited')), {
+    readable: new ReadableStream({ start: (controller) => controller.close() }),
+    writable: new WritableStream(),
+  })
+  void channel.catch(() => {})
+  vi.mocked(runDaemon).mockResolvedValueOnce({
+    createChannel: () => channel,
+  } as unknown as HostNodeExports.HostClient)
+  vi.mocked(createTransportStream).mockResolvedValueOnce({
+    readable: new ReadableStream({ start: (controller) => controller.close() }),
+    writable: new WritableStream(),
+  })
+  await expect(createProxyCommand().parseAsync(['node'], { from: 'user' })).resolves.toBeDefined()
+})
+
 test('proxy and monitor select the composed entry', async () => {
   const channel = {
     readable: new ReadableStream({ start: (controller) => controller.close() }),
@@ -195,7 +237,10 @@ test('failed flow initialization preserves info, events and proxy handlers', asy
         flowService: { state: 'failed', error: { type: 'FlowConfigError' } },
       })
     })
-    await expect(client.request('flows.list')).rejects.toMatchObject({ code: 'FLOW_UNAVAILABLE' })
+    await expect(client.request('flows.list')).rejects.toMatchObject({
+      code: 'MK08',
+      data: { reason: 'FLOW_UNAVAILABLE' },
+    })
     const proxy = client.createChannel('spawn', {
       param: {
         command: process.execPath,

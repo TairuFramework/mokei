@@ -1,3 +1,5 @@
+import { HostErrors } from '@mokei/host-protocol'
+
 import { FlowControlError } from './errors.js'
 import { createEventQueue, type EventQueue } from './subscription.js'
 import {
@@ -47,17 +49,20 @@ export function createMemoryControl(options: MemoryControlOptions = {}): MemoryC
       unavailable === 'failed'
         ? { state: 'failed', error: { type: 'Error', message: 'Flow service failed' } }
         : { state: unavailable }
-    throw new FlowControlError({
-      code: 'FLOW_UNAVAILABLE',
-      message: `Flow service is ${unavailable}`,
-      data: { status },
-    })
+    throw new FlowControlError(
+      HostErrors.params('FLOW_UNAVAILABLE', {
+        message: `Flow service is ${unavailable}`,
+        data: { status },
+      }),
+    )
   }
 
   function getRun(runID: string): FlowRunSnapshot {
     const run = runs.get(runID)
     if (run == null) {
-      throw new FlowControlError({ code: 'RUN_NOT_FOUND', message: `Run not found: ${runID}` })
+      throw new FlowControlError(
+        HostErrors.params('RUN_NOT_FOUND', { message: `Run not found: ${runID}` }),
+      )
     }
     return run
   }
@@ -65,10 +70,11 @@ export function createMemoryControl(options: MemoryControlOptions = {}): MemoryC
   function getItem(id: string): InboxItem {
     const item = items.get(id)
     if (item == null) {
-      throw new FlowControlError({
-        code: 'INBOX_ITEM_NOT_FOUND',
-        message: `Inbox item not found: ${id}`,
-      })
+      throw new FlowControlError(
+        HostErrors.params('INBOX_ITEM_NOT_FOUND', {
+          message: `Inbox item not found: ${id}`,
+        }),
+      )
     }
     return item
   }
@@ -169,10 +175,11 @@ export function createMemoryControl(options: MemoryControlOptions = {}): MemoryC
     disconnect: () => {
       for (const queue of [...subscriptions]) {
         queue.fail(
-          new FlowControlError({
-            code: 'DISCONNECTED',
-            message: 'Lost connection to the flow daemon',
-          }),
+          new FlowControlError(
+            HostErrors.params('DISCONNECTED', {
+              message: 'Lost connection to the flow daemon',
+            }),
+          ),
         )
       }
     },

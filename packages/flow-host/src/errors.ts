@@ -1,21 +1,27 @@
-import type { FlowControlErrorCode } from '@mokei/flow-client'
+import { HostErrors } from '@mokei/host-protocol'
+import { CodedError } from '@sozai/error'
 
 export type FlowNotFoundErrorParams = { flowID: string }
 
-export class FlowNotFoundError extends Error {
+export class FlowNotFoundError extends CodedError {
   constructor(params: FlowNotFoundErrorParams) {
-    super(`Flow not found: ${params.flowID}`)
+    super(HostErrors.params('FLOW_NOT_FOUND', { message: `Flow not found: ${params.flowID}` }))
     this.name = 'FlowNotFoundError'
   }
 }
 
 export type FlowCheckErrorParams = { issues: Array<string> }
 
-export class FlowCheckError extends Error {
+export class FlowCheckError extends CodedError {
   #issues: Array<string>
 
   constructor(params: FlowCheckErrorParams) {
-    super(params.issues.join('; '))
+    super(
+      HostErrors.params('FLOW_INVALID', {
+        message: params.issues.join('; '),
+        data: { issues: [...params.issues] },
+      }),
+    )
     this.name = 'FlowCheckError'
     this.#issues = params.issues
   }
@@ -27,29 +33,38 @@ export class FlowCheckError extends Error {
 
 export type RunNotFoundErrorParams = { runID: string }
 
-export class RunNotFoundError extends Error {
+export class RunNotFoundError extends CodedError {
   constructor(params: RunNotFoundErrorParams) {
-    super(`Run not found: ${params.runID}`)
+    super(HostErrors.params('RUN_NOT_FOUND', { message: `Run not found: ${params.runID}` }))
     this.name = 'RunNotFoundError'
   }
 }
 
 export type InboxItemNotFoundErrorParams = { itemID: string }
 
-export class InboxItemNotFoundError extends Error {
+export class InboxItemNotFoundError extends CodedError {
   constructor(params: InboxItemNotFoundErrorParams) {
-    super(`Inbox item not found: ${params.itemID}`)
+    super(
+      HostErrors.params('INBOX_ITEM_NOT_FOUND', {
+        message: `Inbox item not found: ${params.itemID}`,
+      }),
+    )
     this.name = 'InboxItemNotFoundError'
   }
 }
 
 export type InboxAnswerInvalidErrorParams = { issues: Array<string> }
 
-export class InboxAnswerInvalidError extends Error {
+export class InboxAnswerInvalidError extends CodedError {
   #issues: Array<string>
 
   constructor(params: InboxAnswerInvalidErrorParams) {
-    super(params.issues.join('; '))
+    super(
+      HostErrors.params('INBOX_ANSWER_INVALID', {
+        message: params.issues.join('; '),
+        data: { issues: [...params.issues] },
+      }),
+    )
     this.name = 'InboxAnswerInvalidError'
     this.#issues = params.issues
   }
@@ -57,37 +72,4 @@ export class InboxAnswerInvalidError extends Error {
   get issues(): Array<string> {
     return this.#issues
   }
-}
-
-export type FlowHostErrorDescription = {
-  code: Extract<
-    FlowControlErrorCode,
-    | 'FLOW_INVALID'
-    | 'FLOW_NOT_FOUND'
-    | 'RUN_NOT_FOUND'
-    | 'INBOX_ITEM_NOT_FOUND'
-    | 'INBOX_ANSWER_INVALID'
-  >
-  message: string
-  data?: { issues: Array<string> }
-}
-
-export function describeFlowHostError(error: unknown): FlowHostErrorDescription | undefined {
-  if (error instanceof FlowCheckError || error instanceof InboxAnswerInvalidError) {
-    return {
-      code: error instanceof FlowCheckError ? 'FLOW_INVALID' : 'INBOX_ANSWER_INVALID',
-      message: error.message,
-      data: { issues: [...error.issues] },
-    }
-  }
-  if (error instanceof FlowNotFoundError) {
-    return { code: 'FLOW_NOT_FOUND', message: error.message }
-  }
-  if (error instanceof RunNotFoundError) {
-    return { code: 'RUN_NOT_FOUND', message: error.message }
-  }
-  if (error instanceof InboxItemNotFoundError) {
-    return { code: 'INBOX_ITEM_NOT_FOUND', message: error.message }
-  }
-  return undefined
 }

@@ -1,6 +1,7 @@
 import { DirectTransports } from '@enkaku/transport'
 import type { ClientMessage, ClientRequest, ServerMessage } from '@mokei/context-protocol'
 import { ContextServer, type GenericToolDefinition } from '@mokei/context-server'
+import { HostErrors } from '@mokei/host-protocol'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
@@ -151,6 +152,7 @@ describe('createFlowControlServer', () => {
   test('start_flow requires exactly one of flow and definition', async () => {
     const t = setup()
     const neither = await t.call('start_flow', {})
+    expect(neither.structuredContent).toMatchObject({ code: 'MK02', reason: 'FLOW_INVALID' })
     expect(neither.isError).toBe(true)
     const both = await t.call('start_flow', { flow: 'a', definition: {} })
     expect(both.isError).toBe(true)
@@ -210,7 +212,12 @@ describe('createFlowControlServer', () => {
       const result = await t.call(name, args)
       expect(result.isError).toBe(true)
       expect(result.content[0]?.text).toContain('RUN_NOT_FOUND')
-      expect(result.structuredContent?.code).toBe('RUN_NOT_FOUND')
+      expect(result.structuredContent).toEqual({
+        code: 'MK05',
+        reason: 'RUN_NOT_FOUND',
+        error: 'Run not found: nope',
+      })
+      expect(result.content[0]?.text).toBe('RUN_NOT_FOUND: Run not found: nope')
     }
     await t.dispose()
   })
@@ -223,6 +230,7 @@ describe('createFlowControlServer', () => {
     const result = await t.call('list_flows')
     expect(result.isError).toBe(true)
     expect(result.content[0]?.text).toContain('INTERNAL_ERROR')
+    expect(result.structuredContent).toMatchObject({ code: 'MK01', reason: 'INTERNAL_ERROR' })
     expect(result.content[0]?.text).toContain('boom')
     await t.dispose()
   })
@@ -322,6 +330,7 @@ describe('createFlowControlServer', () => {
     t.memory.addItem(approvalItem('a-1'))
     const answer = await t.call('answer_input', { id: 'a-1', value: {} })
     expect(answer.isError).toBe(true)
+    expect(answer.structuredContent).toMatchObject({ code: 'MK02', reason: 'INBOX_ANSWER_INVALID' })
     expect(answer.content[0]?.text).toContain('prompt_input')
     const decline = await t.call('decline_input', { id: 'a-1' })
     expect(decline.isError).toBe(true)
@@ -357,12 +366,13 @@ describe('createFlowControlServer', () => {
     test('PROMPT_IN_PROGRESS names the item', async () => {
       const t = setup({
         prompt: async () => {
-          throw new FlowControlError({ code: 'PROMPT_IN_PROGRESS', message: 'busy' })
+          throw new FlowControlError(HostErrors.params('PROMPT_IN_PROGRESS', { message: 'busy' }))
         },
       })
       t.memory.setRun(snapshot('input_required'))
       t.memory.addItem(inputItem('i-1'))
       const result = await t.call('prompt_input', { id: 'i-1' })
+      expect(result.structuredContent).toMatchObject({ code: 'MK06', reason: 'PROMPT_IN_PROGRESS' })
       expect(result.isError).toBe(true)
       expect(result.content[0]?.text).toContain('i-1')
       expect(result.content[0]?.text).toContain('PROMPT_IN_PROGRESS')
@@ -372,12 +382,15 @@ describe('createFlowControlServer', () => {
     test('PROMPT_UNSUPPORTED names the item', async () => {
       const t = setup({
         prompt: async () => {
-          throw new FlowControlError({ code: 'PROMPT_UNSUPPORTED', message: 'no render' })
+          throw new FlowControlError(
+            HostErrors.params('PROMPT_UNSUPPORTED', { message: 'no render' }),
+          )
         },
       })
       t.memory.setRun(snapshot('input_required'))
       t.memory.addItem(inputItem('i-1'))
       const result = await t.call('prompt_input', { id: 'i-1' })
+      expect(result.structuredContent).toMatchObject({ code: 'MK11', reason: 'PROMPT_UNSUPPORTED' })
       expect(result.isError).toBe(true)
       expect(result.content[0]?.text).toContain('i-1')
       expect(result.content[0]?.text).toContain('PROMPT_UNSUPPORTED')
@@ -387,12 +400,16 @@ describe('createFlowControlServer', () => {
     test('INBOX_ITEM_NOT_FOUND after the dialog opened says the item was settled elsewhere', async () => {
       const t = setup({
         prompt: async () => {
-          throw new FlowControlError({ code: 'INBOX_ITEM_NOT_FOUND', message: 'gone' })
+          throw new FlowControlError(HostErrors.params('INBOX_ITEM_NOT_FOUND', { message: 'gone' }))
         },
       })
       t.memory.setRun(snapshot('input_required'))
       t.memory.addItem(inputItem('i-1'))
       const result = await t.call('prompt_input', { id: 'i-1' })
+      expect(result.structuredContent).toMatchObject({
+        code: 'MK05',
+        reason: 'INBOX_ITEM_NOT_FOUND',
+      })
       expect(result.isError).toBe(true)
       expect(result.content[0]?.text).toMatch(/settled elsewhere/i)
       expect(result.content[0]?.text).toContain('i-1')
@@ -428,6 +445,9 @@ describe('createFlowControlServer', () => {
       controller.abort(new Error('stop'))
       const result = await pending
       expect(result.isError).toBe(true)
+      expect(result.structuredContent).toEqual({
+        error: 'Prompt for item i-1 was cancelled; the item stays pending',
+      })
       expect(result.content[0]?.text).toMatch(/pending/i)
       await t.dispose()
     })

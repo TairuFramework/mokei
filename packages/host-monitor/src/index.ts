@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { createServerBridge, type ServerBridge } from '@enkaku/http-serve'
+import { EnkakuErrors } from '@enkaku/protocol'
 import { connectSocket, createTransportStream } from '@enkaku/socket'
 import type { ClientMessage, Protocol, ServerMessage } from '@mokei/host-protocol'
 import { Disposer, sleep } from '@sozai/async'
+import { getErrorDetails } from '@sozai/error'
 import { getSocketPath } from '@tejika/env'
 import { createLocalServer, serveStaticSPA } from '@tejika/server'
 
@@ -102,12 +104,8 @@ export async function startMonitor(params: MonitorParams = {}): Promise<Monitor>
           } else if (msg.payload.typ === 'error' || msg.payload.typ === 'result') {
             const unsupported =
               msg.payload.typ === 'error' &&
-              (msg.payload.code === 'UNKNOWN_PROCEDURE' ||
-                msg.payload.code === 'PROCEDURE_NOT_FOUND' ||
-                msg.payload.code === 'INVALID_MESSAGE' ||
-                msg.payload.code === 'MONITOR_UNAVAILABLE' ||
-                (msg.payload.code === 'HANDLER_ERROR' &&
-                  msg.payload.msg === 'No handler for procedure: monitor.attach'))
+              (getErrorDetails(msg.payload)?.category === 'unsupported' ||
+                EnkakuErrors.isDirect(msg.payload, 'INVALID_MESSAGE'))
             attached.reject(
               unsupported
                 ? new MonitorUnavailableError()

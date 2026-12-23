@@ -12,7 +12,7 @@ import { MAX_DELAY_MS } from '@sozai/async'
 import { describe, expect, test } from 'vitest'
 
 import { describeDecisionError, errorTypeOf, retryableDecision } from '../src/decide-error.js'
-import { InvalidDecisionStateError } from '../src/decide-node.js'
+import { InvalidDecisionStateError } from '../src/index.js'
 
 describe('retryableDecision', () => {
   test('delegates System One retry decisions', () => {
@@ -112,6 +112,14 @@ describe('describeDecisionError', () => {
       status: 529,
       retryAfterMs: 0,
     })
+  })
+
+  test('treats a matching name and code on an unrelated error as ordinary', () => {
+    const error = Object.assign(new Error(), {
+      name: 'InvalidDecisionStateError',
+      code: 'invalid_state',
+    })
+    expect(describeDecisionError(error)).toEqual({ type: 'InvalidDecisionStateError' })
   })
 
   test('describes invalid decision state without its message', () => {

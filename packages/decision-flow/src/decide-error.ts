@@ -8,6 +8,8 @@ import {
 import { MAX_DELAY_MS, type RetryDecision } from '@sozai/async'
 import type { ErrorMetadata } from '@sozai/flow-graph'
 
+import { InvalidDecisionStateError } from './invalid-decision-state-error.js'
+
 function getRetryAfterMs(error: SystemOneConnectionError): number | undefined {
   if (error instanceof SystemOneRateLimitError || error instanceof SystemOneOverloadedError) {
     return error.retryAfterMs
@@ -20,12 +22,7 @@ export function retryableDecision(error: unknown): RetryDecision {
 }
 
 export function describeDecisionError(error: unknown): ErrorMetadata {
-  if (
-    error instanceof Error &&
-    error.name === 'InvalidDecisionStateError' &&
-    'code' in error &&
-    error.code === 'invalid_state'
-  ) {
+  if (error instanceof InvalidDecisionStateError) {
     return { type: 'invalid_state', code: 'invalid_state' }
   }
 

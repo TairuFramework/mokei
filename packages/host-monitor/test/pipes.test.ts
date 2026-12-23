@@ -1,3 +1,6 @@
+import { Client } from '@enkaku/client'
+import { Transport } from '@enkaku/transport'
+import type { ClientMessage, Protocol, ServerMessage } from '@mokei/host-protocol'
 import { describe, expect, test } from 'vitest'
 
 import { createMonitorFilter, wireMonitorStreams } from '../src/pipes.js'
@@ -181,4 +184,40 @@ test('presence filtering reads the current attachment and preserves channel send
   }
   expect(filter(send)).toEqual({ forward: send })
   expect(open.payload.prm.attachmentID).toBe('forged')
+})
+
+test('filter refuses browser attachment with the reserved reason', () => {
+  const filter = createMonitorFilter()
+  expect(
+    filter({ header: {}, payload: { typ: 'stream', prc: 'monitor.attach', rid: 'attach' } }),
+  ).toEqual({
+    reply: {
+      header: {},
+      payload: {
+        typ: 'error',
+        rid: 'attach',
+        code: 'MK04',
+        msg: 'Monitor attachment is reserved for the monitor process',
+        data: { reason: 'MONITOR_ATTACH_RESERVED' },
+      },
+    },
+  })
+})
+
+test('Client recognises the reserved attachment reply', async () => {
+  const filter = createMonitorFilter()
+  const stream = new TransformStream<ClientMessage, ServerMessage>({
+    transform(message, controller) {
+      const result = filter(message)
+      if ('reply' in result) controller.enqueue(result.reply as ServerMessage)
+    },
+  })
+  const client = new Client<Protocol>({ transport: new Transport({ stream }) })
+  try {
+    await expect(
+      client.createStream('monitor.attach', { param: { url: 'http://localhost:4000/' } }),
+    ).rejects.toMatchObject({ code: 'MK04', reason: 'MONITOR_ATTACH_RESERVED' })
+  } finally {
+    await client.dispose()
+  }
 })

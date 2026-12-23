@@ -2,6 +2,7 @@ export type { LocalToolDefinition, LocalToolExecute } from '@mokei/host'
 
 export * from './agent-session.js'
 export * from './agent-types.js'
+export { SessionErrors } from './error-registry.js'
 export * from './errors.js'
 export * from './gen-ai-content.js'
 export {

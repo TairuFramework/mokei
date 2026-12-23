@@ -1,7 +1,16 @@
-import { type FlowRunSnapshot, isFlowControlError } from '@mokei/flow-client'
+import { FlowControlError, type FlowRunSnapshot, isFlowControlError } from '@mokei/flow-client'
+import { HostErrors } from '@mokei/host-protocol'
+import { CodedError, isPublicError } from '@sozai/error'
 import type { FlowDefinition } from '@sozai/flow-graph'
 import { afterEach, expect, test, vi } from 'vitest'
 
+import {
+  FlowCheckError,
+  FlowNotFoundError,
+  InboxAnswerInvalidError,
+  InboxItemNotFoundError,
+  RunNotFoundError,
+} from '../src/errors.js'
 import { createLocalFlowControl } from '../src/local-control.js'
 import { createFixture, emptyFlow, type Fixture } from './fixture.js'
 
@@ -136,10 +145,65 @@ test('trace and prompt exist only when passed in extras', async () => {
   const extended = createLocalFlowControl(host, { trace, prompt })
   expect(extended.runs.trace).toBe(trace)
   expect(extended.inbox.prompt).toBe(prompt)
+  const failure = new Error('extras')
+  trace.mockRejectedValueOnce(failure)
+  prompt.mockRejectedValueOnce(failure)
+  await expect(extended.runs.trace?.('x')).rejects.toBe(failure)
+  await expect(extended.inbox.prompt?.('x')).rejects.toBe(failure)
 })
 
 test('subscribe rejects with the abort reason when already aborted', async () => {
   const { control } = await setup()
   const reason = new Error('stop')
   await expect(control.subscribe(AbortSignal.abort(reason))).rejects.toBe(reason)
+})
+
+test.each([
+  new FlowCheckError({ issues: ['invalid'] }),
+  new FlowNotFoundError({ flowID: 'x' }),
+  new RunNotFoundError({ runID: 'x' }),
+  new InboxItemNotFoundError({ itemID: 'x' }),
+  new InboxAnswerInvalidError({ issues: ['invalid'] }),
+])('wraps $name', async (cause) => {
+  const { host, control } = await setup()
+  vi.spyOn(host, 'flows').mockImplementation(() => {
+    throw cause
+  })
+  const error = await rejection(control.flows.list())
+  expect(isFlowControlError(error)).toBe(true)
+  expect(isPublicError(error)).toBe(true)
+  expect(error).toMatchObject({
+    code: cause.code,
+    reason: cause.reason,
+    data: cause.data,
+    message: cause.message,
+  })
+  expect((error as Error).cause).toBe(cause)
+})
+test('hides a private peer failure', async () => {
+  const { host, control } = await setup()
+  const cause = new CodedError({
+    code: 'MK05',
+    data: { reason: 'RUN_NOT_FOUND' },
+    message: 'secret',
+  })
+  vi.spyOn(host, 'flows').mockImplementation(() => {
+    throw cause
+  })
+  await expect(control.flows.list()).rejects.toMatchObject({
+    code: 'MK01',
+    reason: 'INTERNAL_ERROR',
+    message: 'Flow request failed',
+    cause,
+  })
+})
+
+test('keeps a flow control error from a remote host private and unchanged', async () => {
+  const { host } = await setup()
+  const { code, data } = HostErrors.params('DISCONNECTED')
+  const cause = new FlowControlError({ code, data, message: 'Lost connection' })
+  vi.spyOn(host, 'get').mockRejectedValueOnce(cause)
+  const error = await rejection(createLocalFlowControl(host).runs.get('x'))
+  expect(error).toBe(cause)
+  expect(isPublicError(error)).toBe(false)
 })

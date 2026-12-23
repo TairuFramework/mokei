@@ -5,8 +5,9 @@ import type {
   ContextTypes,
   UnknownContextTypes,
 } from '@mokei/context-client'
-import type { ProtocolVersion } from '@mokei/context-protocol'
+import type { ProtocolVersion, ServerMessage } from '@mokei/context-protocol'
 import type { HostElicitHandler } from '@mokei/host'
+import { HostErrors } from '@mokei/host-protocol'
 
 import { type DaemonOptions, type HostClient, runDaemon } from './daemon.js'
 import { NodeContextHost } from './node-host.js'
@@ -54,8 +55,15 @@ export class ProxyHost extends NodeContextHost {
     const channel = this.#client.createChannel('spawn', {
       param: { ...spawnParam, env: env == null ? undefined : filterEnv(env) },
     })
+    const failures = new TransformStream<ServerMessage, ServerMessage>({
+      start: (controller) => {
+        void Promise.resolve(channel).catch((error: unknown) => {
+          if (HostErrors.isDirect(error, 'CONTEXT_SPAWN_FAILED')) controller.error(error)
+        })
+      },
+    })
     const transport = new Transport({
-      stream: { readable: channel.readable, writable: channel.writable },
+      stream: { readable: channel.readable.pipeThrough(failures), writable: channel.writable },
     }) as ClientTransport
 
     return this.createContext({

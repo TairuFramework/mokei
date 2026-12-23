@@ -1,33 +1,28 @@
 import type { Client } from '@enkaku/client'
-import type { HostEvent, Protocol } from '@mokei/host-protocol'
+import { EnkakuErrors } from '@enkaku/protocol'
+import { HostErrors, type HostEvent, type Protocol } from '@mokei/host-protocol'
+import { getErrorDetails } from '@sozai/error'
 import type { FromSchema } from '@sozai/schema'
 
 import { raceAbort } from './abort.js'
-import {
-  FLOW_CONTROL_ERROR_CODES,
-  FlowControlError,
-  type FlowControlErrorCode,
-  isFlowControlError,
-} from './errors.js'
+import { FLOW_CONTROL_ERROR_REASONS, FlowControlError, isFlowControlError } from './errors.js'
 import { createEventQueue } from './subscription.js'
 import type { FlowControl, FlowEvent, FlowSubscription } from './types.js'
 
 type CheckParam = FromSchema<Protocol['flows.check']['param']>
 type AnswerParam = FromSchema<Protocol['inbox.answer']['param']>
 
-const HANDLER_CODES: ReadonlySet<FlowControlErrorCode> = new Set(
-  FLOW_CONTROL_ERROR_CODES.filter((code) => code !== 'DISCONNECTED'),
-)
-
+const handlerReasons = FLOW_CONTROL_ERROR_REASONS.filter((reason) => reason !== 'DISCONNECTED')
 const FLOW_EVENT_TYPE_LIST = ['run:state', 'inbox:added', 'inbox:settled'] as const
 const FLOW_EVENT_TYPES: ReadonlySet<string> = new Set(FLOW_EVENT_TYPE_LIST)
 
 function createDisconnectedError(cause?: unknown): FlowControlError {
-  return new FlowControlError({
-    code: 'DISCONNECTED',
-    message: 'Lost connection to the flow daemon',
-    cause,
-  })
+  return new FlowControlError(
+    HostErrors.params('DISCONNECTED', {
+      message: 'Lost connection to the flow daemon',
+      ...(cause === undefined ? {} : { cause }),
+    }),
+  )
 }
 
 function isTransportFailure(error: object): boolean {
@@ -38,24 +33,27 @@ function isTransportFailure(error: object): boolean {
 
 function toFlowControlError(error: unknown): FlowControlError {
   if (isFlowControlError(error)) return error
+  const message =
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string'
+      ? error.message
+      : 'Flow request failed'
+  const details = getErrorDetails(error)
+  if (details && HostErrors.isDirect(error, ...handlerReasons)) {
+    return new FlowControlError({ code: details.code, data: details.data, message, cause: error })
+  }
+  if (EnkakuErrors.isDirect(error, 'CONNECTION_FAILED', 'CONNECTION_LOST', 'CLIENT_CLOSED'))
+    return createDisconnectedError(error)
   if (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
     !isTransportFailure(error)
   ) {
-    const { code, message, data } = error as { code: unknown; message?: unknown; data?: unknown }
-    const msg = typeof message === 'string' ? message : 'Flow request failed'
-    if (typeof code === 'string' && HANDLER_CODES.has(code as FlowControlErrorCode)) {
-      return new FlowControlError({
-        code: code as FlowControlErrorCode,
-        message: msg,
-        data:
-          typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : undefined,
-        cause: error,
-      })
-    }
-    return new FlowControlError({ code: 'INTERNAL_ERROR', message: msg, cause: error })
+    const { code, data } = HostErrors.params('INTERNAL_ERROR', { message })
+    return new FlowControlError({ code, data, message, cause: error })
   }
   return createDisconnectedError(error)
 }

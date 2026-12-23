@@ -1,4 +1,5 @@
 import { createTransportStream } from '@enkaku/node-streams'
+import { HostErrors } from '@mokei/host-protocol'
 import { Command } from 'commander'
 
 import { ensureMokeiDaemon } from '../daemon.js'
@@ -23,10 +24,20 @@ export function createProxyCommand(): Command {
         readable: process.stdin,
         writable: process.stdout,
       })
-      await Promise.all([
-        channel.readable.pipeTo(stdio.writable),
-        stdio.readable.pipeTo(channel.writable),
-      ])
+      const input = new AbortController()
+      try {
+        await Promise.all([
+          Promise.resolve(channel).catch((error: unknown) => {
+            if (HostErrors.isDirect(error, 'CONTEXT_SPAWN_FAILED')) throw error
+          }),
+          channel.readable.pipeTo(stdio.writable),
+          stdio.readable.pipeTo(channel.writable, { signal: input.signal }),
+        ])
+      } catch (error) {
+        input.abort(error)
+        await client.dispose()
+        throw error
+      }
     },
   )
 

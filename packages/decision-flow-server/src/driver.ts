@@ -4,6 +4,7 @@ import { RPCError } from '@mokei/context-rpc'
 import type { JSONValue } from '@mokei/context-server'
 import {
   InputRequestWithdrawnError,
+  TaskErrors,
   type TaskHandle,
   TaskInputKeyReusedError,
   TaskManagerDisposedError,
@@ -36,10 +37,6 @@ export type ResumeDataV1 = {
 const stopped: CallToolResult = { content: [] }
 
 class StopRun extends Error {}
-
-function isTerminalCheckpoint(error: unknown): boolean {
-  return error instanceof Error && error.message === 'Task is no longer active'
-}
 
 function isToolSuspension(data: unknown): data is ToolSuspendData {
   return (
@@ -132,7 +129,7 @@ export async function startRun(params: {
       await handle.checkpoint(resumeData as unknown as JSONValue)
       checkpointedSiblings = snapshot
     } catch (error) {
-      if (handle.signal.aborted || isTerminalCheckpoint(error))
+      if (handle.signal.aborted || TaskErrors.isDirect(error, 'TASK_NOT_ACTIVE'))
         throw new StopRun('Run stopped', { cause: error })
       // biome-ignore lint/style/useErrorCause: RPCError takes cause in its options object.
       throw new RPCError({ code: -32603, message: 'Flow checkpoint failed', cause: error })
@@ -343,7 +340,7 @@ export async function startRun(params: {
       const off = run.events.on('node:enter', ({ node }) => {
         statuses.push(
           handle.setStatus(`Running node ${node}`).catch((error) => {
-            if (handle.signal.aborted || isTerminalCheckpoint(error))
+            if (handle.signal.aborted || TaskErrors.isDirect(error, 'TASK_NOT_ACTIVE'))
               throw new StopRun('Run stopped', { cause: error })
             throw new RPCError({ code: -32603, message: 'Flow status update failed', cause: error })
           }),

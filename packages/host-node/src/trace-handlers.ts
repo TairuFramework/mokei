@@ -1,4 +1,4 @@
-import { HandlerError, type ProcedureHandlers } from '@enkaku/server'
+import type { ProcedureHandlers } from '@enkaku/server'
 import type {
   TraceProtocol,
   TracesGetResult,
@@ -7,6 +7,7 @@ import type {
   TracesLogsParams,
   TracesLogsResult,
 } from '@mokei/host-protocol'
+import { HostErrors } from '@mokei/host-protocol'
 
 export type TraceReader = {
   list(params: TracesListParams): Promise<TracesListResult>
@@ -23,8 +24,7 @@ export function createTraceHandlers(params: {
     'traces.get': async (ctx) => {
       const result = await params.reader.get(ctx.param.traceID)
       if (result === undefined) {
-        throw new HandlerError({
-          code: 'TRACE_NOT_FOUND',
+        throw HostErrors.create('TRACE_NOT_FOUND', {
           message: `Trace not found: ${ctx.param.traceID}`,
         })
       }

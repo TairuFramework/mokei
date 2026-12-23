@@ -1,7 +1,9 @@
 import type { InboxItem } from '@mokei/flow-host'
+import { type FlowHost, InboxItemNotFoundError } from '@mokei/flow-host'
 import { expect, test, vi } from 'vitest'
 
 import type { FlowDesktopAdapter } from '../src/desktop.js'
+import { DesktopPromptUnavailableError, InboxPromptInProgressError } from '../src/desktop.js'
 import { createNativeSurface } from '../src/native-surface.js'
 
 const item: InboxItem = {
@@ -87,4 +89,44 @@ test('native delivery stays open after backend delivery until explicitly closed'
   await delivery?.closed
   expect(closed).toBe(true)
   await surface.dispose()
+})
+
+test.each([
+  { error: new InboxPromptInProgressError({ itemID: item.id }), quiet: true },
+  { error: new DesktopPromptUnavailableError({ itemID: item.id }), quiet: true },
+  { error: new InboxItemNotFoundError({ itemID: item.id }), quiet: true },
+  { error: new Error('failed'), quiet: false },
+  {
+    error: Object.assign(new Error('imitation'), { name: 'InboxItemNotFoundError' }),
+    quiet: false,
+  },
+])('notification click handles $error.message', async ({ error, quiet }) => {
+  const adapter: FlowDesktopAdapter = {
+    canPrompt: () => true,
+    prompt: vi.fn(async () => {
+      throw error
+    }),
+    notify: vi.fn(async () => {}),
+    dispose: async () => {},
+  }
+  const onError = vi.fn()
+  const host = {
+    inbox: { get: () => item },
+    get: async () => undefined,
+    events: { on: () => () => {} },
+  } as unknown as FlowHost
+  const surface = createNativeSurface({
+    adapter,
+    notifications: true,
+    host: () => host,
+    monitorURL: () => undefined,
+    onError,
+  })
+  const delivery = await surface.notify(item, { signal: new AbortController().signal })
+  vi.mocked(adapter.notify).mock.calls[0]?.[1]?.onClick?.()
+  await vi.waitFor(() => expect(adapter.prompt).toHaveBeenCalledOnce())
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  delivery?.close()
+  await surface.dispose()
+  expect(onError.mock.calls).toEqual(quiet ? [] : [[error]])
 })

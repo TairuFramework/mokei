@@ -1,5 +1,5 @@
 import { ProviderError, type ProviderTypes } from '@mokei/model-provider'
-import type { AgentEvent } from '@mokei/session'
+import { type AgentEvent, SessionErrors } from '@mokei/session'
 import { useCallback, useRef, useState } from 'react'
 
 import { describeProviderError, retryNotice } from '../provider-error.js'
@@ -76,12 +76,11 @@ export function useChatEvents<T extends ProviderTypes>({
         case 'tool-call-error': {
           const startedAt = toolStartRef.current.get(event.toolCall.id)
           toolStartRef.current.delete(event.toolCall.id)
-          const outcome =
-            event.error.name === 'ToolCallTimeoutError'
-              ? 'timeout'
-              : event.error.name === 'ToolCallCancelledError'
-                ? 'cancelled'
-                : 'error'
+          const outcome = SessionErrors.isDirect(event.error, 'TOOL_CALL_TIMEOUT')
+            ? 'timeout'
+            : SessionErrors.isDirect(event.error, 'TOOL_CALL_CANCELLED')
+              ? 'cancelled'
+              : 'error'
           lastErrorDetailRef.current = event.error.stack ?? event.error.message
           pushEntry({
             kind: 'tool',

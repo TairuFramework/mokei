@@ -1,5 +1,7 @@
 import type { Client } from '@enkaku/client'
+import { EnkakuErrors } from '@enkaku/protocol'
 import type { Protocol } from '@mokei/host-protocol'
+import { HostErrors } from '@mokei/host-protocol'
 import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import { createRemoteFlowControl, FlowControlError, type FlowEvent } from '../src/index.js'
@@ -199,16 +201,19 @@ describe('createRemoteFlowControl', () => {
   test('maps handler errors', async () => {
     const stub = createStubClient({
       'runs.get': () => {
-        throw { code: 'RUN_NOT_FOUND', message: 'm' }
+        throw HostErrors.create('RUN_NOT_FOUND', { message: 'm' })
       },
       'flows.check': () => {
-        throw { code: 'FLOW_INVALID', message: 'bad', data: { issues: [{ message: 'i' }] } }
+        throw HostErrors.create('FLOW_INVALID', {
+          message: 'bad',
+          data: { issues: [{ message: 'i' }] },
+        })
       },
       'inbox.get': () => {
-        throw { code: 'RequestTimeout', message: 'slow' }
+        throw EnkakuErrors.create('REQUEST_TIMEOUT', { message: 'slow' })
       },
       'inbox.cancel': () => {
-        throw 'TransportDisposed'
+        throw EnkakuErrors.create('CONNECTION_LOST', { message: 'TransportDisposed' })
       },
       'inbox.decline': () => {
         throw Object.assign(new Error('write EPIPE'), { code: 'EPIPE', syscall: 'write' })
@@ -218,24 +223,27 @@ describe('createRemoteFlowControl', () => {
 
     const notFound = await caught(control.runs.get('r1'))
     expect(notFound).toBeInstanceOf(FlowControlError)
-    expect(notFound).toMatchObject({ code: 'RUN_NOT_FOUND', message: 'm' })
+    expect(notFound).toMatchObject({ code: 'MK05', reason: 'RUN_NOT_FOUND', message: 'm' })
 
     const invalid = await caught(control.flows.check({}))
     expect(invalid).toBeInstanceOf(FlowControlError)
-    expect((invalid as FlowControlError).code).toBe('FLOW_INVALID')
-    expect((invalid as FlowControlError).data).toEqual({ issues: [{ message: 'i' }] })
+    expect(invalid).toMatchObject({ reason: 'FLOW_INVALID', code: 'MK02' })
+    expect((invalid as FlowControlError).data).toEqual({
+      reason: 'FLOW_INVALID',
+      issues: [{ message: 'i' }],
+    })
 
     const unknown = await caught(control.inbox.get('i1'))
     expect(unknown).toBeInstanceOf(FlowControlError)
-    expect((unknown as FlowControlError).code).toBe('INTERNAL_ERROR')
+    expect(unknown).toMatchObject({ reason: 'INTERNAL_ERROR', code: 'MK01' })
 
     const lost = await caught(control.inbox.cancel('i1'))
     expect(lost).toBeInstanceOf(FlowControlError)
-    expect((lost as FlowControlError).code).toBe('DISCONNECTED')
+    expect(lost).toMatchObject({ reason: 'DISCONNECTED', code: 'MK09' })
 
     const broken = await caught(control.inbox.decline('i1'))
     expect(broken).toBeInstanceOf(FlowControlError)
-    expect((broken as FlowControlError).code).toBe('DISCONNECTED')
+    expect(broken).toMatchObject({ reason: 'DISCONNECTED', code: 'MK09' })
   })
 
   test('passes the abort reason through unchanged', async () => {
@@ -308,7 +316,7 @@ describe('createRemoteFlowControl', () => {
     )
     expect(received).toEqual([{ type: 'run:state', data: snapshot }])
     expect(error).toBeInstanceOf(FlowControlError)
-    expect((error as FlowControlError).code).toBe('DISCONNECTED')
+    expect(error).toMatchObject({ reason: 'DISCONNECTED', code: 'MK09' })
   })
 
   test('subscribe ends with DISCONNECTED when the stream ends on its own', async () => {
@@ -318,7 +326,7 @@ describe('createRemoteFlowControl', () => {
     stub.streamAt(0).end()
 
     const error = await caught(subscription[Symbol.asyncIterator]().next())
-    expect((error as FlowControlError).code).toBe('DISCONNECTED')
+    expect(error).toMatchObject({ reason: 'DISCONNECTED', code: 'MK09' })
   })
 
   test('subscribe ends with DISCONNECTED on transport replacement', async () => {
@@ -331,7 +339,7 @@ describe('createRemoteFlowControl', () => {
 
     const error = await caught(next)
     expect(error).toBeInstanceOf(FlowControlError)
-    expect((error as FlowControlError).code).toBe('DISCONNECTED')
+    expect(error).toMatchObject({ reason: 'DISCONNECTED', code: 'MK09' })
     expect(stub.streamAt(0).close).toHaveBeenCalled()
     expect(stub.listeners.size).toBe(0)
   })
@@ -359,19 +367,19 @@ describe('createRemoteFlowControl', () => {
     const next = iterator.next()
     stub.replaceTransport()
 
-    expect(((await caught(next)) as FlowControlError).code).toBe('DISCONNECTED')
+    expect(await caught(next)).toMatchObject({ reason: 'DISCONNECTED', code: 'MK09' })
     await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
   })
 
   test('subscribe rejects and closes the stream when the barrier fails', async () => {
     const stub = createStubClient({
       info: () => {
-        throw 'TransportDisposed'
+        throw EnkakuErrors.create('CONNECTION_LOST', { message: 'TransportDisposed' })
       },
     })
     const control = createRemoteFlowControl(stub.client)
     const error = await caught(control.subscribe())
-    expect((error as FlowControlError).code).toBe('DISCONNECTED')
+    expect(error).toMatchObject({ reason: 'DISCONNECTED', code: 'MK09' })
     expect(stub.streamAt(0).close).toHaveBeenCalled()
     expect(stub.listeners.size).toBe(0)
   })
@@ -418,5 +426,16 @@ describe('createRemoteFlowControl', () => {
 
     const already = await caught(control.subscribe(controller.signal))
     expect(already).toBe(reason)
+  })
+})
+test('keeps foreign argument errors internal', async () => {
+  const stub = createStubClient({
+    'runs.get': () => {
+      throw { code: 'ERR_INVALID_ARG_TYPE' }
+    },
+  })
+  await expect(createRemoteFlowControl(stub.client).runs.get('x')).rejects.toMatchObject({
+    code: 'MK01',
+    reason: 'INTERNAL_ERROR',
   })
 })

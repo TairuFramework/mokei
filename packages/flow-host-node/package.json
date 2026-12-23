@@ -54,6 +54,7 @@
     "@mokei/host-protocol": "workspace:^",
     "@mokei/session-node": "workspace:^",
     "@sozai/async": "catalog:",
+    "@sozai/error": "catalog:",
     "@sozai/flow-graph": "catalog:",
     "@sozai/log": "catalog:",
     "@sozai/schema": "catalog:",

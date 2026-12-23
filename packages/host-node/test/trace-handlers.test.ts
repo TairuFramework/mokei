@@ -58,7 +58,11 @@ test('traces.list and traces.get delegate to the reader; unknown trace is NotFou
       },
     })
   await expect(get('trace-one')).resolves.toEqual(trace)
-  await expect(get('missing')).rejects.toMatchObject({ code: 'TRACE_NOT_FOUND' })
+  await expect(get('missing')).rejects.toMatchObject({
+    code: 'MK05',
+    data: { reason: 'TRACE_NOT_FOUND' },
+    message: 'Trace not found: missing',
+  })
 })
 
 test('traces.logs delegates to the reader', async () => {

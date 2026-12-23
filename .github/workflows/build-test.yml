@@ -43,6 +43,9 @@ jobs:
       - name: Check comments
         run: pnpm exec kigu-check-comments check
 
+      - name: Check error codes
+        run: pnpm exec kigu-check-error-codes check
+
       - name: Test
         run: pnpm run test
 

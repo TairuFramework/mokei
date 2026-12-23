@@ -107,7 +107,10 @@ test('serves standalone flow errors and acknowledges shutdown over a socket', as
     const info = await client.request('info')
     expect(info.activeContexts).toEqual({})
     expect(info.flowService).toMatchObject({ state: 'failed', error: { type: 'FlowUnavailable' } })
-    await expect(client.request('flows.list')).rejects.toMatchObject({ code: 'FLOW_UNAVAILABLE' })
+    await expect(client.request('flows.list')).rejects.toMatchObject({
+      code: 'MK08',
+      data: { reason: 'FLOW_UNAVAILABLE' },
+    })
     await expect(client.request('shutdown')).resolves.toBeUndefined()
     await vi.waitFor(() => {
       expect(onShutdown).toHaveBeenCalledTimes(1)
@@ -135,7 +138,10 @@ test('reports monitor procedures as unavailable when no monitor handlers are pro
     const stream = client.createStream('monitor.attach', {
       param: { url: 'http://127.0.0.1:1234/' },
     })
-    await expect(stream).rejects.toMatchObject({ code: 'MONITOR_UNAVAILABLE' })
+    await expect(stream).rejects.toMatchObject({
+      code: 'MK11',
+      data: { reason: 'MONITOR_UNAVAILABLE' },
+    })
   } finally {
     await client.dispose()
     await daemon.close()
@@ -190,7 +196,8 @@ test('validates unsigned start requests before dispatch over the production sock
   const client = await createClient(socketPath)
   const socket = createConnection(socketPath)
   try {
-    const responses: Array<{ payload: { rid: string; code?: string } }> = []
+    const responses: Array<{ payload: { rid: string; code?: string; data?: { reason: string } } }> =
+      []
     let buffered = ''
     socket.setEncoding('utf8').on('data', (chunk: string) => {
       buffered += chunk
@@ -213,7 +220,10 @@ test('validates unsigned start requests before dispatch over the production sock
       )
     }
     await vi.waitFor(() => expect(responses).toHaveLength(malformed.length), { timeout: 10_000 })
-    expect(responses.map(({ payload }) => payload.code)).toEqual(malformed.map(() => 'EK08'))
+    expect(responses.map(({ payload }) => payload.code)).toEqual(malformed.map(() => 'EK02'))
+    expect(responses.map(({ payload }) => payload.data?.reason)).toEqual(
+      malformed.map(() => 'INVALID_MESSAGE'),
+    )
     expect(start).not.toHaveBeenCalled()
     const input = { nested: [null, true, 7, { value: ['ok', { deeper: false }] }] }
     await expect(

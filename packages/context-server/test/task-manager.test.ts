@@ -738,6 +738,10 @@ describe('task manager', () => {
       message: 'Task is not awaiting input for ask',
       data: { key: 'ask' },
     })
+    await expect(handle?.setStatus('late')).rejects.toMatchObject({
+      message: 'Task is no longer active',
+      data: { reason: 'TASK_NOT_ACTIVE' },
+    })
     await expect(handle?.requestInput({ ask: rootsRequest })).rejects.toThrow(
       'Task is no longer active',
     )

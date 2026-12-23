@@ -30,10 +30,18 @@ vi.mock('@tejika/server', async (importOriginal) => {
   }
 })
 
+type AttachmentError = { code: string; msg: string; data?: { reason: string } }
+
+const unsupportedReplies = [
+  { code: 'EK11', msg: 'No handler for procedure: monitor.attach', data: { reason: 'NO_HANDLER' } },
+  { code: 'EK02', msg: 'Invalid protocol message', data: { reason: 'INVALID_MESSAGE' } },
+  { code: 'MK11', msg: 'MONITOR_UNAVAILABLE', data: { reason: 'MONITOR_UNAVAILABLE' } },
+]
+
 const daemon = vi.hoisted(() => ({
   readable: undefined as ReadableStream<unknown> | undefined,
   writable: undefined as WritableStream<unknown> | undefined,
-  attachError: undefined as string | undefined,
+  attachError: undefined as AttachmentError | undefined,
 }))
 vi.mock('@enkaku/socket', () => ({
   connectSocket: vi.fn(),
@@ -74,12 +82,7 @@ beforeEach(() => {
               ? {
                   typ: 'error',
                   rid: msg.payload.rid,
-                  code: daemon.attachError,
-                  msg:
-                    daemon.attachError === 'HANDLER_ERROR'
-                      ? 'No handler for procedure: monitor.attach'
-                      : 'Monitor attachment unsupported',
-                  data: {},
+                  ...daemon.attachError,
                 }
               : {
                   typ: 'receive',
@@ -197,13 +200,17 @@ describe.each(['in memory', 'localhost'])('monitor browser transport (%s)', (mod
       if (response.body == null) throw new Error('Expected an SSE response body')
       const reader = response.body.getReader()
       let text = ''
-      while (!text.includes('FORBIDDEN')) {
+      while (
+        !text.includes('"data":{"reason":"MONITOR_ATTACH_RESERVED"}') ||
+        !text.includes('"code":"MK04"')
+      ) {
         const chunk = await reader.read()
         if (chunk.done) break
         text += new TextDecoder().decode(chunk.value)
       }
       expect(text).toContain('"rid":"attach"')
-      expect(text).toContain('"code":"FORBIDDEN"')
+      expect(text).toContain('"code":"MK04"')
+      expect(text).toContain('"data":{"reason":"MONITOR_ATTACH_RESERVED"}')
       expect(browserMessages()).toEqual([])
     } finally {
       controller.abort()
@@ -246,10 +253,15 @@ describe('monitor daemon lifecycle (in memory)', () => {
     local.inMemory = true
   })
 
-  test.each(['UNKNOWN_PROCEDURE', 'INVALID_MESSAGE', 'HANDLER_ERROR', 'MONITOR_UNAVAILABLE'])(
-    'explains how to restart a daemon rejecting attachment with %s',
-    async (code) => {
-      daemon.attachError = code
+  test('preserves the message of a legacy reply without a reason', async () => {
+    daemon.attachError = { code: 'UNKNOWN_PROCEDURE', msg: 'Unknown procedure' }
+    await expect(startMonitor()).rejects.toThrow(/^Unknown procedure$/)
+  })
+
+  test.each(unsupportedReplies)(
+    'explains how to restart a daemon rejecting attachment with $code',
+    async (reply) => {
+      daemon.attachError = reply
       await expect(startMonitor()).rejects.toThrow(/restart.*mokei daemon stop.*rerun/i)
       expect(local.close).toHaveBeenCalledTimes(1)
       expect(daemon.writable?.locked).toBe(false)
@@ -257,15 +269,14 @@ describe('monitor daemon lifecycle (in memory)', () => {
     },
   )
 
-  test.each(['UNKNOWN_PROCEDURE', 'INVALID_MESSAGE', 'HANDLER_ERROR', 'MONITOR_UNAVAILABLE'])(
-    'stops reconnecting and logs restart instructions after %s',
-    async (code) => {
+  test.each(unsupportedReplies)(
+    'stops reconnecting and logs restart instructions after $code',
+    async (reply) => {
       vi.useFakeTimers()
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
         monitor = await startMonitor()
         const oldReplies = replies
-        daemon.attachError = code
         daemon.readable = new ReadableStream({
           start(controller) {
             replies = controller
@@ -280,12 +291,7 @@ describe('monitor daemon lifecycle (in memory)', () => {
               payload: {
                 typ: 'error',
                 rid: msg.payload.rid,
-                code,
-                msg:
-                  code === 'HANDLER_ERROR'
-                    ? 'No handler for procedure: monitor.attach'
-                    : 'Monitor attachment unsupported',
-                data: {},
+                ...reply,
               },
             })
           },

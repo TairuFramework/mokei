@@ -1,3 +1,4 @@
+import { RequestError } from '@enkaku/client'
 import type {
   HostEvent,
   OpenSpan,
@@ -384,10 +385,34 @@ test('undefined selection does not query and missing traces set notFound', async
   })
   expect(env.fixture.request).not.toHaveBeenCalled()
   expect(hook.result.current.loading).toBe(false)
-  env.fixture.request.mockRejectedValueOnce({ code: 'TRACE_NOT_FOUND' })
+  env.fixture.request.mockRejectedValueOnce(
+    RequestError.fromPayload({
+      typ: 'error',
+      rid: 'trace',
+      code: 'MK05',
+      msg: 'Trace not found: missing',
+      data: { reason: 'TRACE_NOT_FOUND' },
+    }),
+  )
   hook.rerender({ traceID: 'missing' })
   await act(async () => {})
   expect(hook.result.current.notFound).toBe(true)
+})
+
+test('a foreign TRACE_NOT_FOUND remains a trace query failure', async () => {
+  const env = setup()
+  const error = RequestError.fromPayload({
+    typ: 'error',
+    rid: 'trace',
+    code: 'KB05',
+    msg: 'Trace not found: missing',
+    data: { reason: 'TRACE_NOT_FOUND' },
+  })
+  env.fixture.request.mockRejectedValueOnce(error)
+  const hook = renderHook(() => useTrace('missing'), { wrapper: env.wrapper })
+  await act(async () => {})
+  expect(hook.result.current.notFound).toBe(false)
+  expect(hook.result.current.error).toBe(error)
 })
 
 test('events delivered as a selected-trace query settles are not lost', async () => {

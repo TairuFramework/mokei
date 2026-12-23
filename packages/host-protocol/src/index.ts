@@ -33,6 +33,7 @@ import {
   tracingInfoSchema,
 } from './trace-schemas.js'
 
+export { type HostErrorReason, HostErrors } from './error-registry.js'
 export {
   type FlowCheckResult,
   type FlowIssue,

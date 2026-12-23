@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createTransportStream } from '@enkaku/node-streams'
-import { HandlerError, type ProcedureHandlers, serve } from '@enkaku/server'
+import { type ProcedureHandlers, serve } from '@enkaku/server'
 import type { PayloadCapture, TerminationReason, TraceParentFrom } from '@mokei/context-client'
 import type {
   ActiveContextInfo,
@@ -15,13 +15,13 @@ import type {
   Protocol,
   TracingInfo,
 } from '@mokei/host-protocol'
-import { protocol } from '@mokei/host-protocol'
+import { HostErrors, protocol } from '@mokei/host-protocol'
 import type { EventEmitter } from '@sozai/event'
 import { tap } from '@sozai/stream'
 import { type DaemonHandle, runDaemon as tejikaRunDaemon } from '@tejika/process'
 
 import { createProxyTracing } from './proxy-tracing.js'
-import { spawnContextServer } from './spawn.js'
+import { type SpawnedContext, spawnContextServer } from './spawn.js'
 
 export type HandlersContext = {
   activeContexts: Record<string, ActiveContextInfo>
@@ -120,7 +120,15 @@ export function createHandlers({
     spawn: async (ctx) => {
       if (ctx.signal.aborted || shutdownSignal?.aborted) return
       const contextID = randomUUID()
-      const spawned = await spawnContextServer(ctx.param)
+      let spawned: SpawnedContext
+      try {
+        spawned = await spawnContextServer(ctx.param)
+      } catch (cause) {
+        throw HostErrors.create('CONTEXT_SPAWN_FAILED', {
+          cause,
+          message: `Could not start command: ${ctx.param.command}`,
+        })
+      }
       if (ctx.signal.aborted || shutdownSignal?.aborted) {
         spawned.childProcess.kill()
         return
@@ -300,8 +308,7 @@ export async function serveHostDaemon(params: HostDaemonParams): Promise<DaemonH
   for (const procedure of FLOW_PROCEDURES) {
     if (params.handlers?.[procedure] == null) {
       unavailable[procedure] = () => {
-        throw new HandlerError({
-          code: 'FLOW_UNAVAILABLE',
+        throw HostErrors.create('FLOW_UNAVAILABLE', {
           message: unavailableStatus().error.message,
         })
       }
@@ -310,8 +317,7 @@ export async function serveHostDaemon(params: HostDaemonParams): Promise<DaemonH
   for (const procedure of MONITOR_PROCEDURES) {
     if (params.handlers?.[procedure] == null) {
       unavailable[procedure] = () => {
-        throw new HandlerError({
-          code: 'MONITOR_UNAVAILABLE',
+        throw HostErrors.create('MONITOR_UNAVAILABLE', {
           message: 'Monitor presence is unavailable in this daemon entry.',
         })
       }
