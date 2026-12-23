@@ -64,7 +64,7 @@ catalog:
   '@teikyo/oauth': ^0.6.0
   '@standard-schema/spec': ^1.1.0
   '@tejika/cli': ^0.7.0
-  '@tejika/db': ^0.5.0
+  '@tejika/db': ^0.5.1
   '@tejika/env': ^0.5.3
   '@tejika/log': ^0.4.2
   '@tejika/process': ^0.8.0
@@ -115,7 +115,7 @@ catalog:
   ink-testing-library: ^4.0.0
   jotai: ^3.1.0
   jsdom: ^31.1.0
-  kysely: ^0.29.9
+  kysely: ^0.29.10
   ky: ^2.3.0
   luxon: ^3.7.2
   nano-spawn: ^3.0.0
