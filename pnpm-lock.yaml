@@ -325,8 +325,8 @@ catalogs:
       specifier: ^0.1.1
       version: 0.1.1
     '@sozai/schema':
-      specifier: ^0.1.6
-      version: 0.1.7
+      specifier: ^0.1.9
+      version: 0.1.9
     '@sozai/stream':
       specifier: ^0.2.2
       version: 0.2.2
@@ -656,7 +656,7 @@ importers:
         version: 0.2.3
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@tejika/env':
         specifier: 'catalog:'
         version: 0.5.3
@@ -743,7 +743,7 @@ importers:
     devDependencies:
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -807,7 +807,7 @@ importers:
         version: link:../packages/context-protocol
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@tanstack/router-devtools':
         specifier: 'catalog:'
         version: 1.167.5(@tanstack/react-router@1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@tanstack/router-core@1.172.0)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -870,7 +870,7 @@ importers:
         version: link:../model-provider
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       eventsource-parser:
         specifier: 'catalog:'
         version: 4.1.3
@@ -934,7 +934,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@tejika/db':
         specifier: 'catalog:'
         version: 0.5.0(@logtape/logtape@2.4.3)
@@ -1113,7 +1113,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@sozai/stream':
         specifier: 'catalog:'
         version: 0.2.2
@@ -1135,7 +1135,7 @@ importers:
     dependencies:
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
 
   packages/context-rpc:
     dependencies:
@@ -1153,7 +1153,7 @@ importers:
         version: 0.1.7(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
 
   packages/context-server:
     dependencies:
@@ -1177,7 +1177,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@opentelemetry/api':
         specifier: ^1.10.0
@@ -1227,7 +1227,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@opentelemetry/sdk-metrics':
         specifier: 'catalog:'
@@ -1276,7 +1276,7 @@ importers:
         version: 0.3.2(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@standard-schema/spec':
         specifier: 'catalog:'
         version: 1.1.0
@@ -1307,7 +1307,7 @@ importers:
         version: 0.4.6
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@enkaku/transport':
         specifier: 'catalog:'
@@ -1344,7 +1344,7 @@ importers:
         version: 0.1.1
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@enkaku/transport':
         specifier: 'catalog:'
@@ -1388,7 +1388,7 @@ importers:
         version: link:../extension-skills-server
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -1453,7 +1453,7 @@ importers:
         version: 0.4.6
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@enkaku/transport':
         specifier: 'catalog:'
@@ -1572,7 +1572,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@tejika/env':
         specifier: 'catalog:'
         version: 0.5.3
@@ -1642,7 +1642,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       '@opentelemetry/sdk-metrics':
         specifier: 'catalog:'
@@ -1679,7 +1679,7 @@ importers:
         version: 0.4.0
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       execa:
         specifier: 'catalog:'
         version: 10.2.1
@@ -1808,7 +1808,7 @@ importers:
         version: 0.23.7(@logtape/logtape@2.4.3)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
 
   packages/http-client:
     dependencies:
@@ -1906,7 +1906,7 @@ importers:
         version: 0.4.6
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       node-llama-cpp:
         specifier: '>=3.0.0'
         version: 3.22.2(supports-color@8.1.1)(typescript@6.0.3)
@@ -1931,7 +1931,7 @@ importers:
         version: 0.1.0
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
     devDependencies:
       vitest:
         specifier: 'catalog:'
@@ -1947,7 +1947,7 @@ importers:
         version: link:../model-provider
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       '@sozai/stream':
         specifier: 'catalog:'
         version: 0.2.2
@@ -1969,7 +1969,7 @@ importers:
         version: link:../model-provider
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       eventsource-parser:
         specifier: 'catalog:'
         version: 4.1.3
@@ -2071,7 +2071,7 @@ importers:
         version: 0.1.0
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.9
       ky:
         specifier: 'catalog:'
         version: 2.3.0
@@ -5078,9 +5078,6 @@ packages:
 
   '@sozai/runtime@0.1.1':
     resolution: {integrity: sha512-620f3tYGfSzVXdm+TBb4R+AoMdbj6lpvqYZGeIsU4N2HmUD+I9segc0w0ZURS1gZy1mt+dz+x1fPM7kc0cIeVw==}
-
-  '@sozai/schema@0.1.7':
-    resolution: {integrity: sha512-1CwHldtqT4FP4WfJut75FqP+ljRLsXOu8B+N7mJ2/ohZ+VmcMyJjzHk/q/VzapTXxKUWVVqwf3jnSVw36SUN5Q==}
 
   '@sozai/schema@0.1.9':
     resolution: {integrity: sha512-+6cFrmklwnQPXQwm4C/Kn9MojJmOscufz40mln8GHLp0t68vBlY15wmV8jVMKRJg9vJh5dAS1wmTf5Tc1PgGxQ==}
@@ -14151,7 +14148,7 @@ snapshots:
     dependencies:
       '@enkaku/transport': 0.23.3(@logtape/logtape@2.4.3)
       '@kokuin/token': 0.9.0(@logtape/logtape@2.4.3)
-      '@sozai/schema': 0.1.7
+      '@sozai/schema': 0.1.9
     transitivePeerDependencies:
       - '@logtape/logtape'
 
@@ -14176,7 +14173,7 @@ snapshots:
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
       '@sozai/runtime': 0.1.1
-      '@sozai/schema': 0.1.7
+      '@sozai/schema': 0.1.9
       '@sozai/stream': 0.2.2
     transitivePeerDependencies:
       - '@logtape/logtape'
@@ -14718,7 +14715,7 @@ snapshots:
       '@sozai/codec': 0.5.0
       '@sozai/json': 0.4.0
       '@sozai/otel': 0.4.0(@logtape/logtape@2.4.3)
-      '@sozai/schema': 0.1.7
+      '@sozai/schema': 0.1.9
     transitivePeerDependencies:
       - '@logtape/logtape'
 
@@ -15743,14 +15740,6 @@ snapshots:
       '@sozai/async': 0.4.6
 
   '@sozai/runtime@0.1.1': {}
-
-  '@sozai/schema@0.1.7':
-    dependencies:
-      '@sozai/json': 0.4.0
-      '@standard-schema/spec': 1.1.0
-      ajv: 8.20.0
-      ajv-formats: 3.0.1
-      json-schema-to-ts: 3.1.1
 
   '@sozai/schema@0.1.9':
     dependencies:
