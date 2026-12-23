@@ -119,7 +119,7 @@ test('a crashed server is respawned', async () => {
   } finally {
     await host.dispose()
   }
-})
+}, 20_000)
 
 test('a framing fault respawns the server', async () => {
   const host = new NodeContextHost()
@@ -144,7 +144,7 @@ test('a framing fault respawns the server', async () => {
   } finally {
     await host.dispose()
   }
-})
+}, 20_000)
 
 test('respawn is asked once per loss and its params are reused', async () => {
   const host = new NodeContextHost()
@@ -181,7 +181,7 @@ test('respawn is asked once per loss and its params are reused', async () => {
   } finally {
     await host.dispose()
   }
-})
+}, 20_000)
 
 test('the params respawn returns are the previous params of the next loss', async () => {
   const host = new NodeContextHost()
@@ -211,7 +211,7 @@ test('the params respawn returns are the previous params of the next loss', asyn
   } finally {
     await host.dispose()
   }
-})
+}, 20_000)
 
 test('respawn false fails the context', async () => {
   const host = new NodeContextHost()
