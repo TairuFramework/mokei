@@ -1,15 +1,29 @@
 ---
-'@mokei/context-server': patch
-'@mokei/decision-flow': patch
-'@mokei/decision-flow-server': patch
-'@mokei/flow-client': patch
-'@mokei/flow-host': patch
-'@mokei/flow-host-node': patch
-'@mokei/host-monitor': patch
-'@mokei/host-node': patch
-'@mokei/host-protocol': patch
-'@mokei/session': patch
-'mokei': patch
+'@mokei/app-node': minor
+'@mokei/context-client': minor
+'@mokei/context-rpc': minor
+'@mokei/context-server': minor
+'@mokei/context-server-node': minor
+'@mokei/decision-flow': minor
+'@mokei/decision-flow-server': minor
+'@mokei/extension-events-client': minor
+'@mokei/extension-events-server': minor
+'@mokei/extension-skills-client': minor
+'@mokei/extension-skills-node': minor
+'@mokei/extension-skills-server': minor
+'@mokei/flow-client': minor
+'@mokei/flow-host': minor
+'@mokei/flow-host-node': minor
+'@mokei/host': minor
+'@mokei/host-desktop': minor
+'@mokei/host-monitor': minor
+'@mokei/host-node': minor
+'@mokei/host-protocol': minor
+'@mokei/http-client': minor
+'@mokei/http-server': minor
+'@mokei/session': minor
+'@mokei/session-node': minor
+'mokei': minor
 ---
 
 Upgrade the daemon and clients together. Daemon errors carry a category in
