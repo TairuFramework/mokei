@@ -1,4 +1,4 @@
-import { Interruption, type RetryPolicy, TimeoutInterruption } from '@sozai/async'
+import { type RetryPolicy, TimeoutInterruption } from '@sozai/async'
 import { Execution, getRetryExhaustion } from '@sozai/execution'
 import { parseRetryAfter } from '@sozai/http-util'
 import { AsyncResult } from '@sozai/result'
@@ -25,23 +25,6 @@ export type SystemOneHTTPClientParams = {
   timeout?: number
   defaultModel?: string
   retry?: RetryPolicy
-}
-
-function throwInterruption(error: Interruption, signal?: AbortSignal): never {
-  if (signal?.aborted) {
-    throw signal.reason
-  }
-  const cause = getRetryExhaustion(error)
-  if (cause === undefined) {
-    throw error
-  }
-  throw new SystemOneConnectionError({
-    message:
-      cause.reason === 'total_timeout'
-        ? 'System One request did not complete within the retry budget'
-        : 'System One request timed out',
-    cause,
-  })
 }
 
 export type HTTPSystemOneBackendParams = Omit<SystemOneHTTPClientParams, 'defaultModel'>
@@ -167,8 +150,16 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
       },
     })
     if (result.ok) return result.value
-    if (result.error instanceof Interruption) throwInterruption(result.error, params.signal)
-    throw result.error
+    params.signal?.throwIfAborted()
+    const exhaustion = getRetryExhaustion(result.error)
+    if (exhaustion === undefined) throw result.error
+    throw new SystemOneConnectionError({
+      message:
+        exhaustion.reason === 'total_timeout'
+          ? 'System One request did not complete within the retry budget'
+          : 'System One request timed out',
+      cause: exhaustion,
+    })
   }
 
   #post(params: SystemOneBackendPredictParams, signal?: AbortSignal): Promise<SystemOneResult> {
