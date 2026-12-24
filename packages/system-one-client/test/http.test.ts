@@ -609,6 +609,18 @@ describe('HTTPSystemOneBackend', () => {
   })
 })
 
+const busy: typeof fetch = async () => new Response('busy', { status: 503 })
+const hanging: typeof fetch = () => new Promise(() => {})
+
+function fetchInOrder(attempts: Array<typeof fetch>) {
+  const remaining = [...attempts]
+  return vi.fn<typeof fetch>((input, init) => {
+    const attempt = remaining.shift()
+    if (attempt === undefined) throw new Error('Unexpected request')
+    return attempt(input, init)
+  })
+}
+
 describe('HTTPSystemOneBackend outcomes', () => {
   test('an abort ends the wait even if fetch ignores the signal', async () => {
     const reason = new Error('stop')
@@ -637,26 +649,63 @@ describe('HTTPSystemOneBackend outcomes', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
-  test.each([
-    ['a timeout', 'a 503', 'System One backend returned 503: busy'],
-    ['a 503', 'a timeout', 'System One request timed out'],
-  ])('attempts used up by %s, then %s, report the last one', async (first, _last, message) => {
-    const busy: typeof fetch = async () => new Response('busy', { status: 503 })
-    const hanging: typeof fetch = () => new Promise(() => {})
-    const attempts = first === 'a 503' ? [busy, hanging] : [hanging, busy]
-    const fetcher = vi.fn<typeof fetch>((input, init) => {
-      const attempt = attempts.shift()
-      if (attempt === undefined) throw new Error('Unexpected request')
-      return attempt(input, init)
+  test('a signal that is already aborted sends no request', async () => {
+    const reason = new Error('stop')
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(rawResult))
+    const backend = new HTTPSystemOneBackend({ url: 'http://localhost:8000', fetch: fetcher })
+    const pending = backend.predict({
+      state: 'hi',
+      questions,
+      signal: AbortSignal.abort(reason),
     })
+    await expect(pending).rejects.toBe(reason)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    {
+      first: 'a timeout',
+      last: 'a 503',
+      attempts: [hanging, busy],
+      message: 'System One backend returned 503: busy',
+    },
+    {
+      first: 'a 503',
+      last: 'a timeout',
+      attempts: [busy, hanging],
+      message: 'System One request timed out',
+    },
+  ])(
+    'attempts used up by $first, then $last, report the last one',
+    async ({ attempts, message }) => {
+      const fetcher = fetchInOrder(attempts)
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry: { maxAttempts: 2, attemptTimeoutMs: 100 },
+      })
+      const error = await backend.predict({ state: 'hi', questions }).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SystemOneConnectionError)
+      expect(error).toHaveProperty('message', message)
+      expect(fetcher).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  test('a total timeout in a later attempt keeps the last failed attempt as inner cause', async () => {
+    const fetcher = fetchInOrder([busy, hanging])
     const backend = new HTTPSystemOneBackend({
       url: 'http://localhost:8000',
       fetch: fetcher,
-      retry: { maxAttempts: 2, attemptTimeoutMs: 20 },
+      retry: { maxAttempts: 3, totalTimeoutMs: 100 },
     })
     const error = await backend.predict({ state: 'hi', questions }).catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(SystemOneConnectionError)
-    expect(error).toHaveProperty('message', message)
+    expect(error).toHaveProperty(
+      'message',
+      'System One request did not complete within the retry budget',
+    )
+    expect(error).toHaveProperty('cause', expect.any(RetryExhaustedError))
+    expect(error).toHaveProperty('cause.cause', expect.any(SystemOneConnectionError))
+    expect(error).toHaveProperty('cause.cause.status', 503)
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
