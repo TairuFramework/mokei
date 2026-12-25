@@ -149,20 +149,22 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
         ...(params.model === undefined ? {} : { model: params.model }),
       })
     }, matchError)
-    const result = await new Execution<SystemOneResult, SystemOneError>({
-      signal: params.signal,
-      execute: (signal) => {
-        return body.ok
-          ? AsyncResult.attempt(() => this.#post(body.value, signal), matchError)
-          : body
-      },
-      retry: this.#retry && {
-        policy: this.#retry,
-        retryable: (error) => {
-          return error instanceof TimeoutInterruption || retryableSystemOneError(error)
+    const result = await new Execution<SystemOneResult, SystemOneError>(
+      {
+        execute: (signal) => {
+          return body.ok
+            ? AsyncResult.attempt(() => this.#post(body.value, signal), matchError)
+            : body
+        },
+        retry: this.#retry && {
+          policy: this.#retry,
+          retryable: (error) => {
+            return error instanceof TimeoutInterruption || retryableSystemOneError(error)
+          },
         },
       },
-    })
+      { signal: params.signal },
+    )
     if (result.ok) return result.value
     params.signal?.throwIfAborted()
     const exhaustion = getRetryExhaustion(result.error)

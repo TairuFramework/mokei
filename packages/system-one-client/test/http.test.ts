@@ -727,6 +727,51 @@ describe('HTTPSystemOneBackend outcomes', () => {
   )
 })
 
+describe('HTTPSystemOneBackend with a signal whose abort event is stopped', () => {
+  const reason = new Error('stop')
+
+  function createSilencedController(): AbortController {
+    const controller = new AbortController()
+    controller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation())
+    return controller
+  }
+
+  test.each([undefined, { maxAttempts: 3 }])(
+    'an abort during a hanging request aborts it at once (retry: %o)',
+    async (retry) => {
+      const requests: Array<Request> = []
+      const fetcher: typeof fetch = (input, init) => {
+        requests.push(new Request(input, init))
+        return hanging(input, init)
+      }
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry,
+      })
+      const controller = createSilencedController()
+      const pending = backend.predict({ state: 'hi', questions, signal: controller.signal })
+      setTimeout(() => controller.abort(reason), 5)
+      await expect(pending).rejects.toBe(reason)
+      expect(requests.map((request) => request.signal.aborted)).toEqual([true])
+    },
+  )
+
+  test('an abort between two attempts ends the wait at once', async () => {
+    const fetcher = vi.fn<typeof fetch>(busy)
+    const backend = new HTTPSystemOneBackend({
+      url: 'http://localhost:8000',
+      fetch: fetcher,
+      retry: { maxAttempts: 3, backoff: { initialMs: 60_000 } },
+    })
+    const controller = createSilencedController()
+    const pending = backend.predict({ state: 'hi', questions, signal: controller.signal })
+    setTimeout(() => controller.abort(reason), 20)
+    await expect(pending).rejects.toBe(reason)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('HTTPSystemOneBackend request body', () => {
   test.each([undefined, { maxAttempts: 2 }])(
     'is the one given to predict, in every attempt (retry: %o)',
