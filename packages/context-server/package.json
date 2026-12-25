@@ -50,6 +50,7 @@
     "@sozai/schema": "catalog:"
   },
   "devDependencies": {
+    "@mokei/logger": "workspace:^",
     "@opentelemetry/api": "^1.10.0",
     "@types/node": "catalog:"
   }

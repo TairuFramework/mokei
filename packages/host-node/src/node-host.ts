@@ -171,7 +171,7 @@ export class NodeContextHost extends ContextHost {
             this.reportLoss(key, client as unknown as ContextClient, error)
             return
           }
-          void this.events.emit('context:failed', { key, error }).catch(() => {})
+          this.events.fire('context:failed', { key, error })
           void this.remove(key, 'lost').catch(() => {})
         },
         onExit: (error) => {
@@ -187,7 +187,7 @@ export class NodeContextHost extends ContextHost {
             return
           }
           if (error != null && !isSubprocessExit(error)) {
-            void this.events.emit('context:failed', { key, error }).catch(() => {})
+            this.events.fire('context:failed', { key, error })
           }
           void this.remove(key, 'lost').catch(() => {})
         },
@@ -213,7 +213,7 @@ export class NodeContextHost extends ContextHost {
         await context.disposer.dispose()
         throw error
       }
-      void this.events.emit('context:added', { key }).catch(() => {})
+      this.events.fire('context:added', { key })
       return context.client
     } finally {
       this.#pendingKeys.delete(key)

@@ -136,7 +136,7 @@ export class RequestScheduler {
       }
       const [id, queued] = next.value
       this.#queued.delete(id)
-      this.#start(id, queued.controller, queued.run).then(queued.resolve)
+      void this.#start(id, queued.controller, queued.run).then(queued.resolve)
     }
   }
 }

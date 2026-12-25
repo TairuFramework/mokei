@@ -29,6 +29,18 @@ describe('NodeSession.addContext cleanup', () => {
     expect(onAdded).toHaveBeenCalledWith({ key: 'echo', tools })
   })
 
+  test('a failing context-added listener leaves the context usable', async () => {
+    session = new NodeSession()
+    session.events.on('context-added', () => {
+      throw new Error('listener failed')
+    })
+
+    const tools = await session.addContext({ key: 'echo', ...server })
+
+    expect(tools.length).toBeGreaterThan(0)
+    expect(session.contextHost.getContextKeys()).toEqual(['echo'])
+  })
+
   test('NodeSession addContext false leaves capability absent', async () => {
     session = new NodeSession({ elicit: true })
     await session.addContext({

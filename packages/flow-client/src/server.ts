@@ -287,6 +287,8 @@ export function createFlowControlServer(
                   `The desktop cannot render the prompt for item ${id}; the item stays pending`,
                   error.reason,
                 )
+              default:
+                return toFailure(error)
             }
           }
           return toFailure(error)

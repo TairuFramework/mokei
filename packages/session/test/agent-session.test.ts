@@ -1,5 +1,6 @@
 import { DirectTransports } from '@enkaku/transport'
 import type { CallToolResult, ClientMessage, ServerMessage, Tool } from '@mokei/context-protocol'
+import { getMokeiLogger } from '@mokei/logger'
 import type {
   AggregatedMessage,
   FunctionToolCall,
@@ -1806,6 +1807,7 @@ describe('AgentSession', () => {
           throw new Error('observer failed')
         },
       })
+      const warn = vi.spyOn(getMokeiLogger('session'), 'warn').mockImplementation(() => {})
       agent.events.on('event', async () => {
         throw new Error('listener failed')
       })
@@ -1816,6 +1818,8 @@ describe('AgentSession', () => {
         expect.arrayContaining(['start', 'tool-call-start', 'tool-call-complete', 'complete']),
       )
       expect(events.some((e) => e.type === 'error')).toBe(false)
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(events.length))
+      warn.mockRestore()
 
       await session.dispose()
     })

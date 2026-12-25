@@ -7,6 +7,7 @@ import {
   type HostElicitRequest,
   isLocalToolID,
 } from '@mokei/host'
+import { getMokeiLogger } from '@mokei/logger'
 import type {
   AggregatedMessage,
   ClientToolMessage,
@@ -88,7 +89,7 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         this.#releaseElicitationIfIdle()
       },
     })
-    this.#events = new EventEmitter()
+    this.#events = new EventEmitter({ logger: getMokeiLogger('session') })
 
     const { session } = params
 
@@ -212,7 +213,7 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
   }
 
   #notify(event: AgentEvent<T>): void {
-    void this.#events.emit('event', event).catch(() => undefined)
+    this.#events.fire('event', event)
     try {
       this.#params.onEvent?.(event)
     } catch {}

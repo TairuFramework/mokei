@@ -46,6 +46,7 @@
     "@mokei/context-rpc": "workspace:^",
     "@mokei/context-server": "workspace:^",
     "@mokei/http-client": "workspace:^",
+    "@mokei/logger": "workspace:^",
     "@opentelemetry/api": "catalog:",
     "@sozai/async": "catalog:",
     "@sozai/event": "catalog:",

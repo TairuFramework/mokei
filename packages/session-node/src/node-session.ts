@@ -71,7 +71,7 @@ export class NodeSession<T extends ProviderTypes = ProviderTypes> extends Sessio
       registration = await registrationPromise
       try {
         const tools = await this.contextHost.setup({ key, enableTools, signal: params.signal })
-        this.events.emit('context-added', { key, tools })
+        this.events.fire('context-added', { key, tools })
         return tools
       } catch (error) {
         if (registration != null) {

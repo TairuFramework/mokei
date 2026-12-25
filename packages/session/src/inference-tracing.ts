@@ -220,6 +220,8 @@ export function traceStreamChat<TPart, TCall>(
       case 'error':
         finish({ type: errorType(part.error, false), message: errorMessage(part.error) })
         break
+      case 'unsupported':
+        break
     }
   }
 

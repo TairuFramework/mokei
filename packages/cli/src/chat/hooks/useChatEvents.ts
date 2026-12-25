@@ -105,6 +105,16 @@ export function useChatEvents<T extends ProviderTypes>({
             text: `tool denied: ${event.toolCall.name}${event.reason ? ` — ${event.reason}` : ''}`,
           })
           break
+        case 'iteration-start':
+        case 'iteration-complete':
+        case 'text-delta':
+        case 'tool-call-pending':
+        case 'tool-call-approved':
+        case 'elicitation-request':
+        case 'elicitation-response':
+        case 'elicitation-error':
+        case 'elicitation-complete':
+          break
         case 'retry':
           pushEntry({ kind: 'notice', variant: 'warning', text: retryNotice(event) })
           break

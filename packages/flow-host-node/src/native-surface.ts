@@ -156,7 +156,7 @@ export function createNativeSurface(params: {
           unsubscribe()
         }
       })()
-      track(operation)
+      void track(operation)
       return current.value
     } catch (error) {
       current.finish()

@@ -33,8 +33,9 @@ import {
   resolveClientCredentials,
   SessionExpiredError,
 } from '@mokei/http-client'
+import { getMokeiLogger } from '@mokei/logger'
 import { type SpanContext, SpanKind } from '@opentelemetry/api'
-import { Disposer } from '@sozai/async'
+import { Disposer, settleAll, settleSequential } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 
 import { startContextSpan } from './context-span.js'
@@ -120,7 +121,9 @@ export class ContextHost extends Disposer {
   #parentFrom?: TraceParentFrom
   #contextSettlers = new Map<string, (reason: TerminationReason) => void>()
   #localTools: Map<string, LocalTool> = new Map()
-  #events: EventEmitter<HostEvents> = new EventEmitter<HostEvents>()
+  #events: EventEmitter<HostEvents> = new EventEmitter<HostEvents>({
+    logger: getMokeiLogger('host'),
+  })
   #subscriptionUnsubscribes: Map<string, Array<() => void>> = new Map()
   #elicit: HostElicitHandler | true | undefined
   #tasks: boolean
@@ -132,7 +135,7 @@ export class ContextHost extends Disposer {
     },
     stateOf: (registration) => this.#stateOf(registration),
     onLost: (event) => {
-      void this.#events.emit('resource:subscription-lost', event).catch(() => {})
+      this.#events.fire('resource:subscription-lost', event)
     },
   })
 
@@ -143,8 +146,13 @@ export class ContextHost extends Disposer {
   constructor(params: ContextHostParams = {}) {
     super({
       dispose: async () => {
-        await this.#disposeHost()
-        await params.dispose?.()
+        await settleSequential(
+          [() => this.#disposeHost(), () => params.dispose?.()],
+          'Context host disposal failed',
+        )
+      },
+      onDisposeError: (error) => {
+        getMokeiLogger('host').error('Context host disposal failed: {error}', { error })
       },
     })
     this.#elicit = params.elicit
@@ -229,7 +237,10 @@ export class ContextHost extends Disposer {
   async #disposeHost(): Promise<void> {
     this.#elicitOverride = undefined
     this.#localTools.clear()
-    await Promise.all(Object.keys(this.#contexts).map((key) => this.remove(key)))
+    await settleAll(
+      Object.keys(this.#contexts).map((key) => () => this.remove(key)),
+      'Context disposal failed',
+    )
   }
 
   hasContext(params: HasContextParams): boolean {
@@ -318,14 +329,14 @@ export class ContextHost extends Disposer {
           if (this.#contexts[key] !== registration) {
             return
           }
-          void this.#events.emit('context:failed', { key, error }).catch(() => {})
+          this.#events.fire('context:failed', { key, error })
           if (this.#contexts[key] !== registration) {
             return
           }
           void this.remove(key, 'lost').catch(() => {})
         },
         emit: (name, payload) => {
-          void this.#events.emit(name, payload as HostEvents[typeof name]).catch(() => {})
+          this.#events.fire(name, payload as HostEvents[typeof name])
         },
       },
     })
@@ -374,7 +385,7 @@ export class ContextHost extends Disposer {
     }
     void this.remove(key, 'lost').catch((cause: unknown) => {
       const failure = cause instanceof Error ? cause : new Error(String(cause))
-      void this.#events.emit('context:failed', { key, error: failure }).catch(() => {})
+      this.#events.fire('context:failed', { key, error: failure })
     })
   }
 
@@ -545,7 +556,7 @@ export class ContextHost extends Disposer {
               },
             },
     })
-    void this.#events.emit('context:added', { key }).catch(() => {})
+    this.#events.fire('context:added', { key })
     return context.client
   }
 
@@ -600,7 +611,7 @@ export class ContextHost extends Disposer {
               },
             },
     })
-    void this.#events.emit('context:added', { key }).catch(() => {})
+    this.#events.fire('context:added', { key })
 
     return context.client
   }
@@ -643,10 +654,10 @@ export class ContextHost extends Disposer {
         void this.#onListChanged(key, 'resources')
       }),
       client.events.on('resourceUpdated', ({ uri }) => {
-        void this.#events.emit('resource:updated', { key, uri }).catch(() => {})
+        this.#events.fire('resource:updated', { key, uri })
       }),
       client.events.on('elicitationComplete', ({ elicitationId }) => {
-        void this.#events.emit('elicitation:complete', { key, elicitationId }).catch(() => {})
+        this.#events.fire('elicitation:complete', { key, elicitationId })
       }),
     ]
     if (httpTransport != null) {
@@ -679,7 +690,7 @@ export class ContextHost extends Disposer {
     if (!this.#owns(key, registration, client, generation)) {
       return
     }
-    void this.#events.emit(`${kind}:changed`, { key }).catch(() => {})
+    this.#events.fire(`${kind}:changed`, { key })
   }
 
   async #refreshContextTools(key: string): Promise<void> {
@@ -776,7 +787,7 @@ export class ContextHost extends Disposer {
     this.#detachClient(key, reason)
 
     await ctx.disposer.dispose()
-    void this.#events.emit('context:removed', { key }).catch(() => {})
+    this.#events.fire('context:removed', { key })
   }
 
   subscribeResource(params: ContextResourceSubscriptionParams): Promise<void> {
