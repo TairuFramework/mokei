@@ -857,6 +857,10 @@
   dir: packages/system-one-client
   intents:
     - sozai-http-util
+"@mokei/system-one-client@0.16.4":
+  dir: packages/system-one-client
+  intents:
+    - system-one-typed-execution
 mokei@0.11.0:
   dir: packages/cli
   intents:
