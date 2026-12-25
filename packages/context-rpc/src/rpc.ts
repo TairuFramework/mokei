@@ -14,9 +14,9 @@ import {
   INVALID_REQUEST,
   SERVER_SHUTTING_DOWN,
 } from '@mokei/context-protocol'
-import { getMokeiLogger } from '@mokei/logger'
+import { getMokeiLogger, MokeiEventEmitter } from '@mokei/logger'
 import { type Deferred, Disposer, defer, toPromise } from '@sozai/async'
-import { EventEmitter } from '@sozai/event'
+import type { EventEmitter } from '@sozai/event'
 import type { Validator } from '@sozai/schema'
 
 import { ContinuationStore } from './continuation.js'
@@ -142,7 +142,7 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
 
   constructor(params: RPCParams<T>) {
     super({ dispose: () => this.#dispose() })
-    this.#events = new EventEmitter<T['Events']>({ logger: getMokeiLogger('mcp') })
+    this.#events = new MokeiEventEmitter<T['Events']>(getMokeiLogger('mcp'))
     this.#scheduler = new RequestScheduler({
       maxConcurrentRequests: params.maxConcurrentRequests,
       maxQueuedRequests: params.maxQueuedRequests,

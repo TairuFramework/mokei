@@ -38,7 +38,7 @@ test('stdout framing errors remove the context with reason lost', async () => {
 })
 
 test('a failing event listener is logged and the local context stays registered', async () => {
-  const failure = new Error('listener failed')
+  const failure = new TypeError('listener failed')
   const warn = vi.spyOn(getMokeiLogger('host'), 'warn').mockImplementation(() => {})
   const host = new NodeContextHost()
   host.events.on('context:added', () => {
@@ -53,8 +53,8 @@ test('a failing event listener is logged and the local context stays registered'
     expect(host.getContextKeys()).toEqual(['local'])
     await vi.waitFor(() => {
       expect(warn).toHaveBeenCalledWith(expect.any(String), {
-        name: 'context:added',
-        error: failure,
+        event: 'context:added',
+        name: 'TypeError',
       })
     })
   } finally {

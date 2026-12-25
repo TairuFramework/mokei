@@ -769,7 +769,7 @@ test('parameter listeners receive recovery approval and interrupted run events',
 })
 
 test('a failing event listener is logged and does not stop a run', async () => {
-  const failure = new Error('listener failed')
+  const failure = new TypeError('listener failed')
   const warn = vi.spyOn(getMokeiLogger('flow-host'), 'warn').mockImplementation(() => {})
   try {
     const f = await fixture({
@@ -782,7 +782,10 @@ test('a failing event listener is logged and does not stop a run', async () => {
     const run = await f.host.start({ definition: echoFlow })
     expect(run.state).toBe('awaiting_approval')
     await vi.waitFor(() => {
-      expect(warn).toHaveBeenCalledWith(expect.any(String), { name: 'inbox:added', error: failure })
+      expect(warn).toHaveBeenCalledWith(expect.any(String), {
+        event: 'inbox:added',
+        name: 'TypeError',
+      })
     })
   } finally {
     warn.mockRestore()

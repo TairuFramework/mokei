@@ -39,6 +39,7 @@
     "test:types": "kigu-types --noEmit --skipLibCheck"
   },
   "dependencies": {
+    "@sozai/event": "catalog:",
     "@sozai/log": "catalog:"
   }
 }

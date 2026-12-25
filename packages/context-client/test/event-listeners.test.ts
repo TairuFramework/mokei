@@ -13,7 +13,7 @@ async function runWithFailingListeners(): Promise<void> {
   })
   for (const name of ['initialized', 'log', 'elicitationComplete', 'closed'] as const) {
     client.events.on(name, () => {
-      throw new Error(`${name} listener failed`)
+      throw new TypeError(`${name} listener failed`)
     })
   }
 
@@ -49,17 +49,16 @@ async function runWithFailingListeners(): Promise<void> {
 }
 
 const FAILURES = [
-  'initialized listener failed',
-  'log listener failed',
-  'elicitationComplete listener failed',
-  'closed listener failed',
+  { event: 'initialized', name: 'TypeError' },
+  { event: 'log', name: 'TypeError' },
+  { event: 'elicitationComplete', name: 'TypeError' },
+  { event: 'closed', name: 'TypeError' },
 ]
 
-function captureFailures(): Array<string> {
-  const failures: Array<string> = []
+function captureFailures(): Array<unknown> {
+  const failures: Array<unknown> = []
   vi.spyOn(getMokeiLogger('mcp'), 'warn').mockImplementation((...args: Array<unknown>) => {
-    const { error } = args[1] as { error: Error }
-    failures.push(error.message)
+    failures.push(args[1])
   })
   return failures
 }

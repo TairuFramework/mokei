@@ -4,7 +4,6 @@ import { getLogStore } from '@hozon/store-log'
 import type { StoredSpan } from '@hozon/store-telemetry'
 import { getTelemetryStore } from '@hozon/store-telemetry'
 import type { Sink } from '@logtape/logtape'
-import type { PayloadCapture } from '@mokei/context-client'
 import type { OpenSpan, TraceCall, TraceLog, TraceSummary, TracingInfo } from '@mokei/host-protocol'
 import type { Context } from '@opentelemetry/api'
 import { isSpanContextValid, SpanStatusCode, trace } from '@opentelemetry/api'
@@ -12,7 +11,6 @@ import type { ReadableSpan, Span, SpanProcessor } from '@opentelemetry/sdk-trace
 import { toJSONValue } from '@sozai/json'
 import { getReporter, renderLogMessage } from '@sozai/log'
 
-import { captureLoggedErrors } from './logged-errors.js'
 import { toOpenSpan, toStoredSpan } from './stored-span.js'
 import { getTraceIndexStore, type IndexedTraceCall, pickSummaryAttributes } from './trace-index.js'
 
@@ -27,7 +25,6 @@ export type TraceRecorderParams = {
   onEvent?: (event: TraceRecorderEvent) => void
   hasListeners?: (type: TraceRecorderEvent['type']) => boolean
   reportCategories?: ReadonlyArray<ReadonlyArray<string>>
-  payloads?: PayloadCapture
   queueLimit?: number
   flushIntervalMs?: number
   flushBatchSize?: number
@@ -137,7 +134,6 @@ export class LocalTraceRecorder implements SpanProcessor {
         return
       const spanContext = trace.getActiveSpan()?.spanContext()
       if (spanContext == null || !isSpanContextValid(spanContext)) return
-      const captured = captureLoggedErrors({ record, payloads: params.payloads })
       const logID = randomUUID()
       const log: TraceLog = {
         logID,
@@ -146,10 +142,10 @@ export class LocalTraceRecorder implements SpanProcessor {
         timestamp: record.timestamp,
         level: record.level,
         category: [...record.category],
-        message: renderLogMessage(captured),
+        message: renderLogMessage(record),
         properties: {
           ...Object.fromEntries(
-            Object.entries(captured.properties).map(([key, value]) => [key, toJSONValue(value)]),
+            Object.entries(record.properties).map(([key, value]) => [key, toJSONValue(value)]),
           ),
           'dev.mokei/logID': logID,
         },

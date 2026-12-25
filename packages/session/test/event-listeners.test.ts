@@ -55,18 +55,19 @@ function createProvider(params: { failures?: number } = {}): ModelProvider<Provi
 }
 
 describe('Session event listeners that fail', () => {
-  const failure = new Error('listener failed')
+  const failure = new TypeError('listener failed')
   const fail = () => {
     throw failure
   }
   const chatParams = { provider: 'mock', model: 'm', messages: [] }
 
+  const messagePart = { event: 'message-part', name: 'TypeError' }
   const logged: Array<unknown> = []
 
   beforeEach(() => {
     logged.length = 0
     vi.spyOn(getMokeiLogger('session'), 'warn').mockImplementation((...args: Array<unknown>) => {
-      logged.push((args[1] as { error: unknown }).error)
+      logged.push(args[1])
     })
   })
 
@@ -80,7 +81,7 @@ describe('Session event listeners that fail', () => {
 
     await expect(session.chat(chatParams)).resolves.toMatchObject({ text: 'hello' })
 
-    await vi.waitFor(() => expect(logged).toEqual([failure, failure]))
+    await vi.waitFor(() => expect(logged).toEqual([messagePart, messagePart]))
     await session.dispose()
   })
 
@@ -92,7 +93,7 @@ describe('Session event listeners that fail', () => {
     for await (const part of session.streamChatTurn(chatParams)) types.push(part.type)
 
     expect(types).toEqual(['text-delta', 'done'])
-    await vi.waitFor(() => expect(logged).toEqual([failure, failure]))
+    await vi.waitFor(() => expect(logged).toEqual([messagePart, messagePart]))
     await session.dispose()
   })
 
@@ -105,13 +106,13 @@ describe('Session event listeners that fail', () => {
 
     await expect(session.chat(chatParams)).resolves.toMatchObject({ text: 'hello' })
 
-    await vi.waitFor(() => expect(logged).toEqual([failure]))
+    await vi.waitFor(() => expect(logged).toEqual([{ event: 'provider-retry', name: 'TypeError' }]))
     await session.dispose()
   })
 
   test('context-added and context-removed failures leave the operation successful', async () => {
     const session = new Session()
-    const removalFailure = new Error('removal listener failed')
+    const removalFailure = new RangeError('removal listener failed')
     vi.spyOn(session.contextHost, 'addHTTPContext').mockResolvedValue({} as never)
     vi.spyOn(session.contextHost, 'setup').mockResolvedValue([])
     vi.spyOn(session.contextHost, 'getContextKeys').mockReturnValue(['remote'])
@@ -131,7 +132,10 @@ describe('Session event listeners that fail', () => {
     await expect(session.removeContext('remote')).resolves.toBe(true)
 
     await vi.waitFor(() => {
-      expect(logged).toEqual([failure, removalFailure])
+      expect(logged).toEqual([
+        { event: 'context-added', name: 'TypeError' },
+        { event: 'context-removed', name: 'RangeError' },
+      ])
     })
     await session.dispose()
   })

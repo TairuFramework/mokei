@@ -76,6 +76,27 @@ async function flush(times = 4): Promise<void> {
   }
 }
 
+type UnhandledRejectionProcess = {
+  on(event: 'unhandledRejection', listener: (reason: unknown) => void): void
+  off(event: 'unhandledRejection', listener: (reason: unknown) => void): void
+}
+
+async function collectUnhandledRejections(run: () => Promise<void>): Promise<Array<unknown>> {
+  const { process } = globalThis as unknown as { process: UnhandledRejectionProcess }
+  const unhandled: Array<unknown> = []
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason)
+  }
+  process.on('unhandledRejection', onUnhandled)
+  try {
+    await run()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+  return unhandled
+}
+
 describe('SubscriptionDriver', () => {
   test('subscribeResource settles only after ack, and retires the previous stream after promotion', async () => {
     const { opens, log, openListen } = makeHarness()
@@ -390,6 +411,55 @@ describe('SubscriptionDriver', () => {
     await flush()
 
     expect(errors.some((error) => error.message === 'onRetry blew up')).toBe(true)
+  })
+
+  test('an onRetry callback that rejects is reported and the reconnect continues', async () => {
+    const { opens, openListen } = makeHarness()
+    const failure = new Error('onRetry blew up')
+    const errors: Array<Error> = []
+    const driver = new SubscriptionDriver({
+      openListen,
+      delay: immediateDelay,
+      onError: (error) => errors.push(error),
+      onRetry: async () => {
+        throw failure
+      },
+    })
+
+    const unhandled = await collectUnhandledRejections(async () => {
+      const subscribed = driver.subscribeResource({ uri: 'file:///a' })
+      await vi.waitFor(() => expect(opens).toHaveLength(1))
+      opens[0]?.ack()
+      await subscribed
+      opens[0]?.close()
+      await vi.waitFor(() => expect(opens).toHaveLength(2))
+    })
+
+    expect(unhandled).toEqual([])
+    expect(errors).toEqual([failure])
+  })
+
+  test('an onError callback that rejects does not cause an unhandled rejection', async () => {
+    const { opens, openListen } = makeHarness()
+    const errors: Array<Error> = []
+    const driver = new SubscriptionDriver({
+      openListen,
+      delay: immediateDelay,
+      onError: async (error) => {
+        errors.push(error)
+        throw new Error('callback failed')
+      },
+    })
+
+    const unhandled = await collectUnhandledRejections(async () => {
+      const subscribed = driver.subscribeResource({ uri: 'file:///a' })
+      await vi.waitFor(() => expect(opens).toHaveLength(1))
+      opens[0]?.notify(updatedNotification('file:///a'))
+      await expect(subscribed).rejects.toThrow()
+    })
+
+    expect(errors).toHaveLength(1)
+    expect(unhandled).toEqual([])
   })
 
   test('a branded network error on listen is retried; an unbranded one stops', async () => {

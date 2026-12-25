@@ -31,7 +31,7 @@ describe('NodeSession.addContext cleanup', () => {
   })
 
   test('a failing context-added listener is logged and leaves the context usable', async () => {
-    const failure = new Error('listener failed')
+    const failure = new TypeError('listener failed')
     const warn = vi.spyOn(getMokeiLogger('session'), 'warn').mockImplementation(() => {})
     session = new NodeSession()
     session.events.on('context-added', () => {
@@ -44,7 +44,7 @@ describe('NodeSession.addContext cleanup', () => {
       expect(session.contextHost.getContextKeys()).toEqual(['echo'])
       await vi.waitFor(() => {
         expect(warn.mock.calls.map((call: Array<unknown>) => call[1])).toEqual([
-          { name: 'context-added', error: failure },
+          { event: 'context-added', name: 'TypeError' },
         ])
       })
     } finally {

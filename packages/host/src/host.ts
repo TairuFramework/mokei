@@ -33,10 +33,10 @@ import {
   resolveClientCredentials,
   SessionExpiredError,
 } from '@mokei/http-client'
-import { getMokeiLogger } from '@mokei/logger'
+import { getMokeiLogger, MokeiEventEmitter } from '@mokei/logger'
 import { type SpanContext, SpanKind } from '@opentelemetry/api'
 import { Disposer } from '@sozai/async'
-import { EventEmitter } from '@sozai/event'
+import type { EventEmitter } from '@sozai/event'
 
 import { startContextSpan } from './context-span.js'
 import { ContextUnavailableError } from './errors.js'
@@ -121,9 +121,8 @@ export class ContextHost extends Disposer {
   #parentFrom?: TraceParentFrom
   #contextSettlers = new Map<string, (reason: TerminationReason) => void>()
   #localTools: Map<string, LocalTool> = new Map()
-  #events: EventEmitter<HostEvents> = new EventEmitter<HostEvents>({
-    logger: getMokeiLogger('host'),
-  })
+  #removals: Set<Promise<void>> = new Set()
+  #events: EventEmitter<HostEvents> = new MokeiEventEmitter<HostEvents>(getMokeiLogger('host'))
   #subscriptionUnsubscribes: Map<string, Array<() => void>> = new Map()
   #elicit: HostElicitHandler | true | undefined
   #tasks: boolean
@@ -232,7 +231,8 @@ export class ContextHost extends Disposer {
   async #disposeHost(): Promise<void> {
     this.#elicitOverride = undefined
     this.#localTools.clear()
-    await Promise.all(Object.keys(this.#contexts).map((key) => this.remove(key)))
+    const removals = Object.keys(this.#contexts).map((key) => this.remove(key))
+    await Promise.all([...removals, ...this.#removals])
   }
 
   hasContext(params: HasContextParams): boolean {
@@ -767,7 +767,17 @@ export class ContextHost extends Disposer {
     return registration.tools
   }
 
-  async remove(key: string, reason: TerminationReason = 'stopped'): Promise<void> {
+  remove(key: string, reason: TerminationReason = 'stopped'): Promise<void> {
+    const removal = this.#removeContext(key, reason)
+    this.#removals.add(removal)
+    const untrack = () => {
+      this.#removals.delete(removal)
+    }
+    void removal.then(untrack, untrack)
+    return removal
+  }
+
+  async #removeContext(key: string, reason: TerminationReason): Promise<void> {
     const ctx = this.#contexts[key]
     if (ctx == null) {
       return

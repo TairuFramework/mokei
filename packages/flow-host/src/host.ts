@@ -3,8 +3,7 @@ import type { JSONValue } from '@mokei/context-server'
 import { createMemoryTaskStore } from '@mokei/context-server'
 import { addDecisionFlow, flowToolName } from '@mokei/decision-flow-server'
 import { isTerminalRunState } from '@mokei/flow-client'
-import { getMokeiLogger } from '@mokei/logger'
-import { EventEmitter } from '@sozai/event'
+import { getMokeiLogger, MokeiEventEmitter } from '@mokei/logger'
 
 import { isAllowed } from './approval.js'
 import {
@@ -58,7 +57,7 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
     taskTTLMs: params.taskTTLMs === undefined ? null : params.taskTTLMs,
   })
   const client = params.session.contextHost.getContext(key).client
-  const events = new EventEmitter<FlowHostEvents>({ logger: getMokeiLogger('flow-host') })
+  const events = new MokeiEventEmitter<FlowHostEvents>(getMokeiLogger('flow-host'))
   function listen<Event extends keyof FlowHostEvents>(event: Event) {
     const handler = params.listeners?.[event]
     if (handler !== undefined) events.on(event, handler)

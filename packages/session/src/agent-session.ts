@@ -7,7 +7,7 @@ import {
   type HostElicitRequest,
   isLocalToolID,
 } from '@mokei/host'
-import { getMokeiLogger } from '@mokei/logger'
+import { getMokeiLogger, MokeiEventEmitter } from '@mokei/logger'
 import type {
   AggregatedMessage,
   ClientToolMessage,
@@ -20,7 +20,7 @@ import type {
 import { ProviderError } from '@mokei/model-provider'
 import { type Attributes, context, SpanKind, trace } from '@opentelemetry/api'
 import { Disposer } from '@sozai/async'
-import { EventEmitter } from '@sozai/event'
+import type { EventEmitter } from '@sozai/event'
 
 import { AgentEventChannel } from './agent-event-channel.js'
 import {
@@ -89,7 +89,7 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         this.#releaseElicitationIfIdle()
       },
     })
-    this.#events = new EventEmitter({ logger: getMokeiLogger('session') })
+    this.#events = new MokeiEventEmitter(getMokeiLogger('session'))
 
     const { session } = params
 

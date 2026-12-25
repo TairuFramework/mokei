@@ -14,7 +14,7 @@ import type {
   LocalToolDefinition,
 } from '@mokei/host'
 import { ContextHost as DefaultContextHost } from '@mokei/host'
-import { getMokeiLogger } from '@mokei/logger'
+import { getMokeiLogger, MokeiEventEmitter } from '@mokei/logger'
 import type {
   AggregatedMessage,
   FunctionToolCall,
@@ -31,7 +31,7 @@ import type {
 } from '@mokei/model-provider'
 import { retryStreamChat } from '@mokei/model-provider'
 import { Disposer, raceSignal } from '@sozai/async'
-import { EventEmitter } from '@sozai/event'
+import type { EventEmitter } from '@sozai/event'
 import { fromStream } from '@sozai/generator'
 
 import type { JSONValue } from './agent-types.js'
@@ -172,7 +172,7 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
         await this.#contextHost.dispose()
       },
     })
-    this.#events = new EventEmitter({ logger: getMokeiLogger('session') })
+    this.#events = new MokeiEventEmitter(getMokeiLogger('session'))
     this.#contextHost =
       params.contextHost ??
       new DefaultContextHost({

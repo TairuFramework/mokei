@@ -1290,7 +1290,9 @@ export class ContextClient<
     for (const contribution of this.#listenContributions) {
       if (contribution.method === method) {
         try {
-          contribution.listener(notification)
+          void Promise.resolve(contribution.listener(notification)).catch((error: unknown) => {
+            this.#reportSubscriptionError(toError(error))
+          })
         } catch (error) {
           this.#reportSubscriptionError(toError(error))
         }

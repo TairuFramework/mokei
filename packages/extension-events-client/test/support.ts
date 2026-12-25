@@ -38,7 +38,14 @@ export async function disposeAll(): Promise<void> {
   for (const dispose of cleanup.splice(0).reverse()) await dispose()
 }
 
-function connect(extension: ServerExtension, clientEvents = true) {
+type ConnectParams = {
+  extension: ServerExtension
+  clientEvents?: boolean
+  onError?: (error: Error) => void
+}
+
+function connect(params: ConnectParams) {
+  const { extension, clientEvents = true, onError } = params
   const pair = new DirectTransports<ServerMessage, ClientMessage>()
   cleanup.push(() => pair.dispose())
   const sent: Array<ClientMessage> = []
@@ -61,6 +68,7 @@ function connect(extension: ServerExtension, clientEvents = true) {
     protocolVersion: '2026-07-28',
     transport: pair.client,
     extensions: clientEvents ? [EVENTS] : [],
+    onError,
   })
   cleanup.push(() => client.dispose())
   const requests = (method: string) =>
@@ -76,10 +84,15 @@ export const ORDER: EventTypeDefinition = {
 }
 
 export function realSetup(
-  config: { types?: Array<EventTypeDefinition>; options?: EventsServerExtensionOptions } = {},
+  config: {
+    types?: Array<EventTypeDefinition>
+    options?: EventsServerExtensionOptions
+    onError?: (error: Error) => void
+  } = {},
 ) {
   const catalog = createEventCatalog({ types: config.types ?? [ORDER] })
-  return { catalog, ...connect(eventsServerExtension(catalog, config.options)) }
+  const extension = eventsServerExtension(catalog, config.options)
+  return { catalog, ...connect({ extension, onError: config.onError }) }
 }
 
 export function eventType(
@@ -131,7 +144,7 @@ export function fakeSetup(config: FakeConfig = {}) {
     streaming: [EVENTS_STREAM_METHOD],
     uncached: [EVENTS_POLL_METHOD, EVENTS_STREAM_METHOD],
   }
-  const connected = connect(extension, config.clientEvents ?? true)
+  const connected = connect({ extension, clientEvents: config.clientEvents })
   const stream = async (index: number): Promise<FakeStream> => {
     while (streams.length <= index) {
       await new Promise<void>((resolve) => waiters.push(resolve))

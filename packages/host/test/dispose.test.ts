@@ -81,6 +81,46 @@ test('dispose() closes a context whose client closes at the same moment before i
   expect(order).toEqual(['x closed', 'x removed', 'disposed'])
 })
 
+test.each([
+  { start: 'remove()', begin: (host: ContextHost) => void host.remove('x') },
+  {
+    start: 'a closed client',
+    begin: (host: ContextHost) => {
+      const { client } = host.getContext('x')
+      client.events.fire('closed', { error: new Error('connection lost') })
+    },
+  },
+])('dispose() waits for a removal that $start started before it', async ({ begin }) => {
+  const order: Array<string> = []
+  const cleanUp = defer<void>()
+  const host = new ContextHost({
+    dispose: async () => {
+      order.push('dispose option')
+    },
+  })
+  host.events.on('context:removed', ({ key }) => {
+    order.push(`${key} removed`)
+  })
+  addContext({
+    host,
+    key: 'x',
+    dispose: async () => {
+      await cleanUp.promise
+      order.push('x closed')
+    },
+  })
+  addContext({ host, key: 'y' })
+
+  begin(host)
+  const disposed = host.dispose().then(() => order.push('disposed'))
+  await vi.waitFor(() => expect(order).toEqual(['y removed']))
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  cleanUp.resolve()
+  await disposed
+
+  expect(order).toEqual(['y removed', 'x closed', 'x removed', 'dispose option', 'disposed'])
+})
+
 test('dispose() closes every context and runs the dispose option when a clean-up fails', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const order: Array<string> = []
@@ -133,7 +173,7 @@ test('a failing dispose option is reported on the console', async () => {
 })
 
 test('a failing event listener is logged and the context is added and removed', async () => {
-  const failure = new Error('listener failed')
+  const failure = new TypeError('listener failed')
   const warn = vi.spyOn(getMokeiLogger('host'), 'warn').mockImplementation(() => {})
   const host = new ContextHost()
   for (const name of ['context:added', 'context:removed'] as const) {
@@ -152,8 +192,8 @@ test('a failing event listener is logged and the context is added and removed', 
     expect(host.getContextKeys()).toEqual([])
     await vi.waitFor(() => {
       expect(warn.mock.calls.map((call: Array<unknown>) => call[1])).toEqual([
-        { name: 'context:added', error: failure },
-        { name: 'context:removed', error: failure },
+        { event: 'context:added', name: 'TypeError' },
+        { event: 'context:removed', name: 'TypeError' },
       ])
     })
   } finally {

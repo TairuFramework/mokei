@@ -346,7 +346,11 @@ export class SubscriptionDriver {
     const attempt = this.#reconnectAttempt
     const retryInMs = Math.min(this.#backoffCapMs, this.#backoffBaseMs * 2 ** (attempt - 1))
     try {
-      this.#onRetry?.({ attempt, error: cause, retryInMs })
+      void Promise.resolve(this.#onRetry?.({ attempt, error: cause, retryInMs })).catch(
+        (error: unknown) => {
+          this.#reportError(toError(error))
+        },
+      )
     } catch (error) {
       this.#reportError(toError(error))
     }
@@ -388,7 +392,9 @@ export class SubscriptionDriver {
   }
 
   #reportError(error: Error): void {
-    this.#onError?.(error)
+    try {
+      void Promise.resolve(this.#onError?.(error)).catch(() => {})
+    } catch {}
   }
 }
 

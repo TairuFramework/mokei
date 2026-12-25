@@ -1965,6 +1965,9 @@ importers:
 
   packages/logger:
     dependencies:
+      '@sozai/event':
+        specifier: 'catalog:'
+        version: 0.1.7(@logtape/logtape@2.4.3)
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.3)

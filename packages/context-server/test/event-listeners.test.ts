@@ -15,7 +15,7 @@ async function runWithFailingListeners(): Promise<void> {
   })
   for (const name of ['initialize', 'initialized', 'log'] as const) {
     server.events.on(name, () => {
-      throw new Error(`${name} listener failed`)
+      throw new TypeError(`${name} listener failed`)
     })
   }
 
@@ -41,16 +41,15 @@ async function runWithFailingListeners(): Promise<void> {
 }
 
 const FAILURES = [
-  'initialize listener failed',
-  'initialized listener failed',
-  'log listener failed',
+  { event: 'initialize', name: 'TypeError' },
+  { event: 'initialized', name: 'TypeError' },
+  { event: 'log', name: 'TypeError' },
 ]
 
-function captureFailures(): Array<string> {
-  const failures: Array<string> = []
+function captureFailures(): Array<unknown> {
+  const failures: Array<unknown> = []
   vi.spyOn(getMokeiLogger('mcp'), 'warn').mockImplementation((...args: Array<unknown>) => {
-    const { error } = args[1] as { error: Error }
-    failures.push(error.message)
+    failures.push(args[1])
   })
   return failures
 }
@@ -59,7 +58,10 @@ test('failing event listeners are logged and the server keeps answering', async 
   const failures = captureFailures()
   try {
     await runWithFailingListeners()
-    await vi.waitFor(() => expect(failures.sort()).toEqual(FAILURES))
+    await vi.waitFor(() => {
+      expect(failures).toHaveLength(FAILURES.length)
+      expect(failures).toEqual(expect.arrayContaining(FAILURES))
+    })
   } finally {
     vi.restoreAllMocks()
   }
