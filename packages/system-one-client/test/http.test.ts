@@ -727,6 +727,72 @@ describe('HTTPSystemOneBackend outcomes', () => {
   )
 })
 
+describe('HTTPSystemOneBackend request body', () => {
+  test.each([undefined, { maxAttempts: 2 }])(
+    'is the one given to predict, in every attempt (retry: %o)',
+    async (retry) => {
+      const bodies: Array<string> = []
+      const fetcher = vi.fn<typeof fetch>(async (input) => {
+        bodies.push(await new Request(input).text())
+        if (bodies.length < (retry?.maxAttempts ?? 1)) return new Response('busy', { status: 503 })
+        return Response.json(rawResult)
+      })
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry,
+      })
+      const state = { text: 'hi' }
+      const asked = { dept: { type: 'noul' as const, instructions: 'Is it urgent?' } }
+      const expected = JSON.stringify({ state, questions: asked, model: 'english' })
+      const pending = backend.predict({ state, questions: asked, model: 'english' })
+      state.text = 'changed'
+      asked.dept.instructions = 'changed'
+      await pending
+      expect(bodies).toEqual(Array.from({ length: retry?.maxAttempts ?? 1 }, () => expected))
+    },
+  )
+
+  test.each([undefined, { maxAttempts: 2 }])(
+    'that cannot be serialised is a connection error and sends nothing (retry: %o)',
+    async (retry) => {
+      const fetcher = vi.fn<typeof fetch>(async () => Response.json(rawResult))
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry,
+      })
+      const state: Record<string, unknown> = {}
+      state.self = state
+      const error = await backend.predict({ state, questions }).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SystemOneConnectionError)
+      expect(error).toHaveProperty('message', 'Failed to reach System One backend')
+      expect(error).toHaveProperty('cause', expect.any(TypeError))
+      expect(fetcher).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each([
+    [undefined, 'application/json'],
+    [{ 'Content-Type': 'application/vnd.test+json' }, 'application/vnd.test+json'],
+  ])('is sent with its headers (custom: %o)', async (headers, contentType) => {
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      expect(Object.fromEntries(new Request(input).headers)).toEqual({
+        accept: 'application/json',
+        'content-type': contentType,
+      })
+      return Response.json(rawResult)
+    })
+    const backend = new HTTPSystemOneBackend({
+      url: 'http://localhost:8000',
+      fetch: fetcher,
+      headers,
+    })
+    await backend.predict({ state: 'hi', questions })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('HTTPSystemOneBackend headers', () => {
   test('a caller-supplied lowercase authorization header is replaced, not appended to, by apiKey', async () => {
     stubJSON({

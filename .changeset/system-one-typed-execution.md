@@ -9,5 +9,5 @@ When the total retry time runs out during a later attempt, the `RetryExhaustedEr
 Also changed:
 
 - The total retry time uses a monotonic clock, so a change of the system time does not affect it.
-- The request is built a moment after `predict` is called, also without a retry policy. Do not change `state` in the meantime.
+- With a retry policy, every attempt sends the request as it was when `predict` was called. Before, each attempt read `state` and `questions` again.
 - If a custom `fetch` throws a `TimeoutInterruption` itself, it is no longer retried or mapped. `predict` rejects with it.

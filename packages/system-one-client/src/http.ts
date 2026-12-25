@@ -1,7 +1,7 @@
 import { type RetryPolicy, TimeoutInterruption } from '@sozai/async'
 import { Execution, getRetryExhaustion } from '@sozai/execution'
 import { parseRetryAfter } from '@sozai/http-util'
-import { AsyncResult } from '@sozai/result'
+import { AsyncResult, Result } from '@sozai/result'
 import ky, { HTTPError, type KyInstance } from 'ky'
 
 import type { SystemOneBackend, SystemOneBackendPredictParams, SystemOneResult } from './backend.js'
@@ -126,6 +126,9 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
     if (params.apiKey != null && params.apiKey !== '') {
       headers.set('Authorization', `Bearer ${params.apiKey}`)
     }
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
     this.#http = ky.create({
       prefix: params.url,
       headers,
@@ -139,9 +142,20 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
   }
 
   async predict(params: SystemOneBackendPredictParams): Promise<SystemOneResult> {
+    const body = Result.attempt(() => {
+      return JSON.stringify({
+        state: params.state,
+        questions: params.questions,
+        ...(params.model === undefined ? {} : { model: params.model }),
+      })
+    }, matchError)
     const result = await new Execution<SystemOneResult, SystemOneError>({
       signal: params.signal,
-      execute: (signal) => AsyncResult.attempt(() => this.#post(params, signal), matchError),
+      execute: (signal) => {
+        return body.ok
+          ? AsyncResult.attempt(() => this.#post(body.value, signal), matchError)
+          : body
+      },
       retry: this.#retry && {
         policy: this.#retry,
         retryable: (error) => {
@@ -162,16 +176,7 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
     })
   }
 
-  #post(params: SystemOneBackendPredictParams, signal?: AbortSignal): Promise<SystemOneResult> {
-    return this.#http
-      .post('v1/systemone', {
-        json: {
-          state: params.state,
-          questions: params.questions,
-          ...(params.model === undefined ? {} : { model: params.model }),
-        },
-        signal,
-      })
-      .json<SystemOneResult>()
+  #post(body: string, signal: AbortSignal): Promise<SystemOneResult> {
+    return this.#http.post('v1/systemone', { body, signal }).json<SystemOneResult>()
   }
 }
