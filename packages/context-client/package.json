@@ -1,6 +1,6 @@
 {
   "name": "@mokei/context-client",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Mokei MCP client",
   "keywords": [
     "model",

@@ -85,6 +85,10 @@
   dir: packages/context-client
   intents:
     - coded-errors
+"@mokei/context-client@0.17.1":
+  dir: packages/context-client
+  intents:
+    - report-listener-errors
 "@mokei/context-protocol@0.11.0":
   dir: packages/context-protocol
   intents:
@@ -166,6 +170,10 @@
   dir: packages/context-rpc
   intents:
     - coded-errors
+"@mokei/context-rpc@0.17.1":
+  dir: packages/context-rpc
+  intents:
+    - report-listener-errors
 "@mokei/context-server-node@0.15.0":
   dir: packages/context-server-node
   intents:
@@ -229,6 +237,10 @@
   dir: packages/context-server
   intents:
     - coded-errors
+"@mokei/context-server@0.17.1":
+  dir: packages/context-server
+  intents:
+    - report-listener-errors
 "@mokei/decision-flow-server@0.15.0":
   dir: packages/decision-flow-server
   intents:
@@ -344,6 +356,10 @@
   dir: packages/flow-client
   intents:
     - coded-errors
+"@mokei/flow-client@0.17.1":
+  dir: packages/flow-client
+  intents:
+    - report-listener-errors
 "@mokei/flow-host-node@0.15.0":
   dir: packages/flow-host-node
   intents:
@@ -372,6 +388,10 @@
   intents:
     - coded-errors
     - refuse-wait-nodes
+"@mokei/flow-host-node@0.17.1":
+  dir: packages/flow-host-node
+  intents:
+    - report-listener-errors
 "@mokei/flow-host@0.15.0":
   dir: packages/flow-host
   intents:
@@ -393,6 +413,10 @@
   intents:
     - coded-errors
     - refuse-wait-nodes
+"@mokei/flow-host@0.17.1":
+  dir: packages/flow-host
+  intents:
+    - report-listener-errors
 "@mokei/host-desktop@0.15.0":
   dir: packages/host-desktop
   intents:
@@ -473,6 +497,10 @@
   dir: packages/host-node
   intents:
     - coded-errors
+"@mokei/host-node@0.17.1":
+  dir: packages/host-node
+  intents:
+    - report-listener-errors
 "@mokei/host-protocol@0.15.0":
   dir: packages/host-protocol
   intents:
@@ -540,6 +568,10 @@
   dir: packages/host
   intents:
     - coded-errors
+"@mokei/host@0.17.1":
+  dir: packages/host
+  intents:
+    - report-listener-errors
 "@mokei/http-client@0.11.0":
   dir: packages/http-client
   intents:
@@ -659,6 +691,10 @@
   dir: packages/llama-provider
   intents:
     - named-types
+"@mokei/logger@0.16.3":
+  dir: packages/logger
+  intents:
+    - report-listener-errors
 "@mokei/mcp-fetch@0.16.0":
   dir: mcp-servers/fetch
   intents:
@@ -760,6 +796,10 @@
   dir: packages/session-node
   intents:
     - coded-errors
+"@mokei/session-node@0.17.1":
+  dir: packages/session-node
+  intents:
+    - report-listener-errors
 "@mokei/session@0.11.0":
   dir: packages/session
   intents:
@@ -797,6 +837,10 @@
   dir: packages/session
   intents:
     - coded-errors
+"@mokei/session@0.17.1":
+  dir: packages/session
+  intents:
+    - report-listener-errors
 "@mokei/system-one-client@0.14.0":
   dir: packages/system-one-client
   intents:
@@ -856,3 +900,7 @@ mokei@0.17.0:
   dir: packages/cli
   intents:
     - coded-errors
+mokei@0.17.1:
+  dir: packages/cli
+  intents:
+    - report-listener-errors
