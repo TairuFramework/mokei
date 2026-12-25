@@ -31,6 +31,11 @@ test.each([
     failure: Object.assign(new TypeError(MARKER, { cause: MARKER }), { details: MARKER }),
     name: 'TypeError',
   },
+  {
+    kind: 'an Error with an object as its name',
+    failure: Object.assign(new Error(MARKER), { name: { token: MARKER } }),
+    name: undefined,
+  },
   { kind: 'a string', failure: MARKER, name: undefined },
   { kind: 'a plain object', failure: { name: MARKER, message: MARKER }, name: undefined },
 ])('a listener that rejects with $kind is logged by event and error name only', async (params) => {

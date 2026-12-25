@@ -121,7 +121,6 @@ export class ContextHost extends Disposer {
   #parentFrom?: TraceParentFrom
   #contextSettlers = new Map<string, (reason: TerminationReason) => void>()
   #localTools: Map<string, LocalTool> = new Map()
-  #removals: Set<Promise<void>> = new Set()
   #events: EventEmitter<HostEvents> = new MokeiEventEmitter<HostEvents>(getMokeiLogger('host'))
   #subscriptionUnsubscribes: Map<string, Array<() => void>> = new Map()
   #elicit: HostElicitHandler | true | undefined
@@ -231,8 +230,7 @@ export class ContextHost extends Disposer {
   async #disposeHost(): Promise<void> {
     this.#elicitOverride = undefined
     this.#localTools.clear()
-    const removals = Object.keys(this.#contexts).map((key) => this.remove(key))
-    await Promise.all([...removals, ...this.#removals])
+    await Promise.all(Object.keys(this.#contexts).map((key) => this.remove(key)))
   }
 
   hasContext(params: HasContextParams): boolean {
@@ -767,17 +765,7 @@ export class ContextHost extends Disposer {
     return registration.tools
   }
 
-  remove(key: string, reason: TerminationReason = 'stopped'): Promise<void> {
-    const removal = this.#removeContext(key, reason)
-    this.#removals.add(removal)
-    const untrack = () => {
-      this.#removals.delete(removal)
-    }
-    void removal.then(untrack, untrack)
-    return removal
-  }
-
-  async #removeContext(key: string, reason: TerminationReason): Promise<void> {
+  async remove(key: string, reason: TerminationReason = 'stopped'): Promise<void> {
     const ctx = this.#contexts[key]
     if (ctx == null) {
       return

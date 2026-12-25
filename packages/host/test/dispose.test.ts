@@ -81,46 +81,6 @@ test('dispose() closes a context whose client closes at the same moment before i
   expect(order).toEqual(['x closed', 'x removed', 'disposed'])
 })
 
-test.each([
-  { start: 'remove()', begin: (host: ContextHost) => void host.remove('x') },
-  {
-    start: 'a closed client',
-    begin: (host: ContextHost) => {
-      const { client } = host.getContext('x')
-      client.events.fire('closed', { error: new Error('connection lost') })
-    },
-  },
-])('dispose() waits for a removal that $start started before it', async ({ begin }) => {
-  const order: Array<string> = []
-  const cleanUp = defer<void>()
-  const host = new ContextHost({
-    dispose: async () => {
-      order.push('dispose option')
-    },
-  })
-  host.events.on('context:removed', ({ key }) => {
-    order.push(`${key} removed`)
-  })
-  addContext({
-    host,
-    key: 'x',
-    dispose: async () => {
-      await cleanUp.promise
-      order.push('x closed')
-    },
-  })
-  addContext({ host, key: 'y' })
-
-  begin(host)
-  const disposed = host.dispose().then(() => order.push('disposed'))
-  await vi.waitFor(() => expect(order).toEqual(['y removed']))
-  await new Promise<void>((resolve) => setImmediate(resolve))
-  cleanUp.resolve()
-  await disposed
-
-  expect(order).toEqual(['y removed', 'x closed', 'x removed', 'dispose option', 'disposed'])
-})
-
 test('dispose() closes every context and runs the dispose option when a clean-up fails', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const order: Array<string> = []
