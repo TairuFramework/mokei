@@ -1,12 +1,14 @@
-import { RetryExhaustedError, type RetryPolicy, retry, TimeoutInterruption } from '@sozai/async'
+import { type RetryPolicy, TimeoutInterruption } from '@sozai/async'
+import { Execution, getRetryExhaustion } from '@sozai/execution'
 import { parseRetryAfter } from '@sozai/http-util'
+import { AsyncResult, Result } from '@sozai/result'
 import ky, { HTTPError, type KyInstance } from 'ky'
 
 import type { SystemOneBackend, SystemOneBackendPredictParams, SystemOneResult } from './backend.js'
 import {
   SystemOneAuthError,
   SystemOneConnectionError,
-  SystemOneError,
+  type SystemOneError,
   SystemOneInputError,
   SystemOneModelError,
   SystemOneOverloadedError,
@@ -23,30 +25,6 @@ export type SystemOneHTTPClientParams = {
   timeout?: number
   defaultModel?: string
   retry?: RetryPolicy
-}
-
-function mapRetryError(error: unknown, signal?: AbortSignal): never {
-  if (signal?.aborted) {
-    throw signal.reason
-  }
-  if (error instanceof RetryExhaustedError) {
-    if (error.reason === 'total_timeout') {
-      throw new SystemOneConnectionError({
-        message: 'System One request did not complete within the retry budget',
-        cause: error,
-      })
-    }
-    if (error.cause instanceof SystemOneError) {
-      throw error.cause
-    }
-    if (error.cause instanceof TimeoutInterruption && error.cause.cause === 'attempt') {
-      throw new SystemOneConnectionError({ message: 'System One request timed out', cause: error })
-    }
-  }
-  if (error instanceof SystemOneError) {
-    throw error
-  }
-  throw error
 }
 
 export type HTTPSystemOneBackendParams = Omit<SystemOneHTTPClientParams, 'defaultModel'>
@@ -97,59 +75,43 @@ function retryAfterMs(response: Response): number | undefined {
   return parseRetryAfter(response.headers.get('retry-after')?.trim() ?? null, Date.now())
 }
 
-async function mapError<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run()
-  } catch (cause) {
-    if (cause instanceof TimeoutInterruption) {
-      throw cause
-    }
-    if (cause instanceof HTTPError) {
-      const status = cause.response.status
-      if (status === 401 || status === 403) {
-        const mapped = new SystemOneAuthError({
-          message: 'System One backend rejected the API key',
-          cause,
-        })
-        throw mapped
-      }
-      if (status === 404) {
-        const mapped = new SystemOneModelError({ message: 'Model or endpoint not found', cause })
-        throw mapped
-      }
-      const issues = errorIssues(cause.data)
-      if (status === 400 || status === 422) {
-        const message = withReason(`System One backend rejected the request (${status})`, issues)
-        const mapped = new SystemOneInputError({ message, issues, cause })
-        throw mapped
-      }
-      const message = withReason(`System One backend returned ${status}`, issues)
-      if (status === 429 || status === 529) {
-        const ErrorClass = status === 429 ? SystemOneRateLimitError : SystemOneOverloadedError
-        const mapped = new ErrorClass({
-          message,
-          cause,
-          status,
-          retryAfterMs: retryAfterMs(cause.response),
-        })
-        throw mapped
-      }
-      const mapped = new SystemOneConnectionError({ message, cause, status })
-      throw mapped
-    }
-    if (
-      typeof DOMException !== 'undefined' &&
-      cause instanceof DOMException &&
-      cause.name === 'AbortError'
-    ) {
-      throw cause
-    }
-    const mapped = new SystemOneConnectionError({
-      message: 'Failed to reach System One backend',
-      cause,
-    })
-    throw mapped
+function matchError(cause: unknown): SystemOneError | undefined {
+  if (cause instanceof TimeoutInterruption) {
+    return undefined
   }
+  if (cause instanceof HTTPError) {
+    const status = cause.response.status
+    if (status === 401 || status === 403) {
+      return new SystemOneAuthError({ message: 'System One backend rejected the API key', cause })
+    }
+    if (status === 404) {
+      return new SystemOneModelError({ message: 'Model or endpoint not found', cause })
+    }
+    const issues = errorIssues(cause.data)
+    if (status === 400 || status === 422) {
+      const message = withReason(`System One backend rejected the request (${status})`, issues)
+      return new SystemOneInputError({ message, issues, cause })
+    }
+    const message = withReason(`System One backend returned ${status}`, issues)
+    if (status === 429 || status === 529) {
+      const ErrorClass = status === 429 ? SystemOneRateLimitError : SystemOneOverloadedError
+      return new ErrorClass({
+        message,
+        cause,
+        status,
+        retryAfterMs: retryAfterMs(cause.response),
+      })
+    }
+    return new SystemOneConnectionError({ message, cause, status })
+  }
+  if (
+    typeof DOMException !== 'undefined' &&
+    cause instanceof DOMException &&
+    cause.name === 'AbortError'
+  ) {
+    return undefined
+  }
+  return new SystemOneConnectionError({ message: 'Failed to reach System One backend', cause })
 }
 
 export class HTTPSystemOneBackend implements SystemOneBackend {
@@ -164,6 +126,9 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
     if (params.apiKey != null && params.apiKey !== '') {
       headers.set('Authorization', `Bearer ${params.apiKey}`)
     }
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
     this.#http = ky.create({
       prefix: params.url,
       headers,
@@ -177,35 +142,43 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
   }
 
   async predict(params: SystemOneBackendPredictParams): Promise<SystemOneResult> {
-    if (this.#retry == null) {
-      return mapError(() => this.#post(params, params.signal))
-    }
-
-    try {
-      return await retry(({ signal }) => mapError(() => this.#post(params, signal)), {
-        policy: this.#retry,
-        signal: params.signal,
-        retryable: (error) => {
-          return error instanceof TimeoutInterruption && error.cause === 'attempt'
-            ? true
-            : retryableSystemOneError(error)
-        },
+    const body = Result.attempt(() => {
+      return JSON.stringify({
+        state: params.state,
+        questions: params.questions,
+        ...(params.model === undefined ? {} : { model: params.model }),
       })
-    } catch (error) {
-      mapRetryError(error, params.signal)
-    }
+    }, matchError)
+    const result = await new Execution<SystemOneResult, SystemOneError>(
+      {
+        execute: (signal) => {
+          return body.ok
+            ? AsyncResult.attempt(() => this.#post(body.value, signal), matchError)
+            : body
+        },
+        retry: this.#retry && {
+          policy: this.#retry,
+          retryable: (error) => {
+            return error instanceof TimeoutInterruption || retryableSystemOneError(error)
+          },
+        },
+      },
+      { signal: params.signal },
+    )
+    if (result.ok) return result.value
+    params.signal?.throwIfAborted()
+    const exhaustion = getRetryExhaustion(result.error)
+    if (exhaustion === undefined) throw result.error
+    throw new SystemOneConnectionError({
+      message:
+        exhaustion.reason === 'total_timeout'
+          ? 'System One request did not complete within the retry budget'
+          : 'System One request timed out',
+      cause: exhaustion,
+    })
   }
 
-  #post(params: SystemOneBackendPredictParams, signal?: AbortSignal): Promise<SystemOneResult> {
-    return this.#http
-      .post('v1/systemone', {
-        json: {
-          state: params.state,
-          questions: params.questions,
-          ...(params.model === undefined ? {} : { model: params.model }),
-        },
-        signal,
-      })
-      .json<SystemOneResult>()
+  #post(body: string, signal: AbortSignal): Promise<SystemOneResult> {
+    return this.#http.post('v1/systemone', { body, signal }).json<SystemOneResult>()
   }
 }

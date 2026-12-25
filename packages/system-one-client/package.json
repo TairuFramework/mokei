@@ -42,7 +42,9 @@
   },
   "dependencies": {
     "@sozai/async": "catalog:",
+    "@sozai/execution": "catalog:",
     "@sozai/http-util": "catalog:",
+    "@sozai/result": "catalog:",
     "@sozai/schema": "catalog:",
     "ky": "catalog:"
   },

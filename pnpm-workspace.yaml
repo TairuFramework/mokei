@@ -47,9 +47,11 @@ catalog:
   '@sozai/http-util': ^0.1.1
   '@sozai/log': ^0.4.0
   '@sozai/otel': ^0.4.0
+  '@sozai/execution': ^0.3.0
   '@sozai/flow-graph': ^0.3.3
   '@sozai/json': ^0.4.1
   '@sozai/lock': ^0.1.2
+  '@sozai/result': ^0.3.0
   '@sozai/runtime': ^0.1.2
   '@sozai/schema': ^0.1.10
   '@opentelemetry/api': ^1.10.0

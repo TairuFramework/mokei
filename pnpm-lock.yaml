@@ -300,6 +300,9 @@ catalogs:
     '@sozai/event':
       specifier: ^0.1.8
       version: 0.1.8
+    '@sozai/execution':
+      specifier: ^0.3.0
+      version: 0.3.0
     '@sozai/flow-graph':
       specifier: ^0.3.3
       version: 0.3.3
@@ -324,6 +327,9 @@ catalogs:
     '@sozai/otel':
       specifier: ^0.4.0
       version: 0.4.0
+    '@sozai/result':
+      specifier: ^0.3.0
+      version: 0.3.0
     '@sozai/runtime':
       specifier: ^0.1.2
       version: 0.1.2
@@ -2126,9 +2132,15 @@ importers:
       '@sozai/async':
         specifier: 'catalog:'
         version: 0.4.8
+      '@sozai/execution':
+        specifier: 'catalog:'
+        version: 0.3.0(@logtape/logtape@2.4.3)
       '@sozai/http-util':
         specifier: 'catalog:'
         version: 0.1.1
+      '@sozai/result':
+        specifier: 'catalog:'
+        version: 0.3.0
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.10
@@ -5222,6 +5234,9 @@ packages:
   '@sozai/event@0.1.8':
     resolution: {integrity: sha512-Z6HCngDkNVaIkyPkqbVWid4xfcgtxrNTUVfYcWLcfSAEB7tYvNMSbinfR12mHh116RbXvo9Af0J46BjdW0kesg==}
 
+  '@sozai/execution@0.3.0':
+    resolution: {integrity: sha512-WFxARXFnBkZiwokTZtx7Vg+d+Np8IgWk9hqegKq3J6ZOwXwRyznCHQYdRf5Zp77pzdNjJDTfvgWwGb3KaCOvxg==}
+
   '@sozai/flow-graph@0.3.3':
     resolution: {integrity: sha512-zmPp9p4qM5ymmpBkE9YbM5QYkl1q5Wg3P072+bj+nKLedjHylEgjSz5ShN5XfwW2uIB/CdXInJpI2zHgMEHTeg==}
 
@@ -5253,6 +5268,9 @@ packages:
 
   '@sozai/otel@0.4.0':
     resolution: {integrity: sha512-IJJQDJO6QwlvkfOJa5f0OGde68qMzZg9RpxzV71NSh6CTa3qqH05NlSg4nHcDbDBNFbrJti4k+BwIKrOcOUQIw==}
+
+  '@sozai/result@0.3.0':
+    resolution: {integrity: sha512-tMExtyIoPzA2RjY9Ye4XB00mIXl5SxcPw9c8grK4x2Q6ZVWWT+n2gHrRHzNVJ3ffQ2BJTM131sQ1ESSi3i6JtA==}
 
   '@sozai/runtime@0.1.2':
     resolution: {integrity: sha512-PfYoTgSIBQF6hthF8Ljt7n2shYzxY+IGgCGJ9wvi1H4k1aOyq4+W6rVeKqYZXiwKB8bc7k1kJkUxr1mzdh4wCg==}
@@ -16022,6 +16040,15 @@ snapshots:
     transitivePeerDependencies:
       - '@logtape/logtape'
 
+  '@sozai/execution@0.3.0(@logtape/logtape@2.4.3)':
+    dependencies:
+      '@sozai/async': 0.4.8
+      '@sozai/error': 0.1.1
+      '@sozai/result': 0.3.0
+      '@sozai/runtime': 0.1.2(@logtape/logtape@2.4.3)
+    transitivePeerDependencies:
+      - '@logtape/logtape'
+
   '@sozai/flow-graph@0.3.3(@logtape/logtape@2.4.3)':
     dependencies:
       '@noble/hashes': 2.5.1
@@ -16086,6 +16113,10 @@ snapshots:
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.3)
     transitivePeerDependencies:
       - '@logtape/logtape'
+
+  '@sozai/result@0.3.0':
+    dependencies:
+      '@sozai/async': 0.4.8
 
   '@sozai/runtime@0.1.2(@logtape/logtape@2.4.3)':
     dependencies:

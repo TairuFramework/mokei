@@ -1,4 +1,4 @@
-import { RetryExhaustedError } from '@sozai/async'
+import { RetryExhaustedError, sleep } from '@sozai/async'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
@@ -606,6 +606,235 @@ describe('HTTPSystemOneBackend', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+const busy: typeof fetch = async () => new Response('busy', { status: 503 })
+const hanging: typeof fetch = () => new Promise(() => {})
+
+function fetchInOrder(attempts: Array<typeof fetch>) {
+  const remaining = [...attempts]
+  return vi.fn<typeof fetch>((input, init) => {
+    const attempt = remaining.shift()
+    if (attempt === undefined) throw new Error('Unexpected request')
+    return attempt(input, init)
+  })
+}
+
+describe('HTTPSystemOneBackend outcomes', () => {
+  test('an abort ends the wait even if fetch ignores the signal', async () => {
+    const reason = new Error('stop')
+    let answered = false
+    const fetcher: typeof fetch = async () => {
+      await sleep(50)
+      answered = true
+      return Response.json(rawResult)
+    }
+    const backend = new HTTPSystemOneBackend({ url: 'http://localhost:8000', fetch: fetcher })
+    const controller = new AbortController()
+    const pending = backend.predict({ state: 'hi', questions, signal: controller.signal })
+    setTimeout(() => controller.abort(reason), 5)
+    await expect(pending).rejects.toBe(reason)
+    expect(answered).toBe(false)
+  })
+
+  test('an invalid retry policy rejects with its RangeError and sends nothing', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(rawResult))
+    const backend = new HTTPSystemOneBackend({
+      url: 'http://localhost:8000',
+      fetch: fetcher,
+      retry: { maxAttempts: 0 },
+    })
+    await expect(backend.predict({ state: 'hi', questions })).rejects.toThrow(RangeError)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  test('a signal that is already aborted sends no request', async () => {
+    const reason = new Error('stop')
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(rawResult))
+    const backend = new HTTPSystemOneBackend({ url: 'http://localhost:8000', fetch: fetcher })
+    const pending = backend.predict({
+      state: 'hi',
+      questions,
+      signal: AbortSignal.abort(reason),
+    })
+    await expect(pending).rejects.toBe(reason)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    {
+      first: 'a timeout',
+      last: 'a 503',
+      attempts: [hanging, busy],
+      message: 'System One backend returned 503: busy',
+    },
+    {
+      first: 'a 503',
+      last: 'a timeout',
+      attempts: [busy, hanging],
+      message: 'System One request timed out',
+    },
+  ])(
+    'attempts used up by $first, then $last, report the last one',
+    async ({ attempts, message }) => {
+      const fetcher = fetchInOrder(attempts)
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry: { maxAttempts: 2, attemptTimeoutMs: 100 },
+      })
+      const error = await backend.predict({ state: 'hi', questions }).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SystemOneConnectionError)
+      expect(error).toHaveProperty('message', message)
+      expect(fetcher).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  test('a total timeout in a later attempt keeps the last failed attempt as inner cause', async () => {
+    const fetcher = fetchInOrder([busy, hanging])
+    const backend = new HTTPSystemOneBackend({
+      url: 'http://localhost:8000',
+      fetch: fetcher,
+      retry: { maxAttempts: 3, totalTimeoutMs: 100 },
+    })
+    const error = await backend.predict({ state: 'hi', questions }).catch((e: unknown) => e)
+    expect(error).toHaveProperty(
+      'message',
+      'System One request did not complete within the retry budget',
+    )
+    expect(error).toHaveProperty('cause', expect.any(RetryExhaustedError))
+    expect(error).toHaveProperty('cause.cause', expect.any(SystemOneConnectionError))
+    expect(error).toHaveProperty('cause.cause.status', 503)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  test.each([undefined, { maxAttempts: 2 }])(
+    'an answer that is not JSON is a connection error (retry: %o)',
+    async (retry) => {
+      const fetcher = vi.fn<typeof fetch>(async () => new Response('<html>'))
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry,
+      })
+      const error = await backend.predict({ state: 'hi', questions }).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SystemOneConnectionError)
+      expect(error).toHaveProperty('message', 'Failed to reach System One backend')
+      expect(error).toHaveProperty('cause', expect.any(SyntaxError))
+      expect(fetcher).toHaveBeenCalledTimes(retry?.maxAttempts ?? 1)
+    },
+  )
+})
+
+describe('HTTPSystemOneBackend with a signal whose abort event is stopped', () => {
+  const reason = new Error('stop')
+
+  function createSilencedController(): AbortController {
+    const controller = new AbortController()
+    controller.signal.addEventListener('abort', (event) => event.stopImmediatePropagation())
+    return controller
+  }
+
+  test.each([undefined, { maxAttempts: 3 }])(
+    'an abort during a hanging request aborts it at once (retry: %o)',
+    async (retry) => {
+      const requests: Array<Request> = []
+      const fetcher: typeof fetch = (input, init) => {
+        requests.push(new Request(input, init))
+        return hanging(input, init)
+      }
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry,
+      })
+      const controller = createSilencedController()
+      const pending = backend.predict({ state: 'hi', questions, signal: controller.signal })
+      setTimeout(() => controller.abort(reason), 5)
+      await expect(pending).rejects.toBe(reason)
+      expect(requests.map((request) => request.signal.aborted)).toEqual([true])
+    },
+  )
+
+  test('an abort between two attempts ends the wait at once', async () => {
+    const fetcher = vi.fn<typeof fetch>(busy)
+    const backend = new HTTPSystemOneBackend({
+      url: 'http://localhost:8000',
+      fetch: fetcher,
+      retry: { maxAttempts: 3, backoff: { initialMs: 60_000 } },
+    })
+    const controller = createSilencedController()
+    const pending = backend.predict({ state: 'hi', questions, signal: controller.signal })
+    setTimeout(() => controller.abort(reason), 20)
+    await expect(pending).rejects.toBe(reason)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('HTTPSystemOneBackend request body', () => {
+  test.each([undefined, { maxAttempts: 2 }])(
+    'is the one given to predict, in every attempt (retry: %o)',
+    async (retry) => {
+      const bodies: Array<string> = []
+      const fetcher = vi.fn<typeof fetch>(async (input) => {
+        bodies.push(await new Request(input).text())
+        if (bodies.length < (retry?.maxAttempts ?? 1)) return new Response('busy', { status: 503 })
+        return Response.json(rawResult)
+      })
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry,
+      })
+      const state = { text: 'hi' }
+      const asked = { dept: { type: 'noul' as const, instructions: 'Is it urgent?' } }
+      const expected = JSON.stringify({ state, questions: asked, model: 'english' })
+      const pending = backend.predict({ state, questions: asked, model: 'english' })
+      state.text = 'changed'
+      asked.dept.instructions = 'changed'
+      await pending
+      expect(bodies).toEqual(Array.from({ length: retry?.maxAttempts ?? 1 }, () => expected))
+    },
+  )
+
+  test.each([undefined, { maxAttempts: 2 }])(
+    'that cannot be serialised is a connection error and sends nothing (retry: %o)',
+    async (retry) => {
+      const fetcher = vi.fn<typeof fetch>(async () => Response.json(rawResult))
+      const backend = new HTTPSystemOneBackend({
+        url: 'http://localhost:8000',
+        fetch: fetcher,
+        retry,
+      })
+      const state: Record<string, unknown> = {}
+      state.self = state
+      const error = await backend.predict({ state, questions }).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SystemOneConnectionError)
+      expect(error).toHaveProperty('message', 'Failed to reach System One backend')
+      expect(error).toHaveProperty('cause', expect.any(TypeError))
+      expect(fetcher).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each([
+    [undefined, 'application/json'],
+    [{ 'Content-Type': 'application/vnd.test+json' }, 'application/vnd.test+json'],
+  ])('is sent with its headers (custom: %o)', async (headers, contentType) => {
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      expect(Object.fromEntries(new Request(input).headers)).toEqual({
+        accept: 'application/json',
+        'content-type': contentType,
+      })
+      return Response.json(rawResult)
+    })
+    const backend = new HTTPSystemOneBackend({
+      url: 'http://localhost:8000',
+      fetch: fetcher,
+      headers,
+    })
+    await backend.predict({ state: 'hi', questions })
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 })
 
