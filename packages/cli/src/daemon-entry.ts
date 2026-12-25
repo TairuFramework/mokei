@@ -109,6 +109,7 @@ export async function startMokeiDaemonWithDependencies(
       otlp: config.tracing.otlp,
       logs: config.logs,
       reportCategories: [FLOW_REPORT_CATEGORY],
+      payloads: config.tracing.payloads,
     })
     acquired.push(() => telemetry.dispose())
     await telemetry.recorder.sweepInterrupted()

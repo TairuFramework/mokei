@@ -35,7 +35,7 @@ import {
 } from '@mokei/http-client'
 import { getMokeiLogger } from '@mokei/logger'
 import { type SpanContext, SpanKind } from '@opentelemetry/api'
-import { Disposer, settleAll, settleSequential } from '@sozai/async'
+import { Disposer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 
 import { startContextSpan } from './context-span.js'
@@ -146,13 +146,8 @@ export class ContextHost extends Disposer {
   constructor(params: ContextHostParams = {}) {
     super({
       dispose: async () => {
-        await settleSequential(
-          [() => this.#disposeHost(), () => params.dispose?.()],
-          'Context host disposal failed',
-        )
-      },
-      onDisposeError: (error) => {
-        getMokeiLogger('host').error('Context host disposal failed: {error}', { error })
+        await this.#disposeHost()
+        await params.dispose?.()
       },
     })
     this.#elicit = params.elicit
@@ -237,10 +232,7 @@ export class ContextHost extends Disposer {
   async #disposeHost(): Promise<void> {
     this.#elicitOverride = undefined
     this.#localTools.clear()
-    await settleAll(
-      Object.keys(this.#contexts).map((key) => () => this.remove(key)),
-      'Context disposal failed',
-    )
+    await Promise.all(Object.keys(this.#contexts).map((key) => this.remove(key)))
   }
 
   hasContext(params: HasContextParams): boolean {

@@ -1301,7 +1301,7 @@ export class ContextClient<
 
   #reportSubscriptionError(error: Error): void {
     try {
-      this.#onError?.(error)
+      void Promise.resolve(this.#onError?.(error)).catch(() => {})
     } catch {}
   }
 

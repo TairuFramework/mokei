@@ -1,60 +1,134 @@
 import { DirectTransports } from '@enkaku/transport'
-import { ContextClient } from '@mokei/context-client'
 import type { ClientMessage, ServerMessage } from '@mokei/context-protocol'
 import { getMokeiLogger } from '@mokei/logger'
-import { Disposer, defer } from '@sozai/async'
+import { defer } from '@sozai/async'
 import { expect, test, vi } from 'vitest'
 
-import { ContextHost, type HostedContext } from '../src/index.js'
+import { ContextHost } from '../src/index.js'
 
-function hostedContext(): HostedContext {
-  const transports = new DirectTransports<ServerMessage, ClientMessage>()
-  const client = new ContextClient({
-    protocolVersion: '2025-11-25',
-    transport: transports.client,
-  })
-  return {
-    client: client as unknown as HostedContext['client'],
-    disposer: new Disposer({ dispose: () => transports.dispose() }),
-    tools: [],
-  }
+type AddContextParams = {
+  host: ContextHost
+  key: string
+  dispose?: () => Promise<void>
 }
 
-test('dispose() waits for every context and runs the dispose option when one context rejects', async () => {
-  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const logError = vi.spyOn(getMokeiLogger('host'), 'error').mockImplementation(() => {})
+function addContext(params: AddContextParams): DirectTransports<ServerMessage, ClientMessage> {
+  const transports = new DirectTransports<ServerMessage, ClientMessage>()
+  params.host.createContext({
+    key: params.key,
+    transport: transports.client,
+    protocolVersion: '2025-11-25',
+    dispose: params.dispose,
+  })
+  return transports
+}
+
+test('dispose() closes a context that is removed at the same moment before it finishes', async () => {
   const order: Array<string> = []
-  const failure = new Error('context failed to close')
-  const closing = defer<void>()
+  const cleanUp = defer<void>()
   const host = new ContextHost({
     dispose: async () => {
       order.push('dispose option')
     },
   })
-  const failing = hostedContext()
-  const failingDispose = vi.spyOn(failing.disposer, 'dispose').mockRejectedValue(failure)
-  const slow = hostedContext()
-  vi.spyOn(slow.disposer, 'dispose').mockReturnValue(closing.promise)
-  host.registerHostedContext({ key: 'failing', context: failing })
-  host.registerHostedContext({ key: 'slow', context: slow })
+  host.events.on('context:removed', ({ key }) => {
+    order.push(`${key} removed`)
+  })
+  addContext({
+    host,
+    key: 'x',
+    dispose: async () => {
+      order.push('x closing')
+      await cleanUp.promise
+      order.push('x closed')
+    },
+  })
+
+  const disposed = host.dispose().then(() => order.push('disposed'))
+  const removed = host.remove('x')
+  expect(host.getContextKeys()).toEqual([])
+  await vi.waitFor(() => expect(order).toEqual(['x closing']))
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  cleanUp.resolve()
+  await Promise.all([disposed, removed])
+
+  expect(order).toEqual(['x closing', 'x closed', 'x removed', 'dispose option', 'disposed'])
+})
+
+test('dispose() closes a context whose client closes at the same moment before it finishes', async () => {
+  const order: Array<string> = []
+  const cleanUp = defer<void>()
+  const host = new ContextHost()
+  host.events.on('context:removed', ({ key }) => {
+    order.push(`${key} removed`)
+  })
+  addContext({
+    host,
+    key: 'x',
+    dispose: async () => {
+      await cleanUp.promise
+      order.push('x closed')
+    },
+  })
+  const { client } = host.getContext('x')
+
+  const disposed = host.dispose().then(() => order.push('disposed'))
+  client.events.fire('closed', { error: new Error('connection lost') })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  cleanUp.resolve()
+  await disposed
+
+  expect(order).toEqual(['x closed', 'x removed', 'disposed'])
+})
+
+test('dispose() closes every context and runs the dispose option when a clean-up fails', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const order: Array<string> = []
+  const failure = new Error('clean-up failed')
+  const cleanUp = defer<void>()
+  const host = new ContextHost({
+    dispose: async () => {
+      order.push('dispose option')
+    },
+  })
+  host.events.on('context:removed', ({ key }) => {
+    order.push(`${key} removed`)
+  })
+  addContext({
+    host,
+    key: 'failing',
+    dispose: async () => {
+      throw failure
+    },
+  })
+  addContext({ host, key: 'slow', dispose: () => cleanUp.promise })
 
   try {
     const disposed = host.dispose().then(() => order.push('disposed'))
-    await vi.waitFor(() => expect(failingDispose).toHaveBeenCalledTimes(1))
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    order.push('slow closed')
-    closing.resolve()
+    await vi.waitFor(() => expect(order).toEqual(['failing removed']))
+    cleanUp.resolve()
     await disposed
 
-    expect(order).toEqual(['slow closed', 'dispose option', 'disposed'])
-    expect(logError).toHaveBeenCalledTimes(1)
-    expect(logError).toHaveBeenCalledWith(expect.any(String), {
-      error: expect.objectContaining({ errors: [failure] }),
-    })
-    expect(consoleWarn).not.toHaveBeenCalled()
+    expect(order).toEqual(['failing removed', 'slow removed', 'dispose option', 'disposed'])
+    expect(consoleWarn.mock.calls).toEqual([[expect.any(String), failure]])
   } finally {
-    vi.restoreAllMocks()
-    await Promise.all([failing.disposer.dispose(), slow.disposer.dispose()])
+    consoleWarn.mockRestore()
+  }
+})
+
+test('a failing dispose option is reported on the console', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const failure = new Error('dispose option failed')
+  const host = new ContextHost({
+    dispose: async () => {
+      throw failure
+    },
+  })
+  try {
+    await expect(host.dispose()).resolves.toBeUndefined()
+    expect(consoleWarn.mock.calls).toEqual([[expect.any(String), failure]])
+  } finally {
+    consoleWarn.mockRestore()
   }
 })
 

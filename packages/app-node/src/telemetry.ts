@@ -1,5 +1,6 @@
 import type { StoreProvider } from '@hozon/db'
 import type { LogLevel, LogRecord, Sink } from '@logtape/logtape'
+import type { PayloadCapture } from '@mokei/context-client'
 import { context, metrics, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http'
@@ -11,6 +12,7 @@ import { raceAttempt, settleSequential, TimeoutInterruption } from '@sozai/async
 import { getConsoleSink, isSetup, reset, setup } from '@sozai/log'
 import { createFileSink } from '@tejika/log'
 
+import { captureSinkErrors } from './logged-errors.js'
 import { LocalTraceRecorder, type TraceRecorderEvent } from './trace-recorder.js'
 
 let installed = false
@@ -44,6 +46,7 @@ export type MokeiTelemetryParams = {
   otlp?: { endpoint: string; metricsEndpoint?: string; headers?: Record<string, string> }
   logs?: { level?: LogLevel; file?: boolean }
   reportCategories?: ReadonlyArray<ReadonlyArray<string>>
+  payloads?: PayloadCapture
 }
 
 export type MokeiTelemetry = { recorder: LocalTraceRecorder; dispose(): Promise<void> }
@@ -73,6 +76,7 @@ export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetr
       hasListeners: params.hasListeners,
       flushIntervalMs: params.flushIntervalMs,
       reportCategories: params.reportCategories,
+      payloads: params.payloads,
     })
     const processors: Array<SpanProcessor> = [recorder]
     rollback.push(() => recorder.shutdown())
@@ -140,10 +144,15 @@ export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetr
       rollback.push(() => metrics.disable())
     }
 
-    const sinks: Record<string, Sink> = { capture: recorder.sink, errors: getConsoleSink() }
+    const { payloads } = params
+    const sinks: Record<string, Sink> = {
+      capture: recorder.sink,
+      errors: captureSinkErrors({ sink: getConsoleSink(), payloads }),
+    }
     const rootSinks = ['capture']
     if (params.logs?.file !== false) {
       const file = createFileSink({ app: 'mokei', name: 'mokei', rotate: 'daily' })
+      const write = captureSinkErrors({ sink: file, payloads })
       let disposed = false
       const disposeFile = (): void => {
         if (disposed) return
@@ -151,7 +160,7 @@ export function setupMokeiTelemetry(params: MokeiTelemetryParams): MokeiTelemetr
         const dispose: unknown = Reflect.get(file, Symbol.dispose)
         if (typeof dispose === 'function') dispose.call(file)
       }
-      sinks.file = Object.assign((record: LogRecord) => file(record), {
+      sinks.file = Object.assign((record: LogRecord) => write(record), {
         [Symbol.dispose]: disposeFile,
       })
       rollback.push(disposeFile)

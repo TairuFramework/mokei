@@ -168,7 +168,7 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
 
   #reportError(error: Error): void {
     try {
-      this.#onError?.(error)
+      void Promise.resolve(this.#onError?.(error)).catch(() => {})
     } catch {}
   }
 
@@ -380,7 +380,9 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
           return null
         }
       }
-      void this._handleNotification(notification)
+      void Promise.resolve(this._handleNotification(notification)).catch((cause: unknown) => {
+        this.#reportError(cause instanceof Error ? cause : new Error(String(cause)))
+      })
       return null
     }
 

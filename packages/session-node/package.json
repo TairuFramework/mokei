@@ -50,6 +50,7 @@
   "devDependencies": {
     "@mokei/context-server": "workspace:^",
     "@mokei/context-server-node": "workspace:^",
+    "@mokei/logger": "workspace:^",
     "@types/node": "catalog:"
   }
 }

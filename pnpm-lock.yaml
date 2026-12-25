@@ -2111,6 +2111,9 @@ importers:
       '@mokei/context-server-node':
         specifier: workspace:^
         version: link:../context-server-node
+      '@mokei/logger':
+        specifier: workspace:^
+        version: link:../logger
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

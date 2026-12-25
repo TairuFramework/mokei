@@ -26,6 +26,7 @@ test('sweepInterrupted runs before service.start', async () => {
   let publish: ((event: TraceRecorderEvent) => void) | undefined
   let hasListeners: ((type: TraceRecorderEvent['type']) => boolean) | undefined
   let observed: unknown
+  let recordedPayloads: unknown
   let resource: { name?: string; version?: string } | undefined
   const sweepGate = Promise.withResolvers<void>()
   const service = {
@@ -65,14 +66,21 @@ test('sweepInterrupted runs before service.start', async () => {
       {
         loadConfig: async () => {
           order.push('config')
-          return { logs: { level: 'info', file: false }, tracing: { payloads: 'on' } }
+          return { logs: { level: 'info', file: false }, tracing: { payloads: 'never' } }
         },
         openDatabase: async (options) => {
           order.push('database')
           return openMokeiDatabase({ ...options, path: join(directory, 'mokei.db') })
         },
-        setupTelemetry: ({ provider, onEvent, hasListeners: listening, service: serviceInfo }) => {
+        setupTelemetry: ({
+          provider,
+          onEvent,
+          hasListeners: listening,
+          service: serviceInfo,
+          payloads,
+        }) => {
           order.push('telemetry')
+          recordedPayloads = payloads
           resource = serviceInfo
           publish = onEvent
           hasListeners = listening
@@ -94,13 +102,13 @@ test('sweepInterrupted runs before service.start', async () => {
     expect(order).toEqual(['config', 'database', 'telemetry', 'sweep', 'serve', 'start'])
     expect(createFlowService).toHaveBeenCalledWith(
       expect.objectContaining({
-        tracing: { payloads: 'on' },
+        tracing: { payloads: 'never' },
         traceIndex: expect.any(Function),
       }),
     )
     expect(serveHostDaemon).toHaveBeenCalledWith(
       expect.objectContaining({
-        tracing: { payloads: 'on' },
+        tracing: { payloads: 'never' },
         tracingInfo: expect.any(Function),
         handlers: expect.objectContaining({
           'traces.list': expect.any(Function),
@@ -111,6 +119,7 @@ test('sweepInterrupted runs before service.start', async () => {
     const pkg = JSON.parse(
       await readFile(join(import.meta.dirname, '../package.json'), 'utf8'),
     ) as { version: string }
+    expect(recordedPayloads).toBe('never')
     expect(resource).toEqual({ name: 'mokei', version: pkg.version })
     expect(publish).toBeTypeOf('function')
     expect(hasListeners?.('trace:summary')).toBe(true)

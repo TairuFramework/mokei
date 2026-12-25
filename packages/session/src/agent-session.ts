@@ -215,7 +215,7 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
   #notify(event: AgentEvent<T>): void {
     this.#events.fire('event', event)
     try {
-      this.#params.onEvent?.(event)
+      void Promise.resolve(this.#params.onEvent?.(event)).catch(() => {})
     } catch {}
   }
 

@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { getMokeiLogger } from '@mokei/logger'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { NodeSession } from '../src/node-session.js'
@@ -29,16 +30,26 @@ describe('NodeSession.addContext cleanup', () => {
     expect(onAdded).toHaveBeenCalledWith({ key: 'echo', tools })
   })
 
-  test('a failing context-added listener leaves the context usable', async () => {
+  test('a failing context-added listener is logged and leaves the context usable', async () => {
+    const failure = new Error('listener failed')
+    const warn = vi.spyOn(getMokeiLogger('session'), 'warn').mockImplementation(() => {})
     session = new NodeSession()
     session.events.on('context-added', () => {
-      throw new Error('listener failed')
+      throw failure
     })
+    try {
+      const tools = await session.addContext({ key: 'echo', ...server })
 
-    const tools = await session.addContext({ key: 'echo', ...server })
-
-    expect(tools.length).toBeGreaterThan(0)
-    expect(session.contextHost.getContextKeys()).toEqual(['echo'])
+      expect(tools.length).toBeGreaterThan(0)
+      expect(session.contextHost.getContextKeys()).toEqual(['echo'])
+      await vi.waitFor(() => {
+        expect(warn.mock.calls.map((call: Array<unknown>) => call[1])).toEqual([
+          { name: 'context-added', error: failure },
+        ])
+      })
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   test('NodeSession addContext false leaves capability absent', async () => {

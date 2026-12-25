@@ -1787,6 +1787,33 @@ describe('AgentSession', () => {
       await session.dispose()
     })
 
+    test('an onEvent callback that rejects does not cause an unhandled rejection', async () => {
+      const unhandled: Array<unknown> = []
+      const onUnhandled = (reason: unknown) => {
+        unhandled.push(reason)
+      }
+      const session = new Session({
+        providers: { mock: createMockProvider([{ text: 'Hello' }]) },
+      })
+      const observed: Array<AgentEvent> = []
+      const onEvent = async (event: AgentEvent) => {
+        observed.push(event)
+        throw new Error('callback failed')
+      }
+      const agent = new AgentSession({ session, provider: 'mock', model: 'test-model', onEvent })
+      process.on('unhandledRejection', onUnhandled)
+      try {
+        await expect(agent.run({ prompt: 'Hi' })).resolves.toMatchObject({ text: 'Hello' })
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      } finally {
+        process.off('unhandledRejection', onUnhandled)
+        await agent.dispose()
+        await session.dispose()
+      }
+      expect(observed.at(-1)?.type).toBe('complete')
+      expect(unhandled).toEqual([])
+    })
+
     test('onEvent and listener failures do not end the run', async () => {
       const provider = createMockProvider([{ toolCalls: [toolCall] }, { text: 'Finished' }])
       const session = await createMockSessionWithTools(

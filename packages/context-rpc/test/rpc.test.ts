@@ -33,6 +33,27 @@ function makeRPC(transport: TransportType<AnyMessage, AnyMessage>): ContextRPC<T
   return new ContextRPC<TestTypes>({ transport, validateMessageIn: passthrough })
 }
 
+type UnhandledRejectionProcess = {
+  on(event: 'unhandledRejection', listener: (reason: unknown) => void): void
+  off(event: 'unhandledRejection', listener: (reason: unknown) => void): void
+}
+
+async function collectUnhandledRejections(run: () => Promise<void>): Promise<Array<unknown>> {
+  const { process } = globalThis as unknown as { process: UnhandledRejectionProcess }
+  const unhandled: Array<unknown> = []
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason)
+  }
+  process.on('unhandledRejection', onUnhandled)
+  try {
+    await run()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+  return unhandled
+}
+
 describe('ContextRPC transport lifecycle', () => {
   test('request reports the allocated ID before writing', async () => {
     const transports = new DirectTransports<AnyMessage, AnyMessage>()
@@ -522,6 +543,70 @@ describe('ContextRPC invalid inbound messages', () => {
     const firstErrorArg = onError.mock.calls[0]?.[0]
     expect((firstErrorArg as Error).message).toBe('Invalid message')
 
+    await rpc.dispose()
+    await transports.dispose()
+  })
+
+  test('an onError callback that rejects does not cause an unhandled rejection', async () => {
+    const transports = new DirectTransports<AnyMessage, AnyMessage>()
+    const errors: Array<Error> = []
+    const onError = async (error: Error) => {
+      errors.push(error)
+      throw new Error('callback failed')
+    }
+    const rpc = new ContextRPC<TestTypes>({
+      onError,
+      transport: transports.client,
+      validateMessageIn: rejectResponses,
+    })
+    rpc._handle()
+
+    const unhandled = await collectUnhandledRejections(async () => {
+      await transports.server.write({ jsonrpc: '2.0', id: 99, result: {} } as AnyMessage)
+      await vi.waitFor(() => expect(errors).toHaveLength(1))
+    })
+
+    expect(unhandled).toEqual([])
+    await rpc.dispose()
+    await transports.dispose()
+  })
+
+  test('a notification handler that rejects is reported without delaying the next message', async () => {
+    const transports = new DirectTransports<AnyMessage, AnyMessage>()
+    const pending = defer<void>()
+    const failure = new Error('notification failed')
+    const onError = vi.fn()
+    class TestRPC extends ContextRPC<TestTypes> {
+      async _handleNotification(): Promise<void> {
+        await pending.promise
+        throw failure
+      }
+      async _handleRequest(): Promise<Record<string, unknown>> {
+        return { answered: true }
+      }
+    }
+    const rpc = new TestRPC({
+      onError,
+      transport: transports.client,
+      validateMessageIn: passthrough,
+    })
+    rpc._handle()
+
+    const unhandled = await collectUnhandledRejections(async () => {
+      await transports.server.write({
+        jsonrpc: '2.0',
+        method: 'notifications/progress',
+      } as AnyMessage)
+      await transports.server.write({ jsonrpc: '2.0', id: 1, method: 'ping' } as AnyMessage)
+      await expect(transports.server.read()).resolves.toMatchObject({
+        value: { id: 1, result: { answered: true } },
+      })
+      expect(onError).not.toHaveBeenCalled()
+      pending.resolve()
+    })
+
+    expect(unhandled).toEqual([])
+    expect(onError.mock.calls).toEqual([[failure]])
     await rpc.dispose()
     await transports.dispose()
   })
