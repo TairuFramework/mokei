@@ -1,5 +1,5 @@
 import { render } from 'ink-testing-library'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import { Footer } from '../../src/chat/components/Footer.js'
 
@@ -9,11 +9,12 @@ describe('Footer slash suggestions', () => {
       <Footer model="m" state="idle" contexts={[]} onSubmit={() => {}} />,
     )
     stdin.write('/')
-    await new Promise((r) => setTimeout(r, 20))
-    const frame = lastFrame() ?? ''
-    expect(frame).toContain('/help')
-    expect(frame).toContain('/model')
-    expect(frame).toContain('/context')
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? ''
+      expect(frame).toContain('/help')
+      expect(frame).toContain('/model')
+      expect(frame).toContain('/context')
+    })
   })
 
   test('filters down to matching prefix', async () => {
@@ -21,9 +22,10 @@ describe('Footer slash suggestions', () => {
       <Footer model="m" state="idle" contexts={[]} onSubmit={() => {}} />,
     )
     stdin.write('/c')
-    await new Promise((r) => setTimeout(r, 20))
-    const frame = lastFrame() ?? ''
-    expect(frame).toContain('/context')
-    expect(frame).not.toContain('/help')
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? ''
+      expect(frame).toContain('/context')
+      expect(frame).not.toContain('/help')
+    })
   })
 })

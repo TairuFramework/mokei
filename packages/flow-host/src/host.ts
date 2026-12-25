@@ -3,7 +3,7 @@ import type { JSONValue } from '@mokei/context-server'
 import { createMemoryTaskStore } from '@mokei/context-server'
 import { addDecisionFlow, flowToolName } from '@mokei/decision-flow-server'
 import { isTerminalRunState } from '@mokei/flow-client'
-import { EventEmitter } from '@sozai/event'
+import { getMokeiLogger, MokeiEventEmitter } from '@mokei/logger'
 
 import { isAllowed } from './approval.js'
 import {
@@ -57,7 +57,7 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
     taskTTLMs: params.taskTTLMs === undefined ? null : params.taskTTLMs,
   })
   const client = params.session.contextHost.getContext(key).client
-  const events = new EventEmitter<FlowHostEvents>()
+  const events = new MokeiEventEmitter<FlowHostEvents>(getMokeiLogger('flow-host'))
   function listen<Event extends keyof FlowHostEvents>(event: Event) {
     const handler = params.listeners?.[event]
     if (handler !== undefined) events.on(event, handler)
@@ -78,7 +78,7 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
         const snapshot = value as FlowRunSnapshot
         tracing.state(snapshot.runID, snapshot.state)
       }
-      void events.emit(event, value).catch(() => undefined)
+      events.fire(event, value)
     })
   }
   async function change(
@@ -184,7 +184,7 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
       }
       const record = await store.get(runID)
       if (record === undefined) throw new RunNotFoundError({ runID })
-      if (!isTerminalRunState(record.state)) watchers.watch(runID, taskID)
+      if (!isTerminalRunState(record.state)) void watchers.watch(runID, taskID)
       return record
     })
   }
@@ -193,7 +193,7 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
     wiring,
     change,
     cancelTask,
-    watch: watchers.watch,
+    watch: (runID, taskID) => void watchers.watch(runID, taskID),
     tracing,
   })
   async function claim(runID: string, approvalID?: string): Promise<RunRecord> {

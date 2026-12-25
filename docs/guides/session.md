@@ -487,6 +487,9 @@ session.events.on('provider-retry', ({ provider, model, attempt, maxRetries, err
 })
 ```
 
+A listener that throws or rejects does not interrupt the session. The event name and the error name go
+to the `['mokei', 'session']` logger as a warning.
+
 ## Retrying Chat Requests
 
 `chat()` and `streamChatTurn()` retry a request that fails before producing any output, such as

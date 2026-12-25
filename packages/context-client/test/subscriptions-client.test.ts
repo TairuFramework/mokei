@@ -152,6 +152,27 @@ function startServer(
   }
 }
 
+type UnhandledRejectionProcess = {
+  on(event: 'unhandledRejection', listener: (reason: unknown) => void): void
+  off(event: 'unhandledRejection', listener: (reason: unknown) => void): void
+}
+
+async function collectUnhandledRejections(run: () => Promise<void>): Promise<Array<unknown>> {
+  const { process } = globalThis as unknown as { process: UnhandledRejectionProcess }
+  const unhandled: Array<unknown> = []
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason)
+  }
+  process.on('unhandledRejection', onUnhandled)
+  try {
+    await run()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+  return unhandled
+}
+
 describe('ContextClient subscriptions wiring', () => {
   test('discoveredCapabilities exposes the discovery snapshot without a request', async () => {
     const transports = new DirectTransports<ServerMessage, ClientMessage>()
@@ -406,6 +427,37 @@ describe('ContextClient subscriptions wiring', () => {
 
     expect(errors.some((error) => error instanceof SubscriptionProtocolError)).toBe(true)
 
+    await client.dispose()
+  })
+
+  test('an onError callback that rejects does not cause an unhandled rejection', async () => {
+    const transports = new DirectTransports<ServerMessage, ClientMessage>()
+    const errors: Array<Error> = []
+    const onError = async (error: Error) => {
+      errors.push(error)
+      throw new Error('callback failed')
+    }
+    const client = new ContextClient({
+      protocolVersion: '2026-07-28',
+      transport: transports.client,
+      onError,
+    })
+    const sub = startServer(transports.server)
+
+    const unhandled = await collectUnhandledRejections(async () => {
+      await client.listTools()
+      await sub.firstAcked
+      sub.emit({
+        jsonrpc: '2.0',
+        id: sub.state.listenID,
+        result: { _meta: { [META_SUBSCRIPTION_ID]: 999999 } },
+      })
+      await vi.waitFor(() => {
+        expect(errors).toContainEqual(expect.any(SubscriptionProtocolError))
+      })
+    })
+
+    expect(unhandled).toEqual([])
     await client.dispose()
   })
 

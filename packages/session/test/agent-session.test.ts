@@ -1,5 +1,6 @@
 import { DirectTransports } from '@enkaku/transport'
 import type { CallToolResult, ClientMessage, ServerMessage, Tool } from '@mokei/context-protocol'
+import { getMokeiLogger } from '@mokei/logger'
 import type {
   AggregatedMessage,
   FunctionToolCall,
@@ -1786,6 +1787,33 @@ describe('AgentSession', () => {
       await session.dispose()
     })
 
+    test('an onEvent callback that rejects does not cause an unhandled rejection', async () => {
+      const unhandled: Array<unknown> = []
+      const onUnhandled = (reason: unknown) => {
+        unhandled.push(reason)
+      }
+      const session = new Session({
+        providers: { mock: createMockProvider([{ text: 'Hello' }]) },
+      })
+      const observed: Array<AgentEvent> = []
+      const onEvent = async (event: AgentEvent) => {
+        observed.push(event)
+        throw new Error('callback failed')
+      }
+      const agent = new AgentSession({ session, provider: 'mock', model: 'test-model', onEvent })
+      process.on('unhandledRejection', onUnhandled)
+      try {
+        await expect(agent.run({ prompt: 'Hi' })).resolves.toMatchObject({ text: 'Hello' })
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      } finally {
+        process.off('unhandledRejection', onUnhandled)
+        await agent.dispose()
+        await session.dispose()
+      }
+      expect(observed.at(-1)?.type).toBe('complete')
+      expect(unhandled).toEqual([])
+    })
+
     test('onEvent and listener failures do not end the run', async () => {
       const provider = createMockProvider([{ toolCalls: [toolCall] }, { text: 'Finished' }])
       const session = await createMockSessionWithTools(
@@ -1806,6 +1834,7 @@ describe('AgentSession', () => {
           throw new Error('observer failed')
         },
       })
+      const warn = vi.spyOn(getMokeiLogger('session'), 'warn').mockImplementation(() => {})
       agent.events.on('event', async () => {
         throw new Error('listener failed')
       })
@@ -1816,6 +1845,8 @@ describe('AgentSession', () => {
         expect.arrayContaining(['start', 'tool-call-start', 'tool-call-complete', 'complete']),
       )
       expect(events.some((e) => e.type === 'error')).toBe(false)
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(events.length))
+      warn.mockRestore()
 
       await session.dispose()
     })

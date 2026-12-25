@@ -78,6 +78,35 @@ describe('createEventsClient', () => {
     await expect(result).resolves.toMatchObject({ resultType: 'complete' })
   })
 
+  test('an onListChanged listener that rejects is reported through onError', async () => {
+    const failure = new Error('listener failed')
+    const errors: Array<Error> = []
+    const unhandled: Array<unknown> = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    const { events, catalog, client } = realSetup({ onError: (error) => errors.push(error) })
+    let calls = 0
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      await client.discover()
+      events.onListChanged(async () => {
+        calls += 1
+        throw failure
+      })
+      await vi.waitFor(() => {
+        expect(client.subscriptionFilter).toMatchObject({ eventsListChanged: true })
+      })
+      catalog.define({ ...ORDER, name: 'order.shipped' })
+      await vi.waitFor(() => expect(calls).toBe(1))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+    expect(unhandled).toEqual([])
+    expect(errors).toEqual([failure])
+  })
+
   test('onListChanged fires on notifications/events/list_changed', async () => {
     const { events, catalog, client } = realSetup()
     await client.discover()

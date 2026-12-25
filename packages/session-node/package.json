@@ -36,7 +36,7 @@
     "build:types:ci": "tsc --emitDeclarationOnly --skipLibCheck --declarationMap false",
     "prepublishOnly": "pnpm run build",
     "test": "pnpm run test:types && pnpm run test:unit",
-    "test:types": "tsc --noEmit --skipLibCheck -p tsconfig.test.json",
+    "test:types": "kigu-types --noEmit --skipLibCheck -p tsconfig.test.json",
     "test:unit": "vitest run"
   },
   "dependencies": {
@@ -50,6 +50,7 @@
   "devDependencies": {
     "@mokei/context-server": "workspace:^",
     "@mokei/context-server-node": "workspace:^",
+    "@mokei/logger": "workspace:^",
     "@types/node": "catalog:"
   }
 }

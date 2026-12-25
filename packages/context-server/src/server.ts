@@ -465,7 +465,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   }
 
   #emitLog(params: LogParams, level?: LoggingLevel): void {
-    this.events.emit('log', params)
+    this.events.fire('log', params)
     if (level != null && LOGGING_LEVELS[params.level] <= LOGGING_LEVELS[level]) {
       void this._write({ jsonrpc: '2.0', method: 'notifications/message', params }).catch(() => {})
     }
@@ -491,7 +491,9 @@ export class ContextServer extends ContextRPC<ServerTypes> {
   _handleNotification(notification: HandleNotification) {
     switch (notification.method) {
       case 'notifications/initialized':
-        this.events.emit('initialized')
+        this.events.fire('initialized')
+        break
+      default:
         break
     }
   }
@@ -815,7 +817,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         })
       case 'initialize': {
         this.#clientInitialize = request.params
-        this.events.emit('initialize', request.params)
+        this.events.fire('initialize', request.params)
         return {
           capabilities: this.#capabilitiesFor(protocol.version),
           protocolVersion: protocol.version,
@@ -901,6 +903,8 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         return await this.#callTool(request, protocol, client, signal, mrtr, meta, auth)
       case 'tools/list':
         return { tools: this.#toolsList, ...this.#cache }
+      default:
+        break
     }
     throw new RPCError({ code: METHOD_NOT_FOUND, message: `Unsupported method: ${request.method}` })
   }

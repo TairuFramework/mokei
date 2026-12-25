@@ -36,7 +36,7 @@
     "build:types:ci": "tsc --emitDeclarationOnly --skipLibCheck --declarationMap false",
     "prepublishOnly": "pnpm run build",
     "test": "pnpm run test:types && pnpm run test:unit",
-    "test:types": "tsc --noEmit --skipLibCheck -p tsconfig.test.json",
+    "test:types": "kigu-types --noEmit --skipLibCheck -p tsconfig.test.json",
     "test:unit": "vitest run"
   },
   "dependencies": {
@@ -50,6 +50,7 @@
     "@sozai/schema": "catalog:"
   },
   "devDependencies": {
+    "@mokei/logger": "workspace:^",
     "@opentelemetry/api": "^1.10.0",
     "@types/node": "catalog:"
   }

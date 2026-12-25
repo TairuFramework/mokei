@@ -724,7 +724,7 @@ export class ContextClient<
     this.#traceNotification('notifications/initialized', 'client', undefined)
     await super._write({ jsonrpc: '2.0', method: 'notifications/initialized' })
     this.#initializationResult = result
-    this.events.emit('initialized', result)
+    this.events.fire('initialized', result)
     return result
   }
 
@@ -933,7 +933,7 @@ export class ContextClient<
     this.#closed.abort(reason ?? new TransportClosedError())
     this.#exchangeTracer.settleAll('lost')
     this.#subscriptionDriver?.dispose()
-    this.events.emit('closed', { error: reason })
+    this.events.fire('closed', { error: reason })
   }
 
   async _write(message: ClientMessage): Promise<void> {
@@ -972,11 +972,11 @@ export class ContextClient<
   _handleNotification(notification: HandleNotification): void {
     this.#traceNotification(notification.method, 'server', notification.params)
     if (notification.method === 'notifications/message') {
-      this.events.emit('log', notification.params)
+      this.events.fire('log', notification.params)
     }
     if (notification.method === 'notifications/elicitation/complete') {
       const { elicitationId } = notification.params
-      void this.events.emit('elicitationComplete', { elicitationId }).catch(() => {})
+      this.events.fire('elicitationComplete', { elicitationId })
     }
     if (notification.method === 'notifications/tools/list_changed') {
       this.#toolOutputSchemas.clear()
@@ -1051,7 +1051,7 @@ export class ContextClient<
         onNotification: (notification) => this.#handleSubscriptionNotification(notification),
         onError: (error) => this.#reportSubscriptionError(error),
         onRetry: (retry) => {
-          void this.events.emit('subscriptionRetry', retry).catch(() => {})
+          this.events.fire('subscriptionRetry', retry)
         },
         ackTimeoutMs: SUBSCRIPTION_ACK_TIMEOUT_MS,
       })
@@ -1274,7 +1274,7 @@ export class ContextClient<
       this.#resetDiscovery()
       const listChangedEvent = LIST_CHANGED_EVENTS[method]
       if (listChangedEvent != null) {
-        void this.events.emit(listChangedEvent).catch(() => {})
+        this.events.fire(listChangedEvent)
       }
     }
     if (method === 'notifications/resources/updated') {
@@ -1284,13 +1284,15 @@ export class ContextClient<
           for (const listenerError of listenerErrors(error))
             this.#reportSubscriptionError(listenerError)
         })
-        void this.events.emit('resourceUpdated', { uri }).catch(() => {})
+        this.events.fire('resourceUpdated', { uri })
       }
     }
     for (const contribution of this.#listenContributions) {
       if (contribution.method === method) {
         try {
-          contribution.listener(notification)
+          void Promise.resolve(contribution.listener(notification)).catch((error: unknown) => {
+            this.#reportSubscriptionError(toError(error))
+          })
         } catch (error) {
           this.#reportSubscriptionError(toError(error))
         }
@@ -1301,7 +1303,7 @@ export class ContextClient<
 
   #reportSubscriptionError(error: Error): void {
     try {
-      this.#onError?.(error)
+      void Promise.resolve(this.#onError?.(error)).catch(() => {})
     } catch {}
   }
 
@@ -1371,10 +1373,12 @@ export class ContextClient<
   }
 
   async #dispatchRequest(request: ServerRequest, signal: AbortSignal): Promise<ClientResult> {
-    if (request.method === 'ping' && this.#requireProtocol().serverMethods.has('ping')) {
-      return {}
-    }
     switch (request.method) {
+      case 'ping':
+        if (this.#requireProtocol().serverMethods.has('ping')) {
+          return {}
+        }
+        break
       case 'elicitation/create': {
         if (this.#elicit != null) {
           return await this.#elicit({ params: request.params, signal })
@@ -1394,6 +1398,9 @@ export class ContextClient<
         if (this.#createMessage != null) {
           return await this.#createMessage({ params: request.params, signal })
         }
+        break
+      default:
+        break
     }
     throw new RPCError({ code: METHOD_NOT_FOUND, message: 'Method not implemented' })
   }

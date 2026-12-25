@@ -16,4 +16,11 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
+echo "Checking promises, switches and results..."
+pnpm run check:code
+if [ $? -ne 0 ]; then
+  echo "Code check failed. Fix the findings before committing."
+  exit 1
+fi
+
 echo "Pre-commit checks passed."

@@ -133,7 +133,7 @@ export function createFlowDesktopController(params: {
         end(item.id, stop)
       }
     })()
-    track(operation)
+    void track(operation)
   }
   async function prompt(id: string, caller: AbortSignal): Promise<PromptOutcome> {
     disposal.signal.throwIfAborted()
@@ -168,7 +168,7 @@ export function createFlowDesktopController(params: {
       if (!pending(item, signal)) throw new InboxItemNotFoundError({ itemID: id })
       throw new DesktopPromptUnavailableError({ itemID: id })
     })()
-    track(routing)
+    void track(routing)
     try {
       return await Promise.race([outcome.promise, routing])
     } finally {

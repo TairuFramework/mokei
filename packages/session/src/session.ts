@@ -14,6 +14,7 @@ import type {
   LocalToolDefinition,
 } from '@mokei/host'
 import { ContextHost as DefaultContextHost } from '@mokei/host'
+import { getMokeiLogger, MokeiEventEmitter } from '@mokei/logger'
 import type {
   AggregatedMessage,
   FunctionToolCall,
@@ -30,7 +31,7 @@ import type {
 } from '@mokei/model-provider'
 import { retryStreamChat } from '@mokei/model-provider'
 import { Disposer, raceSignal } from '@sozai/async'
-import { EventEmitter } from '@sozai/event'
+import type { EventEmitter } from '@sozai/event'
 import { fromStream } from '@sozai/generator'
 
 import type { JSONValue } from './agent-types.js'
@@ -171,7 +172,7 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
         await this.#contextHost.dispose()
       },
     })
-    this.#events = new EventEmitter()
+    this.#events = new MokeiEventEmitter(getMokeiLogger('session'))
     this.#contextHost =
       params.contextHost ??
       new DefaultContextHost({
@@ -221,7 +222,7 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
     }
     try {
       const tools = await this.#contextHost.setup({ key, enableTools, signal: params.signal })
-      this.#events.emit('context-added', { key, tools })
+      this.#events.fire('context-added', { key, tools })
       return tools
     } catch (err) {
       let stillOurs = false
@@ -250,7 +251,7 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
       return false
     }
     await this.#contextHost.remove(key)
-    this.#events.emit('context-removed', { key })
+    this.#events.fire('context-removed', { key })
     return true
   }
 
@@ -313,7 +314,7 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
           signal: request.signal,
           onRetry: (info) => {
             recordRetry(info)
-            this.#events.emit('provider-retry', {
+            this.#events.fire('provider-retry', {
               ...info,
               provider: provider.telemetry?.providerName,
               model: request.model,
@@ -335,7 +336,7 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
     const messageParts: Array<ServerMessage<P['MessagePart'], P['ToolCall']>> = []
 
     for await (const chunk of fromStream(stream)) {
-      this.#events.emit('message-part', chunk)
+      this.#events.fire('message-part', chunk)
 
       if (chunk.type === 'error') {
         throw chunk.error
@@ -371,7 +372,7 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
       const messageParts: Array<ServerMessage<P['MessagePart'], P['ToolCall']>> = []
 
       for await (const chunk of fromStream(stream)) {
-        this.#events.emit('message-part', chunk)
+        this.#events.fire('message-part', chunk)
 
         if (chunk.type === 'error') {
           throw chunk.error

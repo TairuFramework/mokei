@@ -2,6 +2,7 @@ import { isCreateTaskResult } from '@mokei/context-protocol'
 import { createMemoryTaskStore, createTaskManager, createTool } from '@mokei/context-server'
 import type { DecisionFlowWiring } from '@mokei/decision-flow-server'
 import * as wiringModule from '@mokei/decision-flow-server'
+import { getMokeiLogger } from '@mokei/logger'
 import { Session } from '@mokei/session'
 import type { FlowDefinition } from '@sozai/flow-graph'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -765,4 +766,28 @@ test('parameter listeners receive recovery approval and interrupted run events',
   expect(added[0]).toMatchObject({ runID: queued.runID, kind: 'approval' })
   expect(states).toEqual([await second.host.get(f.record.runID)])
   expect(states[0]).toMatchObject({ state: 'failed', error: { type: 'Interrupted' } })
+})
+
+test('a failing event listener is logged and does not stop a run', async () => {
+  const failure = new TypeError('listener failed')
+  const warn = vi.spyOn(getMokeiLogger('flow-host'), 'warn').mockImplementation(() => {})
+  try {
+    const f = await fixture({
+      listeners: {
+        'inbox:added': () => {
+          throw failure
+        },
+      },
+    })
+    const run = await f.host.start({ definition: echoFlow })
+    expect(run.state).toBe('awaiting_approval')
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(expect.any(String), {
+        event: 'inbox:added',
+        name: 'TypeError',
+      })
+    })
+  } finally {
+    warn.mockRestore()
+  }
 })
