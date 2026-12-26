@@ -83,6 +83,12 @@ describe('OpenAI streams', () => {
     })
   })
 
+  test('tool arguments that are an object become text', async () => {
+    const call = { id: 'call_1', function: { name: 'find', arguments: { path: 'a' } } }
+    const parts = await collect(sse(delta({ tool_calls: [call] }, 'tool_calls')))
+    expect(parts[0]).toMatchObject({ toolCalls: [{ name: 'find', arguments: '{"path":"a"}' }] })
+  })
+
   test('content that is a list of parts is reported as unsupported', async () => {
     const content = [{ type: 'thinking', thinking: [{ type: 'text', text: 'hm' }] }]
     const parts = await collect(sse(delta({ content }), delta({ content: 'Hi' }, 'stop')))

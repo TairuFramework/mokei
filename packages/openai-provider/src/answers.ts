@@ -16,7 +16,7 @@ const messageProperties = {
       type: 'object',
       properties: {
         id: text,
-        function: { type: ['object', 'null'], properties: { name: text, arguments: text } },
+        function: { type: ['object', 'null'], properties: { name: text } },
       },
     },
   },

@@ -32,6 +32,11 @@ export type OpenAIProviderParams = {
   client?: OpenAIClient | OpenAIClientParams
 }
 
+function argumentsText(value: unknown): string {
+  if (value == null) return ''
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
 function withRawArguments(call: FunctionToolCall<ToolCall>): FunctionToolCall<ToolCall> {
   return {
     ...call,
@@ -197,7 +202,7 @@ export class OpenAIProvider implements ModelProvider<OpenAITypes> {
                 toolCalls: delta.tool_calls.map((call: ToolCall) => {
                   return {
                     name: call.function?.name ?? '',
-                    arguments: call.function?.arguments ?? '',
+                    arguments: argumentsText(call.function?.arguments),
                     id: call.id,
                     raw: call,
                   }
