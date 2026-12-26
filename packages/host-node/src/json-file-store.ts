@@ -3,27 +3,36 @@ import { rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { KeyValueStore } from '@mokei/http-client'
 import { createKeyedQueue } from '@sozai/async'
+import { type Check, checkInput } from '@sozai/json'
 import { readJSONFile } from '@tejika/env'
 
 import { type FileLockOptions, resolveFileLockOptions, withFileLock } from './file-lock.js'
+import { StoredValueUnreadableError } from './stored-value.js'
 
 export type JSONFileStoreOptions = FileLockOptions
 
 const pathQueue = createKeyedQueue<string>()
 
-async function readAll<V>(path: string): Promise<Record<string, V>> {
+function isEntries(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+async function readAll(path: string): Promise<Record<string, unknown>> {
   let parsed: unknown
   try {
     parsed = await readJSONFile(path, { default: {} })
   } catch (error) {
-    if (error instanceof Error && error.cause instanceof SyntaxError) return {}
+    if (error instanceof Error && error.cause instanceof SyntaxError) {
+      // biome-ignore lint/style/useErrorCause: the parser error quotes the stored text
+      throw new StoredValueUnreadableError({ place: path })
+    }
     throw error
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
-  return parsed as Record<string, V>
+  if (!isEntries(parsed)) throw new StoredValueUnreadableError({ place: path })
+  return parsed
 }
 
-async function writeAll<V>(path: string, data: Record<string, V>): Promise<void> {
+async function writeAll(path: string, data: Record<string, unknown>): Promise<void> {
   const tmp = join(dirname(path), `.${randomBytes(6).toString('hex')}.tmp`)
   await writeFile(tmp, JSON.stringify(data), { mode: 0o600 })
   try {
@@ -36,16 +45,28 @@ async function writeAll<V>(path: string, data: Record<string, V>): Promise<void>
 
 export function createJSONFileStore<V>(
   path: string,
-  options: JSONFileStoreOptions = {},
+  options: JSONFileStoreOptions & { check?: Check<V> } = {},
 ): KeyValueStore<V> {
   const resolved = resolve(path)
   const lockPath = `${resolved}.lock`
   const lockOptions = resolveFileLockOptions(options)
 
-  function write<T>(run: (all: Record<string, V>) => Promise<{ changed: boolean; result: T }>) {
+  function readEntry(all: Record<string, unknown>, key: string): V | undefined {
+    if (!Object.hasOwn(all, key)) return undefined
+    const value = all[key]
+    if (options.check != null && !checkInput(value, options.check).ok) {
+      throw new StoredValueUnreadableError({ place: `an entry of ${resolved}` })
+    }
+    // kigu-allow unchecked-input: the published signature lets a caller leave out the check
+    return value as V
+  }
+
+  function write<T>(
+    run: (all: Record<string, unknown>) => Promise<{ changed: boolean; result: T }>,
+  ) {
     return pathQueue.run(resolved, () =>
       withFileLock(lockPath, lockOptions, async () => {
-        const all = await readAll<V>(resolved)
+        const all = await readAll(resolved)
         const { changed, result } = await run(all)
         if (changed) await writeAll(resolved, all)
         return result
@@ -55,8 +76,7 @@ export function createJSONFileStore<V>(
 
   return {
     async get(key) {
-      const all = await readAll<V>(resolved)
-      return Object.hasOwn(all, key) ? all[key] : undefined
+      return readEntry(await readAll(resolved), key)
     },
     set(key, value) {
       return write(async (all) => {
@@ -72,11 +92,11 @@ export function createJSONFileStore<V>(
       })
     },
     async keys() {
-      return Object.keys(await readAll<V>(resolved))
+      return Object.keys(await readAll(resolved))
     },
     update(key, fn) {
       return write(async (all) => {
-        const current = Object.hasOwn(all, key) ? all[key] : undefined
+        const current = readEntry(all, key)
         const next = await fn(current)
         if (next === current) return { changed: false, result: current }
         if (next === undefined) delete all[key]

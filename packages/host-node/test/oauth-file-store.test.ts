@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, readdir, readFile, rename, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
 import { expect, test, vi } from 'vitest'
 
 import { createFileTokenStore } from '../src/oauth/file-store.js'
+import { StoredValueUnreadableError } from '../src/stored-value.js'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
@@ -56,25 +58,42 @@ test('two independent stores sharing the same path serialize through one mutex',
   expect((await reader.get('b'))?.accessToken).toBe('b')
 })
 
-test('treats corrupt file as empty', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'mokei-oauth-'))
-  const file = join(dir, 'tokens.json')
-  await (await import('node:fs/promises')).writeFile(file, 'not json', 'utf8')
+test.each([
+  ['cut text', '{"key":{"accessToken":"do-not-show'],
+  ['no text', ''],
+  ['a list', '["do-not-show"]'],
+])('names a file that holds %s and does not write to it', async (_name, content) => {
+  const file = join(await mkdtemp(join(tmpdir(), 'mokei-oauth-')), 'tokens.json')
+  await writeFile(file, content, 'utf8')
   const store = createFileTokenStore(file)
-  expect(await store.get('anything')).toBeUndefined()
+  for (const run of [
+    () => store.get('key'),
+    () => store.set('key', { accessToken: 'new', tokenType: 'Bearer' }),
+    () => store.delete('key'),
+  ]) {
+    const error = await run().catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(StoredValueUnreadableError)
+    expect(error).toMatchObject({ message: expect.stringContaining(file) })
+    expect(inspect(error, { depth: null })).not.toContain('do-not-show')
+  }
+  expect(await readFile(file, 'utf8')).toBe(content)
+})
+
+test('one entry that is not a token record leaves the others usable', async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'mokei-oauth-')), 'tokens.json')
+  const store = createFileTokenStore(file)
+  await store.set('good', { accessToken: 'a', tokenType: 'Bearer' })
+  const broken = { accessToken: 1 }
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), broken }))
+  await expect(store.get('broken')).rejects.toBeInstanceOf(StoredValueUnreadableError)
+  await store.set('new', { accessToken: 'b', tokenType: 'Bearer', refreshToken: undefined })
+  expect((await store.get('good'))?.accessToken).toBe('a')
+  expect(JSON.parse(await readFile(file, 'utf8')).broken).toEqual(broken)
 })
 
 test('reading a nonexistent path returns undefined for any key (ENOENT -> {})', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'mokei-oauth-'))
   const file = join(dir, 'does-not-exist.json')
-  const store = createFileTokenStore(file)
-  expect(await store.get('anything')).toBeUndefined()
-})
-
-test('a top-level JSON array is treated as empty', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'mokei-oauth-'))
-  const file = join(dir, 'tokens.json')
-  await (await import('node:fs/promises')).writeFile(file, '[]', 'utf8')
   const store = createFileTokenStore(file)
   expect(await store.get('anything')).toBeUndefined()
 })

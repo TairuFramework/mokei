@@ -1,6 +1,7 @@
 import { mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
 import type { StoredTokens } from '@mokei/http-client'
 import { expect, test } from 'vitest'
 
@@ -8,6 +9,7 @@ import { withFileLock } from '../src/file-lock.js'
 import { createKeychainStore, type KeychainBackend } from '../src/keychain-store.js'
 import { createKeychainTokenStore, KEYCHAIN_TOKEN_SERVICE } from '../src/oauth/keychain-store.js'
 import { createNodeOAuthMiddleware } from '../src/oauth/node-middleware.js'
+import { StoredValueUnreadableError } from '../src/stored-value.js'
 
 function memoryKeychain(): KeychainBackend & { entries: Map<string, Map<string, string>> } {
   const entries = new Map<string, Map<string, string>>()
@@ -54,12 +56,34 @@ test('stores JSON values per account under the service', async () => {
   expect(await store.keys()).toEqual(['b'])
 })
 
-test('a value that does not parse reads as absent', async () => {
+test('an entry that does not parse is kept until it is set or deleted', async () => {
   const backend = memoryKeychain()
   await backend.setPassword('svc', 'k', 'not json')
   const store = createKeychainStore<{ v: number }>({ service: 'svc', backend })
-  expect(await store.get('k')).toBeUndefined()
-  expect(await store.update('k', (current) => current ?? { v: 7 })).toEqual({ v: 7 })
+  await expect(store.get('k')).rejects.toBeInstanceOf(StoredValueUnreadableError)
+  await expect(store.update('k', () => ({ v: 7 }))).rejects.toBeInstanceOf(
+    StoredValueUnreadableError,
+  )
+  expect(backend.entries.get('svc')?.get('k')).toBe('not json')
+  await store.set('k', { v: 7 })
+  expect(await store.get('k')).toEqual({ v: 7 })
+})
+
+test.each([
+  ['cut text', '{"accessToken":"do-not-show'],
+  ['tokens without a type', '{"accessToken":"do-not-show"}'],
+  [
+    'a refresh token that is not text',
+    '{"accessToken":"do-not-show","tokenType":"Bearer","refreshToken":{}}',
+  ],
+])('stored tokens with %s are kept and not shown', async (_name, raw) => {
+  const backend = memoryKeychain()
+  await backend.setPassword(KEYCHAIN_TOKEN_SERVICE, 'key', raw)
+  const store = createKeychainTokenStore({ backend, lockPath: null })
+  const error = await store.update('key', () => undefined).catch((reason: unknown) => reason)
+  expect(error).toBeInstanceOf(StoredValueUnreadableError)
+  expect(inspect(error, { depth: null })).not.toContain('do-not-show')
+  expect(backend.entries.get(KEYCHAIN_TOKEN_SERVICE)?.get('key')).toBe(raw)
 })
 
 test('update is serialised, returning current writes nothing, undefined deletes', async () => {
