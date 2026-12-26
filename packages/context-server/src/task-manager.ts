@@ -427,6 +427,7 @@ class ManagedTasks implements TaskManager {
                 ? { status: 'completed', result: { ...settled.result, resultType: 'complete' } }
                 : {
                     status: 'failed',
+                    // kigu-allow unchecked-input: this copies an error that the server made
                     error: JSON.parse(JSON.stringify(settled.error)) as NonNullable<
                       TaskRecord['error']
                     >,

@@ -65,7 +65,6 @@ export function createJSONFileStore<V>(
         replaceable: true,
       })
     }
-    // kigu-allow unchecked-input: the published signature lets a caller leave out the check
     return value as V
   }
 

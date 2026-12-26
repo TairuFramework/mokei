@@ -71,7 +71,6 @@ export async function loadFlowDirs(dirs: Array<string>): Promise<FlowDirsResult>
         throw new FlowFileError({ path, reason: 'invalid_json', cause })
       }
       files.push(path)
-      // kigu-allow unchecked-input: the published result type stays, and the host checks each flow
       flows.push(flow.value as FlowDefinition)
     }
   }
