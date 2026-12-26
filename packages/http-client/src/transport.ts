@@ -56,6 +56,35 @@ import {
 
 const INTERNAL_ERROR_CODE = -32603
 
+const INVALID_MESSAGE = 'Invalid message in response'
+
+function parseJSON(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+function isServerMessage(value: unknown): value is ServerMessage {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const { id, method } = value as Record<string, unknown>
+  return method === undefined
+    ? id === null || typeof id === 'string' || typeof id === 'number'
+    : typeof method === 'string'
+}
+
+function isReplyTo(message: ServerMessage, requestID: string | number | null): boolean {
+  return requestID != null && !('method' in message) && message.id === requestID
+}
+
+function toolsOf(message: unknown): unknown {
+  const result = (message as { result?: unknown } | null | undefined)?.result
+  return (result as { tools?: unknown } | null | undefined)?.tools
+}
+
 function brandCarriedError(
   carried: Record<string, unknown>,
   failure: TransportFailure,
@@ -72,12 +101,7 @@ function parseJSONRPCError(
   if (requestID == null || body === '') {
     return null
   }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(body)
-  } catch {
-    return null
-  }
+  const parsed = parseJSON(body)
   if (parsed == null || typeof parsed !== 'object') {
     return null
   }
@@ -112,13 +136,10 @@ function sameParamHeaders(a: Record<string, string>, b: Record<string, string>):
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
 }
 
-async function readRefreshResponse(
-  response: Response,
-  refreshID: string,
-): Promise<{ result?: { tools?: unknown } } | undefined> {
+async function readRefreshResponse(response: Response, refreshID: string): Promise<unknown> {
   const contentType = response.headers.get('Content-Type') ?? ''
   if (contentType.includes('application/json')) {
-    return (await response.json()) as { result?: { tools?: unknown } }
+    return parseJSON(await response.text())
   }
   if (!contentType.includes('text/event-stream')) {
     await response.body?.cancel().catch(() => {})
@@ -130,18 +151,9 @@ async function readRefreshResponse(
       const { done, value: event } = await reader.read()
       if (done) return undefined
       if (event.data == null || event.data.trim() === '') continue
-      let message: unknown
-      try {
-        message = JSON.parse(event.data)
-      } catch {
-        continue
-      }
-      if (
-        message != null &&
-        typeof message === 'object' &&
-        (message as { id?: unknown }).id === refreshID
-      ) {
-        return message as { result?: { tools?: unknown } }
+      const message = parseJSON(event.data)
+      if (isServerMessage(message) && isReplyTo(message, refreshID)) {
+        return message
       }
     }
   } finally {
@@ -293,8 +305,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       if (!response.ok) {
         return false
       }
-      const data = await readRefreshResponse(response, refreshID)
-      const tools = data?.result?.tools
+      const tools = toolsOf(await readRefreshResponse(response, refreshID))
       if (!Array.isArray(tools)) {
         return false
       }
@@ -666,18 +677,37 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     const contentType = response.headers.get('Content-Type') ?? ''
 
     if (contentType.includes('application/json')) {
-      let data: unknown
+      let text: string
       try {
-        data = await response.json()
-      } catch {
+        text = await response.text()
+      } catch (cause) {
+        const wasCancelled =
+          trackedID != null && this.#exchangeControllers.get(trackedID)?.cancelled === true
         this.#releaseController(trackedID, controller)
-        this.#failRequest(trackedID, INTERNAL_ERROR_CODE, 'Invalid JSON in response')
+        if (wasCancelled || controller.signal.aborted) {
+          return
+        }
+        const error = new NetworkError({ url: this.#url, cause })
+        this.#connectionEvents.fire('connection', { type: 'failed', error })
+        this.#failRequest(trackedID, INTERNAL_ERROR_CODE, `Request failed: ${error.message}`, {
+          kind: 'network',
+        })
         return
       }
-      if (data && this.#controller) {
-        this.#controller.enqueue(this.#handleIncoming(data as ServerMessage))
+      const received = parseJSON(text)
+      const isMessage = isServerMessage(received)
+      const isReply = isMessage && isReplyTo(received, trackedID)
+      if (isMessage && (isReply || trackedID == null || 'method' in received)) {
+        this.#controller?.enqueue(this.#handleIncoming(received))
       }
       this.#releaseController(trackedID, controller)
+      if (trackedID == null ? !isMessage : !isReply) {
+        this.#failRequest(
+          trackedID,
+          INTERNAL_ERROR_CODE,
+          received === undefined ? 'Invalid JSON in response' : INVALID_MESSAGE,
+        )
+      }
     } else if (contentType.includes('text/event-stream')) {
       void this.#handleSSEResponse(response, trackedID)
         .catch((error) => {
@@ -693,6 +723,10 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
         })
     } else {
       this.#releaseController(trackedID, controller)
+      if (trackedID != null && response.status !== 202) {
+        void response.body?.cancel().catch(() => {})
+        this.#failRequest(trackedID, INTERNAL_ERROR_CODE, 'No message in response')
+      }
     }
 
     if ('method' in message && message.method === 'notifications/initialized' && this.#sessionID) {
@@ -736,7 +770,13 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     return { ...message, result: { ...result, tools: kept } } as ServerMessage
   }
 
-  #emitStreamClosed(trackedID: string | number | null, terminalSeen: boolean, error?: Error): void {
+  #emitStreamClosed(params: {
+    trackedID: string | number | null
+    terminalSeen: boolean
+    invalidSeen: boolean
+    error?: Error
+  }): void {
+    const { trackedID, terminalSeen, invalidSeen, error } = params
     if (trackedID == null || terminalSeen || this.#disposed) {
       return
     }
@@ -747,6 +787,9 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       'closed',
       error ? { requestID: trackedID, error } : { requestID: trackedID },
     )
+    if (invalidSeen) {
+      this.#failRequest(trackedID, INTERNAL_ERROR_CODE, INVALID_MESSAGE)
+    }
   }
 
   async #handleSSEResponse(
@@ -756,6 +799,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     const stream = parseServerSentEvents(response)
     const reader = stream.getReader()
     let terminalSeen = false
+    let invalidSeen = false
 
     try {
       while (true) {
@@ -769,28 +813,27 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
           this.#retryMs = event.retry
         }
         if (event.data && event.data.trim() !== '') {
+          const message = parseJSON(event.data)
+          if (!isServerMessage(message)) {
+            invalidSeen = true
+            continue
+          }
+          if (isReplyTo(message, trackedID)) {
+            terminalSeen = true
+          }
           try {
-            const message = JSON.parse(event.data) as ServerMessage
-            if (
-              trackedID != null &&
-              !('method' in message) &&
-              (message as { id?: unknown }).id === trackedID
-            ) {
-              terminalSeen = true
-            }
-            if (this.#controller) {
-              this.#controller.enqueue(this.#handleIncoming(message))
-            }
+            this.#controller?.enqueue(this.#handleIncoming(message))
           } catch {}
         }
       }
-      this.#emitStreamClosed(trackedID, terminalSeen)
+      this.#emitStreamClosed({ trackedID, terminalSeen, invalidSeen })
     } catch (error) {
-      this.#emitStreamClosed(
+      this.#emitStreamClosed({
         trackedID,
         terminalSeen,
-        error instanceof Error ? error : new Error(String(error)),
-      )
+        invalidSeen,
+        error: error instanceof Error ? error : new Error(String(error)),
+      })
       throw error
     } finally {
       reader.releaseLock()
