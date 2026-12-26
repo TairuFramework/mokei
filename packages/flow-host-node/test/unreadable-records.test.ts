@@ -434,6 +434,29 @@ test('a run without a task ID fails when each unreadable task belongs to another
   expect((await host.get('run-two'))?.state).toBe('failed')
 })
 
+test('a task that cannot be read stops pruning only while no stored run has its ID', async () => {
+  const database = await open()
+  const runStore = await getFlowRunStore(database)
+  const taskStore = await getFlowTaskStore(database)
+  await taskStore.create(taskRecord())
+  await runStore.create(runRecord({ state: 'working', taskID: 'task-one' }))
+  await runStore.create(runRecord({ runID: 'run-two', state: 'failed' }))
+  await runStore.create(runRecord({ runID: 'run-three', state: 'cancelled' }))
+  writeData({ table: 'mokei_flow_tasks', id: 'task-one', data: '{' })
+  writeData({ table: 'mokei_flow_runs', id: 'run-one', data: '{' })
+  const params = { runStore, taskStore, traceStore: createFlowTraceStore(database), before: 1000 }
+  expect(await pruneRuns(params)).toMatchObject({ runs: 2, skipped: 0 })
+
+  await runStore.delete('run-one')
+  await runStore.create(runRecord({ runID: 'run-four', state: 'failed' }))
+  await runStore.create(runRecord({ runID: 'run-five', state: 'failed' }))
+  const listUnreadableIDs = vi.fn(async () => (await taskStore.listUnreadableIDs?.()) ?? [])
+  expect(
+    await pruneRuns({ ...params, taskStore: { ...taskStore, listUnreadableIDs } }),
+  ).toMatchObject({ runs: 0, skipped: 2 })
+  expect(listUnreadableIDs).toHaveBeenCalledTimes(1)
+})
+
 test('pruning keeps the trace of a run that cannot be read', async () => {
   const database = await open()
   const runStore = await getFlowRunStore(database)

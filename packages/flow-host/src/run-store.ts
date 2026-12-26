@@ -24,6 +24,7 @@ export type RunStore = {
   }): Promise<Array<RunRecord>>
   delete(runID: string): Promise<void>
   listTraceIDs?(): Promise<Array<string>>
+  listTaskIDs?(): Promise<Array<string>>
   getIndex?(runID: string): Promise<RunIndex | undefined>
 }
 

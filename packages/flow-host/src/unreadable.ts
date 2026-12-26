@@ -31,22 +31,38 @@ export async function findTaskHold(store: RunStore, runID: string): Promise<Task
   }
 }
 
+async function listRunTaskIDs(store: RunStore): Promise<Array<string>> {
+  if (store.listTaskIDs !== undefined) return store.listTaskIDs()
+  const runs = await store.list({})
+  return runs.flatMap((run) => (run.taskID === undefined ? [] : [run.taskID]))
+}
+
 export async function hasUnclaimedUnreadableTask(params: {
   store: RunStore
   taskStore: TaskStore
 }): Promise<boolean> {
   const unreadable = (await params.taskStore.listUnreadableIDs?.()) ?? []
   if (unreadable.length === 0) return false
-  const claimed = new Set((await params.store.list({})).map((run) => run.taskID))
+  const claimed = new Set(await listRunTaskIDs(params.store))
   return unreadable.some((taskID) => !claimed.has(taskID))
 }
 
-async function findActiveTask(
-  taskStore: TaskStore,
-  runID: string,
-): Promise<TaskRecord | undefined> {
+async function listActiveTasks(taskStore: TaskStore): Promise<Map<unknown, TaskRecord>> {
   const tasks = await taskStore.list({ status: ['working', 'input_required'] })
-  return tasks.find((task) => task.requestMeta?.[FLOW_RUN_META] === runID)
+  return new Map(tasks.map((task) => [task.requestMeta?.[FLOW_RUN_META], task]))
+}
+
+export type UnlinkedTasks = { active: Map<unknown, TaskRecord>; hasUnreadable: boolean }
+
+export async function findUnlinkedTasks(params: {
+  store: RunStore
+  taskStore: TaskStore
+}): Promise<UnlinkedTasks> {
+  const [active, hasUnreadable] = await Promise.all([
+    listActiveTasks(params.taskStore),
+    hasUnclaimedUnreadableTask(params),
+  ])
+  return { active, hasUnreadable }
 }
 
 export async function cancelUnreadableRun(params: {
@@ -60,7 +76,7 @@ export async function cancelUnreadableRun(params: {
   const index = await store.getIndex?.(runID)
   if (index === undefined) throw error
   const { taskID: indexedTaskID, ...fields } = index
-  const taskID = indexedTaskID ?? (await findActiveTask(taskStore, runID))?.taskID
+  const taskID = indexedTaskID ?? (await listActiveTasks(taskStore)).get(runID)?.taskID
   if (taskID === undefined || (await isUnreadableTask(taskStore, taskID))) throw error
   try {
     await client.tasks.cancel(taskID)

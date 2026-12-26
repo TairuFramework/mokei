@@ -263,6 +263,7 @@ class ManagedTasks implements TaskManager {
     await this.#mutate(taskID, (record) => {
       return isTerminal(record) ? undefined : { status: 'failed', error: INTERRUPTED }
     })
+    this.#undecided.delete(taskID)
     this.#hidden.delete(taskID)
   }
 
@@ -326,7 +327,15 @@ class ManagedTasks implements TaskManager {
 
   async #owned(taskID: string, owner?: TaskOwner): Promise<TaskRecord> {
     await this.#ready
-    const record = await this.#store.get(taskID)
+    let record: TaskRecord | undefined
+    try {
+      record = await this.#store.get(taskID)
+    } catch (error) {
+      const isHidden =
+        error instanceof TaskRecordUnreadableError &&
+        !matchesOwner(this.#running.get(taskID)?.owner, owner)
+      throw isHidden ? taskNotFound() : error
+    }
     if (record === undefined) throw taskNotFound()
     if (await this.#expire(record)) throw taskNotFound()
     if (!matchesOwner(record.owner, owner)) throw taskNotFound()
@@ -690,12 +699,7 @@ class ManagedTasks implements TaskManager {
         abort,
       )
     } catch (error) {
-      if (
-        error instanceof TaskRecordUnreadableError &&
-        matchesOwner(this.#running.get(taskID)?.owner, owner)
-      ) {
-        abort()
-      }
+      if (error instanceof TaskRecordUnreadableError) abort()
       throw error
     }
     if (updated === undefined) throw taskNotFound()

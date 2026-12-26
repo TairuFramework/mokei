@@ -159,6 +159,26 @@ test('skips terminal runs whose tasks remain active', async () => {
   }
 })
 
+test('keeps finished runs without a task ID while an active task names them', async () => {
+  const params = stores()
+  for (const id of ['linked', 'finished', 'free']) {
+    const { taskID: _taskID, ...unlinked } = run(id, 'failed')
+    await params.runStore.create(unlinked)
+  }
+  await params.taskStore.create({
+    ...task('linked', 'working'),
+    requestMeta: { 'dev.mokei/flow-run': 'linked' },
+  })
+  await params.taskStore.create({
+    ...task('finished', 'cancelled'),
+    requestMeta: { 'dev.mokei/flow-run': 'finished' },
+  })
+  const list = vi.spyOn(params.taskStore, 'list')
+  expect(await pruneRuns(params)).toMatchObject({ runs: 2, skipped: 1 })
+  expect((await params.runStore.list({})).map(({ runID }) => runID)).toEqual(['linked'])
+  expect(list).toHaveBeenCalledTimes(1)
+})
+
 test('rechecks candidates before deletion', async () => {
   const params = stores()
   for (const id of ['gone', 'active', 'refreshed']) {

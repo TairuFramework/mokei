@@ -154,6 +154,14 @@ function createRunStoreAPI(db: Kysely<FlowRunTables>, adapter: Adapter): RunStor
         ...(row.task_id === null ? {} : { taskID: row.task_id }),
       }
     },
+    async listTaskIDs() {
+      const rows = await db
+        .selectFrom('flow_runs')
+        .select('task_id')
+        .where('task_id', 'is not', null)
+        .execute()
+      return rows.flatMap((row) => (row.task_id === null ? [] : [row.task_id]))
+    },
     async listTraceIDs() {
       const rows = await db
         .selectFrom('flow_runs')
