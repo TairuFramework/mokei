@@ -312,6 +312,12 @@ mokei auth list --keychain
 mokei auth logout https://mcp.example.com/mcp --keychain
 ```
 
+An entry that cannot be read stops requests to its resource, and `list` shows it as `unreadable`.
+`logout` deletes it without revoking, and the next request asks for a new sign-in. An entry of the
+client credentials grant is replaced by the next request. When the token file itself is empty or is
+not a JSON object, every `mokei auth` command fails and names the file: repair it, or remove it and
+sign in again.
+
 On a machine without a keychain service (a headless Linux server), keychain commands fail with
 `The OS keychain is not available`. Use `--oauth-tokens <path>` there.
 

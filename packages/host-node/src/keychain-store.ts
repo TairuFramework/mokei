@@ -1,10 +1,9 @@
 import { resolve } from 'node:path'
-import type { KeyValueStore } from '@mokei/http-client'
+import { type KeyValueStore, StoredValueUnreadableError } from '@mokei/http-client'
 import { createKeyedQueue } from '@sozai/async'
 import { type Check, isJSONValue, readJSON } from '@sozai/json'
 
 import { type FileLockOptions, resolveFileLockOptions, withFileLock } from './file-lock.js'
-import { StoredValueUnreadableError } from './stored-value.js'
 
 export type KeychainBackend = {
   getPassword(service: string, account: string): Promise<string | null>
@@ -18,6 +17,8 @@ export type KeychainStoreOptions = FileLockOptions & {
   lockPath?: string
   backend?: KeychainBackend
 }
+
+export type StoredEntryOptions<V> = { check?: Check<V>; remedy?: string }
 
 let defaultBackend: Promise<KeychainBackend> | undefined
 
@@ -67,7 +68,7 @@ function loadDefaultBackend(): Promise<KeychainBackend> {
 const serviceQueue = createKeyedQueue<string>()
 
 export function createKeychainStore<V>(
-  options: KeychainStoreOptions & { check?: Check<V> },
+  options: KeychainStoreOptions & StoredEntryOptions<V>,
 ): KeyValueStore<V> {
   const { service } = options
   const lockPath = options.lockPath == null ? undefined : resolve(options.lockPath)
@@ -82,7 +83,13 @@ export function createKeychainStore<V>(
       options.check == null
         ? readJSON({ text: raw, check: isJSONValue })
         : readJSON({ text: raw, check: options.check })
-    if (!value.ok) throw new StoredValueUnreadableError({ place: `keychain service ${service}` })
+    if (!value.ok) {
+      throw new StoredValueUnreadableError({
+        place: `keychain service ${service}`,
+        remedy: options.remedy,
+        replaceable: true,
+      })
+    }
     // kigu-allow unchecked-input: the published signature lets a caller leave out the check
     return value.value as V
   }

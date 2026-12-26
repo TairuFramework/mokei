@@ -1,15 +1,17 @@
 import { randomBytes } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import type { KeyValueStore } from '@mokei/http-client'
+import { type KeyValueStore, StoredValueUnreadableError } from '@mokei/http-client'
 import { createKeyedQueue } from '@sozai/async'
-import { type Check, checkInput } from '@sozai/json'
+import { checkInput } from '@sozai/json'
 import { readJSONFile } from '@tejika/env'
 
 import { type FileLockOptions, resolveFileLockOptions, withFileLock } from './file-lock.js'
-import { StoredValueUnreadableError } from './stored-value.js'
+import type { StoredEntryOptions } from './keychain-store.js'
 
 export type JSONFileStoreOptions = FileLockOptions
+
+const FILE_REMEDY = 'Repair or remove the file'
 
 const pathQueue = createKeyedQueue<string>()
 
@@ -24,11 +26,13 @@ async function readAll(path: string): Promise<Record<string, unknown>> {
   } catch (error) {
     if (error instanceof Error && error.cause instanceof SyntaxError) {
       // biome-ignore lint/style/useErrorCause: the parser error quotes the stored text
-      throw new StoredValueUnreadableError({ place: path })
+      throw new StoredValueUnreadableError({ place: path, remedy: FILE_REMEDY })
     }
     throw error
   }
-  if (!isEntries(parsed)) throw new StoredValueUnreadableError({ place: path })
+  if (!isEntries(parsed)) {
+    throw new StoredValueUnreadableError({ place: path, remedy: FILE_REMEDY })
+  }
   return parsed
 }
 
@@ -45,7 +49,7 @@ async function writeAll(path: string, data: Record<string, unknown>): Promise<vo
 
 export function createJSONFileStore<V>(
   path: string,
-  options: JSONFileStoreOptions & { check?: Check<V> } = {},
+  options: JSONFileStoreOptions & StoredEntryOptions<V> = {},
 ): KeyValueStore<V> {
   const resolved = resolve(path)
   const lockPath = `${resolved}.lock`
@@ -55,7 +59,11 @@ export function createJSONFileStore<V>(
     if (!Object.hasOwn(all, key)) return undefined
     const value = all[key]
     if (options.check != null && !checkInput(value, options.check).ok) {
-      throw new StoredValueUnreadableError({ place: `an entry of ${resolved}` })
+      throw new StoredValueUnreadableError({
+        place: `an entry of ${resolved}`,
+        remedy: options.remedy,
+        replaceable: true,
+      })
     }
     // kigu-allow unchecked-input: the published signature lets a caller leave out the check
     return value as V

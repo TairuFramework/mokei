@@ -30,6 +30,10 @@ export function createKeychainTokenStore(options: KeychainTokenStoreOptions = {}
       service,
       lockPath,
       check: isStoredTokens,
+      remedy:
+        service === KEYCHAIN_TOKEN_SERVICE
+          ? 'Remove it with "mokei auth logout <resource> --keychain"'
+          : undefined,
     })
   }
   if (options.backend != null) return create()

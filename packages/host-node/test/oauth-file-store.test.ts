@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { expect, test, vi } from 'vitest'
 
+import { StoredValueUnreadableError } from '../src/index.js'
 import { createFileTokenStore } from '../src/oauth/file-store.js'
-import { StoredValueUnreadableError } from '../src/stored-value.js'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()

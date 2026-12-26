@@ -6,10 +6,10 @@ import type { StoredTokens } from '@mokei/http-client'
 import { expect, test } from 'vitest'
 
 import { withFileLock } from '../src/file-lock.js'
+import { StoredValueUnreadableError } from '../src/index.js'
 import { createKeychainStore, type KeychainBackend } from '../src/keychain-store.js'
 import { createKeychainTokenStore, KEYCHAIN_TOKEN_SERVICE } from '../src/oauth/keychain-store.js'
 import { createNodeOAuthMiddleware } from '../src/oauth/node-middleware.js'
-import { StoredValueUnreadableError } from '../src/stored-value.js'
 
 function memoryKeychain(): KeychainBackend & { entries: Map<string, Map<string, string>> } {
   const entries = new Map<string, Map<string, string>>()
@@ -83,6 +83,9 @@ test.each([
   const error = await store.update('key', () => undefined).catch((reason: unknown) => reason)
   expect(error).toBeInstanceOf(StoredValueUnreadableError)
   expect(inspect(error, { depth: null })).not.toContain('do-not-show')
+  expect(error).toMatchObject({
+    message: expect.stringContaining('mokei auth logout <resource> --keychain'),
+  })
   expect(backend.entries.get(KEYCHAIN_TOKEN_SERVICE)?.get('key')).toBe(raw)
 })
 

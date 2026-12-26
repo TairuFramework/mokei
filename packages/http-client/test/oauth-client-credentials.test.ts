@@ -5,6 +5,7 @@ import {
   type ClientAssertionSigner,
   createClientCredentialsMiddleware,
   createWebCryptoAssertionSigner,
+  StoredValueUnreadableError,
 } from '../src/index.js'
 import { createClientCredentialsMiddleware as direct } from '../src/oauth/client-credentials.js'
 import {
@@ -16,6 +17,7 @@ import {
   clientCredentialsStoreKey,
   createMemoryTokenStore,
   type StoredTokens,
+  type TokenStore,
   tokenStoreKey,
 } from '../src/oauth/store.js'
 
@@ -151,6 +153,38 @@ test('a cold 401 discovers, grants once with a pinned assertion and retries with
     tokenEndpoint: `${issuer}/token`,
     expiresAt: 4600,
   })
+})
+
+test('replaces a stored entry that cannot be read', async () => {
+  const w = world()
+  const memory = createMemoryTokenStore()
+  let unreadable = true
+  const store: TokenStore = {
+    ...memory,
+    async get(key) {
+      if (unreadable) throw new StoredValueUnreadableError({ place: 'test', replaceable: true })
+      return memory.get(key)
+    },
+    async set(key, value) {
+      unreadable = false
+      await memory.set(key, value)
+    },
+  }
+  const mw = createClientCredentialsMiddleware({ clientID, issuer, signer, store, now: () => 1000 })
+  expect((await mw(w.next)(resource, { method: 'POST', body: '{}' })).status).toBe(200)
+  expect(w.tokenForms).toHaveLength(1)
+  expect((await store.get(ccKey()))?.accessToken).toBe('tok-1')
+})
+
+test('fails before it asks for a token when the whole store cannot be read', async () => {
+  const w = world()
+  const store: TokenStore = {
+    ...createMemoryTokenStore(),
+    get: () => Promise.reject(new StoredValueUnreadableError({ place: 'test' })),
+  }
+  const mw = createClientCredentialsMiddleware({ clientID, issuer, signer, store, now: () => 1000 })
+  await expect(mw(w.next)(resource)).rejects.toBeInstanceOf(StoredValueUnreadableError)
+  expect(w.tokenForms).toHaveLength(0)
 })
 
 test('honours assertionLifetimeSeconds', async () => {

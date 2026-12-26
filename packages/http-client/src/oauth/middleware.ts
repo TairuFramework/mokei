@@ -196,13 +196,15 @@ export function withSingleFlight(params: {
   staleAccessToken: string | undefined
   run: () => Promise<StoredTokens>
   accept?: (current: StoredTokens) => boolean
+  read?: () => Promise<StoredTokens | undefined>
 }): Promise<StoredTokens> {
   const { store, key, staleAccessToken, run, accept = () => true } = params
+  const read = params.read ?? (() => store.get(key))
   const flights = storeFlights(store)
 
   function start(): Promise<StoredTokens> {
     const flight = (async () => {
-      const current = await store.get(key)
+      const current = await read()
       if (current != null && current.accessToken !== staleAccessToken && accept(current)) {
         return current
       }
