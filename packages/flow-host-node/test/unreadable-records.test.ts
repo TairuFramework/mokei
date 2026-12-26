@@ -254,6 +254,9 @@ test('a host starts and keeps rows that it cannot read, and recovers the others'
   await waitForState(second, readable, 'completed')
   await expect(second.cancel(brokenRun)).rejects.toBeInstanceOf(RunRecordUnreadableError)
   expect(rows()).toEqual(before)
+  await expect(second.cancel(brokenTask)).rejects.toThrow('Stored task cannot be read')
+  expect(readRow(taskPlace)).toEqual(before[1])
+  expect((await second.get(brokenTask))?.state).toBe('input_required')
 })
 
 test('pruning keeps the trace of a run that cannot be read', async () => {
