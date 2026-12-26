@@ -737,6 +737,10 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     }
   }
 
+  #isPending(id: unknown): boolean {
+    return (typeof id === 'string' || typeof id === 'number') && this.#pendingMethods.has(id)
+  }
+
   #deliver(message: ServerMessage): boolean {
     try {
       this.#controller?.enqueue(this.#handleIncoming(message))
@@ -833,6 +837,8 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
           const isReply = isReplyTo(message, trackedID)
           if (isReply) {
             terminalSeen = true
+          } else if (!('method' in message) && !this.#isPending(message.id)) {
+            invalidSeen = true
           }
           if (!this.#deliver(message) && isReply) {
             this.#failRequest(trackedID, INTERNAL_ERROR_CODE, INVALID_MESSAGE)

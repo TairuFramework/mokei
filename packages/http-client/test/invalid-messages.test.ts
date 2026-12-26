@@ -83,6 +83,57 @@ test('a stream skips events that are not messages and ends its request when it c
   await transport.dispose()
 })
 
+test.each([
+  ['an error without an ID', '{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"x"}}'],
+  ['a reply to an unknown request', '{"jsonrpc":"2.0","id":9999,"result":{}}'],
+])('a stream that holds only %s fails its request', async (_label, message) => {
+  const { client, transport } = setup(() => `id: 1\ndata: ${message}\n\n`, 'text/event-stream')
+  await expect(client.request('resources/list', {})).rejects.toThrow(invalid)
+  await expect(client.request('prompts/list', {})).resolves.toEqual({ prompts: [] })
+  await transport.dispose()
+})
+
+test('a request goes on when its stream closes after the reply to another one', async () => {
+  const events = new Map<string, ReadableStreamDefaultController<Uint8Array>>()
+  const openStream = (key: string) => {
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void events.set(key, c) })
+    return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
+  }
+  const send = (key: string, id: number) => {
+    const message = JSON.stringify({ jsonrpc: '2.0', id, result: { answered: id } })
+    events.get(key)?.enqueue(new TextEncoder().encode(`id: ${id}\ndata: ${message}\n\n`))
+  }
+  const fetchMiddleware: FetchMiddleware = () => async (_url, init) => {
+    if (init?.method === 'GET') return openStream('GET')
+    if (init?.method !== 'POST') return new Response(null, { status: 200 })
+    const { id, method } = JSON.parse(String(init.body)) as Sent
+    if (method === 'initialize') {
+      const headers = { 'Mcp-Session-Id': 'session' }
+      return Response.json({ jsonrpc: '2.0', id, result: results.initialize }, { headers })
+    }
+    return id == null ? new Response(null, { status: 202 }) : openStream(String(id))
+  }
+  const transport = new HTTPTransport({
+    url: 'https://example.test/mcp',
+    fetchMiddleware,
+    runtime: createRuntime(),
+  })
+  const write = (message: object) => transport.write({ jsonrpc: '2.0', ...message } as never)
+  await write({ id: 1, method: 'initialize' })
+  await transport.read()
+  await write({ method: 'notifications/initialized' })
+  await write({ id: 2, method: 'resources/list' })
+  await write({ id: 3, method: 'prompts/list' })
+
+  send('2', 3)
+  events.get('2')?.close()
+  expect((await transport.read()).value).toMatchObject({ id: 3, result: { answered: 3 } })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  send('GET', 2)
+  expect((await transport.read()).value).toMatchObject({ id: 2, result: { answered: 2 } })
+  await transport.dispose()
+})
+
 test('a connection lost while the answer is read is a network failure', async () => {
   const { client, transport } = setup(() => {
     return new ReadableStream({
