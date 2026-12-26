@@ -16,7 +16,12 @@ import {
   type TaskManager,
   TaskManagerDisposedError,
 } from '../src/task-manager.js'
-import { createMemoryTaskStore, type TaskRecord, type TaskStore } from '../src/task-store.js'
+import {
+  createMemoryTaskStore,
+  type TaskRecord,
+  TaskRecordUnreadableError,
+  type TaskStore,
+} from '../src/task-store.js'
 import type { GenericToolDefinition } from '../src/types.js'
 import { installTestContextManager } from './test-context-manager.js'
 
@@ -142,6 +147,8 @@ describe('task manager', () => {
     const list = vi.spyOn(store, 'list')
     const manager = createTaskManager({ store, ttlMs: 10, recover, hold: () => true })
     try {
+      await expect.poll(() => list.mock.calls.length).toBeGreaterThan(3)
+      expect(await store.get('held')).toEqual(record)
       await manager.recover({ echo: tool })
       expect(recover).not.toHaveBeenCalled()
       const listed = list.mock.calls.length
@@ -154,6 +161,35 @@ describe('task manager', () => {
       expect((await store.get('held'))?.status).toBe('working')
       await manager.cancel('held', owner)
       expect((await store.get('held'))?.status).toBe('cancelled')
+    } finally {
+      await manager.dispose()
+    }
+  })
+
+  test('cancel aborts the work of an unreadable task, for its owner only', async () => {
+    const store = createMemoryTaskStore()
+    const manager = createTaskManager({ store })
+    const owner = { subject: 'owner', scopes: [] }
+    let signal: AbortSignal | undefined
+    try {
+      const { taskId: taskID } = await manager.create({
+        toolName: 'echo',
+        tool,
+        clientCapabilities: {},
+        owner,
+        work: (handle) => {
+          signal = handle.signal
+          return new Promise(() => {})
+        },
+      })
+      const unreadable = new TaskRecordUnreadableError({ taskID, cause: undefined })
+      vi.spyOn(store, 'get').mockRejectedValue(unreadable)
+      await expect(manager.cancel(taskID, { subject: 'other', scopes: [] })).rejects.toBe(
+        unreadable,
+      )
+      expect(signal?.aborted).toBe(false)
+      await expect(manager.cancel(taskID, owner)).rejects.toBe(unreadable)
+      expect(signal?.aborted).toBe(true)
     } finally {
       await manager.dispose()
     }

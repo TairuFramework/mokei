@@ -24,6 +24,7 @@ import { flowSummaries, flowToolName } from './flow-tools.js'
 import { createGrantStore } from './grants.js'
 import { flowPlan } from './plan.js'
 import { createMCPPredictor, type PredictorFactory } from './predictor.js'
+import { cancelSiblings } from './recovery.js'
 import { createFlowRegistry, reachableFlows } from './registry.js'
 import { createDecisionFlowServer, type DecisionFlowServer } from './server.js'
 import {
@@ -162,16 +163,31 @@ export async function addDecisionFlow(
   let tasks: TaskManager | undefined
   let server: DecisionFlowServer | undefined
   let registrationAttempted = false
+  const { holdTask } = params
+  const heldData = new Map<string, unknown>()
   markDecisionFlowContext(host, params.key)
   try {
     tasks = createTaskManager({
       store: params.store,
       ttlMs: params.taskTTLMs,
-      hold: params.holdTask,
+      hold:
+        holdTask === undefined
+          ? undefined
+          : async (record) => {
+              const held = await holdTask(record)
+              if (held) heldData.set(record.taskID, record.resumeData)
+              return held
+            },
       recover: (record, resume) => {
         if (server === undefined) throw new Error('Flow server unavailable during recovery')
         return server.recover(record, resume)
       },
+    })
+    tasks.events.on('taskStatus', ({ taskId, status }) => {
+      if (status !== 'cancelled' || !heldData.has(taskId)) return
+      const data = heldData.get(taskId)
+      heldData.delete(taskId)
+      void cancelSiblings(caller, data)
     })
     server = await createDecisionFlowServer({
       caller,

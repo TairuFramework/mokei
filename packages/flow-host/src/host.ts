@@ -27,12 +27,7 @@ import type {
   FlowRunSnapshot,
   RunRecord,
 } from './types.js'
-import {
-  cancelUnreadableRun,
-  FLOW_RUN_META,
-  isUnreadableRun,
-  isUnreadableTask,
-} from './unreadable.js'
+import { cancelUnreadableRun, FLOW_RUN_META, findTaskHold, isUnreadableTask } from './unreadable.js'
 import { createWatchers } from './watcher.js'
 
 export function runSnapshot(record: RunRecord): FlowRunSnapshot {
@@ -56,6 +51,7 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
   const store = params.runStore ?? createMemoryRunStore()
   const taskStore = params.taskStore ?? createMemoryTaskStore()
   const logger = getMokeiLogger('flow-host')
+  const finishedTasks: Array<{ runID: string; taskID: string }> = []
   const wiring = await addDecisionFlow(params.session, {
     key,
     flows: params.flows,
@@ -64,12 +60,14 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
     taskTTLMs: params.taskTTLMs === undefined ? null : params.taskTTLMs,
     holdTask: async (task) => {
       const runID = task.requestMeta?.[FLOW_RUN_META]
-      if (typeof runID !== 'string' || !(await isUnreadableRun(store, runID))) return false
-      logger.error('Run {runID} cannot be read: its task {taskID} is held', {
-        runID,
-        taskID: task.taskID,
-      })
-      return true
+      if (typeof runID !== 'string') return false
+      const { taskID } = task
+      const hold = await findTaskHold(store, runID)
+      if (hold === 'finished') finishedTasks.push({ runID, taskID })
+      if (hold === 'unreadable') {
+        logger.error('Run {runID} cannot be read: its task {taskID} is held', { runID, taskID })
+      }
+      return hold !== undefined
     },
   })
   const client = params.session.contextHost.getContext(key).client
@@ -266,6 +264,17 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
       cancelTask,
       keepUnlinked: (runID) => unlinked.add(runID),
     })
+    for (const { runID, taskID } of finishedTasks) {
+      try {
+        await client.tasks.cancel(taskID)
+      } catch (error) {
+        logger.error('Task {taskID} of finished run {runID} stays held: {error}', {
+          runID,
+          taskID,
+          error,
+        })
+      }
+    }
   } catch (error) {
     await watchers.stop().catch(() => undefined)
     tracing.dispose()

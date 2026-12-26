@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { HozonDB } from '@hozon/db'
 import { openMokeiDatabase } from '@mokei/app-node'
-import { TaskRecordUnreadableError } from '@mokei/context-server'
+import { TaskRecordUnreadableError, type TaskStore } from '@mokei/context-server'
 import {
   createFlowHost,
   type FlowHost,
@@ -12,7 +12,7 @@ import {
   RunRecordUnreadableError,
   type RunStore,
 } from '@mokei/flow-host'
-import { Session } from '@mokei/session'
+import { type LocalToolExecute, Session } from '@mokei/session'
 import type { FlowDefinition } from '@sozai/flow-graph'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
@@ -91,8 +91,9 @@ type LocalToolResult = { content: Array<{ type: 'text'; text: string }>; isError
 
 async function startHost(
   database: HozonDB,
-  slow: () => Promise<LocalToolResult> = async () => ({ content: [] }),
+  options: { slow?: LocalToolExecute; wrapTasks?: (store: TaskStore) => TaskStore } = {},
 ): Promise<FlowHost> {
+  const { slow = () => ({ content: [] }), wrapTasks = (store) => store } = options
   const session = new Session({ elicit: true, tasks: true })
   for (const name of ['echo', 'fail']) {
     session.contextHost.addLocalTool({
@@ -116,7 +117,7 @@ async function startHost(
     predictor,
     approval: { allow: ['local:fail', 'local:slow'] },
     runStore: await getFlowRunStore(database),
-    taskStore: await getFlowTaskStore(database),
+    taskStore: wrapTasks(await getFlowTaskStore(database)),
     pollMs: 10,
   })
   cleanups.push(() => host.dispose())
@@ -281,9 +282,11 @@ test('a host starts and keeps rows that it cannot read, and recovers the others'
 async function storeWorkingRun(): Promise<{ runID: string; taskID: string; data: string }> {
   const database = await open()
   const started = vi.fn()
-  const first = await startHost(database, () => {
-    started()
-    return new Promise(() => {})
+  const first = await startHost(database, {
+    slow: () => {
+      started()
+      return new Promise(() => {})
+    },
   })
   const { runID } = await first.start({ flow: 'slow' })
   await vi.waitFor(() => expect(started).toHaveBeenCalledTimes(1), { timeout: 10_000 })
@@ -302,7 +305,7 @@ test('a task whose run cannot be read is held until the run is repaired', async 
   const before = [readRow(runPlace), readRow(taskPlace)]
   const slow = vi.fn(async (): Promise<LocalToolResult> => ({ content: [] }))
 
-  const second = await startHost(await open(), slow)
+  const second = await startHost(await open(), { slow })
   const other = await second.start({ flow: 'slow' })
   await waitForState(second, other.runID, 'completed')
   expect(slow).toHaveBeenCalledTimes(1)
@@ -310,7 +313,7 @@ test('a task whose run cannot be read is held until the run is repaired', async 
   await second.dispose()
 
   writeData({ ...runPlace, data })
-  const third = await startHost(await open(), slow)
+  const third = await startHost(await open(), { slow })
   await waitForState(third, runID, 'completed')
   expect(slow).toHaveBeenCalledTimes(2)
 })
@@ -322,14 +325,14 @@ test('cancelling a run that cannot be read cancels its held task', async () => {
   const before = readRow(runPlace)
   const slow = vi.fn(async (): Promise<LocalToolResult> => ({ content: [] }))
 
-  const host = await startHost(await open(), slow)
+  const host = await startHost(await open(), { slow })
   expect(await host.cancel(runID)).toMatchObject({ runID, state: 'cancelled' })
   expect(readRow({ table: 'mokei_flow_tasks', id: taskID })?.status).toBe('cancelled')
   expect(readRow(runPlace)).toEqual(before)
   await host.dispose()
 
   writeData({ ...runPlace, data })
-  const next = await startHost(await open(), slow)
+  const next = await startHost(await open(), { slow })
   await waitForState(next, runID, 'cancelled')
   expect(slow).not.toHaveBeenCalled()
 })
@@ -347,6 +350,76 @@ test('a run without a task ID stays as it is while a task cannot be read', async
   expect(readRow({ table: 'mokei_flow_runs', id: runID })).toEqual(before)
   expect((await host.cancel(runID)).state).toBe('cancelled')
   expect(readRow({ table: 'mokei_flow_tasks', id: taskID })?.data).toBe('{')
+})
+
+test.each(['with', 'without'] as const)(
+  'the repaired task of a cancelled run %s a task ID never runs again',
+  async (link) => {
+    const { runID, taskID } = await storeWorkingRun()
+    if (link === 'without') {
+      const runs = await getFlowRunStore(await open())
+      const revision = (await runs.get(runID))?.revision ?? -1
+      await runs.update(runID, { taskID: undefined, state: 'working' }, { revision })
+    }
+    const taskPlace = { table: 'mokei_flow_tasks', id: taskID } as const
+    const data = `${readRow(taskPlace)?.data}`
+    writeData({ ...taskPlace, data: '{' })
+    const slow = vi.fn(async (): Promise<LocalToolResult> => ({ content: [] }))
+    const first = await startHost(await open(), { slow })
+    expect((await first.cancel(runID)).state).toBe('cancelled')
+    await first.dispose()
+    const database = await open()
+    const pruned = await pruneRuns({
+      runStore: await getFlowRunStore(database),
+      taskStore: await getFlowTaskStore(database),
+      traceStore: createFlowTraceStore(database),
+      before: Date.now() + 1000,
+    })
+    expect(pruned.runs).toBe(0)
+    writeData({ ...taskPlace, data })
+
+    const second = await startHost(await open(), {
+      slow,
+      wrapTasks: (store) => ({
+        ...store,
+        update: (id, patch, options) => {
+          return patch.status === 'cancelled'
+            ? Promise.reject(new Error('disk full'))
+            : store.update(id, patch, options)
+        },
+      }),
+    })
+    const other = await second.start({ flow: 'null-output' })
+    await waitForState(second, other.runID, 'completed')
+    expect(slow).not.toHaveBeenCalled()
+    expect(readRow(taskPlace)?.status).toBe('working')
+    await second.dispose()
+
+    const third = await startHost(await open(), { slow })
+    expect(readRow(taskPlace)?.status).toBe('cancelled')
+    expect((await third.get(runID))?.state).toBe('cancelled')
+    await third.dispose()
+    const fourth = await startHost(await open(), { slow })
+    await waitForState(fourth, (await fourth.start({ flow: 'slow' })).runID, 'completed')
+    expect(slow).toHaveBeenCalledTimes(1)
+    expect((await fourth.get(runID))?.state).toBe('cancelled')
+  },
+)
+
+test('cancelling a run aborts its tool when the task can no longer be read', async () => {
+  const signals: Array<AbortSignal | undefined> = []
+  const host = await startHost(await open(), {
+    slow: ({ signal }) => {
+      signals.push(signal)
+      return new Promise(() => {})
+    },
+  })
+  const { runID } = await host.start({ flow: 'slow' })
+  await vi.waitFor(() => expect(signals).toHaveLength(1), { timeout: 10_000 })
+  const taskID = `${readRow({ table: 'mokei_flow_runs', id: runID })?.task_id}`
+  writeData({ table: 'mokei_flow_tasks', id: taskID, data: '{' })
+  expect((await host.cancel(runID)).state).toBe('cancelled')
+  await vi.waitFor(() => expect(signals[0]?.aborted).toBe(true))
 })
 
 test('a run without a task ID fails when each unreadable task belongs to another run', async () => {

@@ -70,6 +70,18 @@ function readSiblings(data: unknown): ResumeDataV1['siblings'] {
   return Array.isArray(data.siblings) ? data.siblings.filter((entry) => isSibling(entry)) : []
 }
 
+export async function cancelSiblings(caller: ToolCaller, data: unknown): Promise<void> {
+  await Promise.all(
+    readSiblings(data).map(async ({ tool, taskId }) => {
+      try {
+        await cancelSibling(caller, { id: tool, taskId })
+      } catch (error) {
+        console.error('Flow sibling cancellation failed', error)
+      }
+    }),
+  )
+}
+
 function hasVersion(data: unknown, version: number): boolean {
   return typeof data === 'object' && data !== null && 'v' in data && data.v === version
 }
@@ -83,17 +95,7 @@ export function createRecovery(params: {
   return async (record, resume) => {
     const data: unknown = record.resumeData
     const siblings = readSiblings(data)
-    const cleanup = async () => {
-      await Promise.all(
-        siblings.map(async ({ tool, taskId }) => {
-          try {
-            await cancelSibling(params.caller, { id: tool, taskId })
-          } catch (error) {
-            console.error('Flow sibling cancellation failed', error)
-          }
-        }),
-      )
-    }
+    const cleanup = () => cancelSiblings(params.caller, data)
 
     if (!isResumeData(data)) {
       const message = hasVersion(data, 1)

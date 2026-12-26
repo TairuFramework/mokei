@@ -4,6 +4,7 @@ import { getReporter } from '@sozai/log'
 
 import type { RunStore } from './run-store.js'
 import type { TraceStore } from './trace-store.js'
+import { hasUnclaimedUnreadableTask } from './unreadable.js'
 
 async function listRunTraceIDs(runStore: RunStore): Promise<Array<string>> {
   if (runStore.listTraceIDs !== undefined) return runStore.listTraceIDs()
@@ -49,6 +50,15 @@ export async function pruneRuns(params: {
           report(`Skipped pruning run ${run.runID}: task ${run.taskID} remains ${task.status}`)
           continue
         }
+      }
+      if (
+        run.taskID === undefined &&
+        run.state !== 'denied' &&
+        (await hasUnclaimedUnreadableTask({ store: runStore, taskStore }))
+      ) {
+        counts.skipped++
+        report(`Skipped pruning run ${run.runID}: a stored task cannot be read`)
+        continue
       }
       if (run.traceID !== undefined) {
         const deleted = await traceStore.deleteTraces([run.traceID])

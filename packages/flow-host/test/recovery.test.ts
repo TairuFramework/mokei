@@ -573,7 +573,7 @@ test.each(['start', 'approval'] as const)(
     else await state(second.host, required(queued).runID, 'completed')
   },
 )
-test('sibling wait survives disposal without cancelling or relaunching the sibling', async () => {
+async function stopWithSibling() {
   const shared = stores()
   const siblingStore = createMemoryTaskStore()
   const tasks = createTaskManager({ store: siblingStore, pollIntervalMs: 10 })
@@ -635,7 +635,21 @@ test('sibling wait survives disposal without cancelling or relaunching the sibli
   )
   await first.dispose()
   const sibling = required((await siblingStore.list({ status: ['working'] }))[0])
-  expect(sibling).toBeDefined()
+  return { shared, siblingStore, held, session, run, sibling }
+}
+test('recovery cancels the sibling of a run that was asked to cancel', async () => {
+  const { shared, siblingStore, session, run, sibling } = await stopWithSibling()
+  const revision = required(await shared.runStore.get(run.runID)).revision
+  await shared.runStore.update(run.runID, { cancelRequested: true }, { revision })
+  const second = await createFlowHost({ ...shared, session, pollMs: 10 })
+  cleanups.unshift(() => second.dispose())
+  expect((await second.get(run.runID))?.state).toBe('cancelled')
+  await vi.waitFor(async () =>
+    expect((await siblingStore.get(sibling.taskID))?.status).toBe('cancelled'),
+  )
+})
+test('sibling wait survives disposal without cancelling or relaunching the sibling', async () => {
+  const { shared, siblingStore, held, session, run, sibling } = await stopWithSibling()
   const second = await createFlowHost({ ...shared, session, pollMs: 10 })
   cleanups.unshift(() => second.dispose())
   held.resolve()
@@ -643,6 +657,20 @@ test('sibling wait survives disposal without cancelling or relaunching the sibli
   expect(await siblingStore.list({ status: ['working', 'completed', 'cancelled'] })).toHaveLength(1)
   expect((await siblingStore.get(sibling.taskID))?.status).toBe('completed')
 })
+
+test.each(['completed', 'failed', 'denied', 'cancelled'] as const)(
+  'a %s run keeps its state and its active task is cancelled without running',
+  async (finished) => {
+    const f = await crash(true)
+    await f.first.host.dispose()
+    await f.runStore.update(f.record.runID, { taskID: f.taskID, state: finished }, { revision: 0 })
+    const update = vi.spyOn(f.taskStore, 'update')
+    const second = await fixture(f)
+    expect((await second.host.get(f.record.runID))?.state).toBe(finished)
+    expect((await f.taskStore.get(required(f.taskID)))?.status).toBe('cancelled')
+    expect(update).toHaveBeenCalledTimes(1)
+  },
+)
 
 test('recovery cancels a missing task and leaves the host usable', async () => {
   const f = await crash(true)
@@ -683,9 +711,16 @@ test('a recovery error fails only its run and leaves other runs usable', async (
     state: 'failed',
     error: { type: 'Interrupted', message: 'Recovery transport failed' },
   })
+  const held = await f.taskStore.get(required(f.taskID))
+  expect(held?.status).toBe('input_required')
   expect(second.host.inbox.list()).toHaveLength(1)
   await second.host.inbox.answer(`${queued.runID}:approval`)
   await state(second.host, queued.runID, 'completed')
+  expect(await f.taskStore.get(required(f.taskID))).toEqual(held)
+  await second.host.dispose()
+  vi.restoreAllMocks()
+  await fixture(f)
+  expect((await f.taskStore.get(required(f.taskID)))?.status).toBe('cancelled')
 })
 
 test.each([true, false])(
