@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { describe, expect, test, vi } from 'vitest'
 
 import {
@@ -154,6 +155,29 @@ describe('alerter', () => {
     expect(() => parseAlerterResult(choice, json('actionClicked', 'Gamma'))).toThrow(
       'unexpected action',
     )
+  })
+
+  test.each([
+    ['cut text', '{"activationType":"do-not-show'],
+    ['a value that is not an object', '"do-not-show"'],
+    ['null', 'null'],
+    ['an unknown type', '{"activationType":"do-not-show"}'],
+    [
+      'a value that is not text',
+      '{"activationType":"replied","activationValue":{"do-not-show":1}}',
+    ],
+    ['an unknown action', '{"activationType":"actionClicked","activationValue":"do-not-show"}'],
+  ])('%s is no answer and is not shown', (_name, value) => {
+    for (const request of [text, confirm, choice]) {
+      let error: unknown
+      try {
+        parseAlerterResult(request, stdout(value))
+      } catch (reason) {
+        error = reason
+      }
+      expect(error).toBeInstanceOf(Error)
+      expect(inspect(error, { depth: null })).not.toContain('do-not-show')
+    }
   })
 
   test('argv injection', () => {

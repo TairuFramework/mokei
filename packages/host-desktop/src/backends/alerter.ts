@@ -1,4 +1,5 @@
 import { sleep } from '@sozai/async'
+import { readJSON } from '@sozai/json'
 
 import type { Runner, RunResult } from '../runner.js'
 import {
@@ -69,6 +70,31 @@ export function buildAlerterNotifyArgs(
   return args
 }
 
+type AlerterOutput = { activationType: string; activationValue?: string | null }
+
+function isAlerterOutput(value: unknown): value is AlerterOutput {
+  if (typeof value !== 'object' || value === null) return false
+  const {
+    activationType,
+    activationValue,
+  }: { activationType?: unknown; activationValue?: unknown } = value
+  return (
+    typeof activationType === 'string' &&
+    (activationValue == null || typeof activationValue === 'string')
+  )
+}
+
+function readAlerterOutput(text: string): AlerterOutput {
+  const output = readJSON({ text, check: isAlerterOutput })
+  if (output.ok) return output.value
+  throw new Error(
+    output.error.data.problem === 'syntax'
+      ? 'alerter printed output that is not valid JSON'
+      : 'alerter printed output without a known activationType or activationValue',
+    { cause: output.error },
+  )
+}
+
 export function parseAlerterNotifyResult(result: RunResult): boolean {
   if (result.timedOut) {
     return false
@@ -76,12 +102,7 @@ export function parseAlerterNotifyResult(result: RunResult): boolean {
   if (result.code !== 0) {
     throw unexpectedExit('alerter', result)
   }
-  let output: AlerterOutput
-  try {
-    output = JSON.parse(result.stdout) as AlerterOutput
-  } catch (cause) {
-    throw new Error('alerter printed output that is not valid JSON', { cause })
-  }
+  const output = readAlerterOutput(result.stdout)
   return output.activationType === 'contentsClicked' || output.activationType === 'actionClicked'
 }
 
@@ -150,8 +171,6 @@ export function buildAlerterArgs(request: AskRequest, nativeTimeoutSeconds: numb
   return args
 }
 
-type AlerterOutput = { activationType?: unknown; activationValue?: unknown }
-
 export function parseAlerterResult(request: AskRequest, result: RunResult): AskResult {
   if (result.timedOut) {
     return { status: 'timeout' }
@@ -159,13 +178,8 @@ export function parseAlerterResult(request: AskRequest, result: RunResult): AskR
   if (result.code !== 0) {
     throw unexpectedExit('alerter', result)
   }
-  let output: AlerterOutput
-  try {
-    output = JSON.parse(result.stdout) as AlerterOutput
-  } catch (cause) {
-    throw new Error('alerter printed output that is not valid JSON', { cause })
-  }
-  const value = typeof output.activationValue === 'string' ? output.activationValue : ''
+  const output = readAlerterOutput(result.stdout)
+  const value = output.activationValue ?? ''
   switch (output.activationType) {
     case 'timeout':
       return { status: 'timeout' }
@@ -185,12 +199,10 @@ export function parseAlerterResult(request: AskRequest, result: RunResult): AskR
           return { status: 'answered', value: choice.value }
         }
       }
-      throw new Error(`alerter reported an unexpected action: ${value}`)
+      throw new Error('alerter reported an unexpected action')
     }
     default:
-      throw new Error(
-        `alerter reported an unknown activationType: ${String(output.activationType)}`,
-      )
+      throw new Error('alerter reported an unknown activationType')
   }
 }
 
