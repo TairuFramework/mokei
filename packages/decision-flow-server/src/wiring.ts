@@ -2,6 +2,7 @@ import {
   createTaskManager,
   type JSONValue,
   type TaskManager,
+  type TaskManagerParams,
   type TaskStore,
 } from '@mokei/context-server'
 import type { Predictor } from '@mokei/decision-flow'
@@ -47,6 +48,7 @@ export type AddDecisionFlowParams = {
   predictor?: Predictor | PredictorFactory
   store?: TaskStore
   taskTTLMs?: number | null
+  holdTask?: TaskManagerParams['hold']
 }
 
 export type FlowApprovalRequest = ToolApprovalRequest & {
@@ -165,6 +167,7 @@ export async function addDecisionFlow(
     tasks = createTaskManager({
       store: params.store,
       ttlMs: params.taskTTLMs,
+      hold: params.holdTask,
       recover: (record, resume) => {
         if (server === undefined) throw new Error('Flow server unavailable during recovery')
         return server.recover(record, resume)

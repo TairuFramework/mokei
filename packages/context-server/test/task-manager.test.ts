@@ -121,6 +121,41 @@ describe('task manager', () => {
     }
   })
 
+  test('keeps a held task past its TTL, hides it and lets only its owner cancel it', async () => {
+    const store = createMemoryTaskStore()
+    const owner = { subject: 'owner', scopes: [] }
+    const old = '2026-10-01T00:00:00Z'
+    const record: TaskRecord = {
+      taskID: 'held',
+      revision: 0,
+      status: 'working',
+      createdAt: old,
+      lastUpdatedAt: old,
+      ttlMs: 1000,
+      toolName: 'echo',
+      clientCapabilities: {},
+      owner,
+      inputs: [],
+    }
+    await store.create(record)
+    const recover = vi.fn()
+    const manager = createTaskManager({ store, recover, hold: () => true })
+    try {
+      await manager.recover({ echo: tool })
+      expect(recover).not.toHaveBeenCalled()
+      expect(await store.get('held')).toEqual(record)
+      await expect(manager.get('held', owner)).rejects.toThrow('Task not found')
+      await expect(manager.cancel('held', { subject: 'other', scopes: [] })).rejects.toThrow(
+        'Task not found',
+      )
+      expect((await store.get('held'))?.status).toBe('working')
+      await manager.cancel('held', owner)
+      expect((await store.get('held'))?.status).toBe('cancelled')
+    } finally {
+      await manager.dispose()
+    }
+  })
+
   test('does not emit status when a mutation finishes after disposal', async () => {
     const base = createMemoryTaskStore()
     const writing = Promise.withResolvers<void>()

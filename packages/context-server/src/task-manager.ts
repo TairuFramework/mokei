@@ -86,6 +86,7 @@ export type TaskManagerParams = {
   ttlMs?: number | null
   pollIntervalMs?: number
   recover?: (record: TaskRecord, resume: TaskResume) => Promise<void> | void
+  hold?: (record: TaskRecord) => Promise<boolean> | boolean
   now?: () => number
 }
 export type TaskManager = {
@@ -204,8 +205,10 @@ class ManagedTasks implements TaskManager {
   #pollIntervalMs: number
   #now: () => number
   #recoverCallback?: TaskManagerParams['recover']
+  #holdCallback?: TaskManagerParams['hold']
   #ready: Promise<void>
   #hidden = new Set<string>()
+  #held = new Set<string>()
   #recovering = new Set<string>()
   #controllers = new Map<string, AbortController>()
   #records = new EventEmitter<Record<string, TaskRecord | undefined>>()
@@ -223,6 +226,7 @@ class ManagedTasks implements TaskManager {
     this.#pollIntervalMs = params.pollIntervalMs ?? 1_000
     this.#now = params.now ?? Date.now
     this.#recoverCallback = params.recover
+    this.#holdCallback = params.hold
     this.#ready = this.#initialise()
     this.#timer = setInterval(
       () => {
@@ -293,6 +297,7 @@ class ManagedTasks implements TaskManager {
   }
 
   async #expire(record: TaskRecord): Promise<boolean> {
+    if (this.#held.has(record.taskID)) return false
     if (record.ttlMs === null || this.#now() < Date.parse(record.createdAt) + record.ttlMs)
       return false
     await this.#store.delete(record.taskID)
@@ -302,12 +307,18 @@ class ManagedTasks implements TaskManager {
     return true
   }
 
-  async #visible(taskID: string, owner?: TaskOwner): Promise<TaskRecord> {
+  async #visible(
+    taskID: string,
+    owner?: TaskOwner,
+    options: { includeHeld?: boolean } = {},
+  ): Promise<TaskRecord> {
     await this.#ready
     const record = await this.#store.get(taskID)
     if (record === undefined) throw taskNotFound()
     if (await this.#expire(record)) throw taskNotFound()
-    if (this.#hidden.has(taskID) || !matchesOwner(record.owner, owner)) throw taskNotFound()
+    const isReachableHold = options.includeHeld === true && this.#held.has(taskID)
+    if ((this.#hidden.has(taskID) && !isReachableHold) || !matchesOwner(record.owner, owner))
+      throw taskNotFound()
     return record
   }
 
@@ -661,13 +672,14 @@ class ManagedTasks implements TaskManager {
   }
 
   async cancel(taskID: string, owner?: TaskOwner): Promise<void> {
-    await this.#visible(taskID, owner)
+    await this.#visible(taskID, owner, { includeHeld: true })
     const updated = await this.#mutate(
       taskID,
       (record) => (isTerminal(record) ? undefined : { status: 'cancelled' }),
       () => this.#abort(taskID, new Error('Task cancelled')),
     )
     if (updated === undefined) throw taskNotFound()
+    if (this.#held.delete(taskID)) this.#hidden.delete(taskID)
   }
 
   async recover(tools: ToolDefinitions): Promise<void> {
@@ -679,7 +691,13 @@ class ManagedTasks implements TaskManager {
       try {
         if (this.#disposed) return
         const record = await this.#store.get(taskID)
-        if (record === undefined || (await this.#expire(record))) continue
+        if (record === undefined) continue
+        if (await this.#holdCallback?.(record)) {
+          this.#held.add(taskID)
+          continue
+        }
+        this.#held.delete(taskID)
+        if (await this.#expire(record)) continue
         const tool = tools[record.toolName]
         if (tool === undefined || this.#recoverCallback === undefined) {
           await this.#failInterrupted(taskID)

@@ -47,6 +47,7 @@ export type TaskStore = {
   ): Promise<TaskRecord>
   delete(taskID: string): Promise<void>
   list(filter: { status: Array<TaskStatus> }): Promise<Array<TaskRecord>>
+  listUnreadableIDs?(): Promise<Array<string>>
 }
 
 export class TaskStoreConflictError extends Error {

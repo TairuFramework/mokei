@@ -5,6 +5,7 @@ import type { AuthorizeResult, DecisionFlowWiring } from '@mokei/decision-flow-s
 import { resultText } from './map-task.js'
 import type { RunTracing } from './tracing.js'
 import type { RunRecord } from './types.js'
+import { FLOW_RUN_META } from './unreadable.js'
 
 export type ChangeRun = (
   runID: string,
@@ -50,7 +51,7 @@ export function createLauncher(params: {
         const result = await params.client.callTool({
           name: record.request.toolName,
           arguments: record.request.arguments,
-          _meta: { ...authorized.grant(), 'dev.mokei/flow-run': runID },
+          _meta: { ...authorized.grant(), [FLOW_RUN_META]: runID },
           task: 'handle',
         })
         if (!isCreateTaskResult(result)) {

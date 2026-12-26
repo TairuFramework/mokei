@@ -8,6 +8,7 @@ export type StoredRow = { id: string; data: unknown }
 export type RecordReader<T> = {
   read(row: StoredRow): T
   readList(rows: Array<StoredRow>): Array<T>
+  unreadableIDs(rows: Array<StoredRow>): Array<string>
 }
 
 export type RecordReaderParams<T> = {
@@ -25,6 +26,9 @@ export function createRecordReader<T>(params: RecordReaderParams<T>): RecordRead
       const result = readJSONColumn(data, check)
       if (result.ok) return result.value
       throw toError(id, result.error)
+    },
+    unreadableIDs(rows) {
+      return rows.filter(({ data }) => !readJSONColumn(data, check).ok).map(({ id }) => id)
     },
     readList(rows) {
       return rows.flatMap(({ id, data }) => {

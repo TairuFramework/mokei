@@ -140,6 +140,20 @@ function createRunStoreAPI(db: Kysely<FlowRunTables>, adapter: Adapter): RunStor
       if (filter.limit != null) query = query.limit(Math.min(filter.limit, Number.MAX_SAFE_INTEGER))
       return reader.readList(await query.execute())
     },
+    async getIndex(runID) {
+      const row = await db
+        .selectFrom('flow_runs')
+        .select(['created_at', 'updated_at', 'trace_id', 'task_id'])
+        .where('run_id', '=', runID)
+        .executeTakeFirst()
+      if (row == null) return undefined
+      return {
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        ...(row.trace_id === null ? {} : { traceID: row.trace_id }),
+        ...(row.task_id === null ? {} : { taskID: row.task_id }),
+      }
+    },
     async listTraceIDs() {
       const rows = await db
         .selectFrom('flow_runs')

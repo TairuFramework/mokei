@@ -117,6 +117,10 @@ function createTaskStoreAPI(db: Kysely<FlowTaskTables>, adapter: Adapter): TaskS
         .execute()
       return reader.readList(rows)
     },
+    async listUnreadableIDs() {
+      const rows = await db.selectFrom('flow_tasks').select(['task_id as id', 'data']).execute()
+      return reader.unreadableIDs(rows)
+    },
     async delete(taskID) {
       await db.deleteFrom('flow_tasks').where('task_id', '=', taskID).execute()
     },

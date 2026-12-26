@@ -2,6 +2,13 @@ import type { RunRecord, RunState } from './types.js'
 
 export type { RunRecord } from './types.js'
 
+export type RunIndex = {
+  createdAt: number
+  updatedAt: number
+  traceID?: string
+  taskID?: string
+}
+
 export type RunStore = {
   create(record: RunRecord): Promise<void>
   get(runID: string): Promise<RunRecord | undefined>
@@ -17,6 +24,7 @@ export type RunStore = {
   }): Promise<Array<RunRecord>>
   delete(runID: string): Promise<void>
   listTraceIDs?(): Promise<Array<string>>
+  getIndex?(runID: string): Promise<RunIndex | undefined>
 }
 
 export type RunStoreConflictErrorParams = { message?: string }
