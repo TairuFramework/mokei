@@ -13,6 +13,7 @@ import type {
   ToolApprovalStrategy,
 } from '@mokei/session'
 import { type FlowDefinition, formatIssues } from '@sozai/flow-graph'
+import { readJSON } from '@sozai/json'
 
 import { FLOW_GRANT_META } from './call-meta.js'
 import { checkFlow, type FlowCheckResult } from './definition-checks.js'
@@ -29,6 +30,16 @@ import {
   markDecisionFlowContext,
   unmarkDecisionFlowContext,
 } from './tool-caller.js'
+
+function isToolArguments(value: unknown): value is Record<string, JSONValue> | null {
+  return typeof value === 'object' && !Array.isArray(value)
+}
+
+function readToolArguments(text: string): Record<string, JSONValue> | undefined {
+  if (text.trim() === '') return {}
+  const args = readJSON({ text, check: isToolArguments })
+  return args.ok ? (args.value ?? {}) : undefined
+}
 
 export type AddDecisionFlowParams = {
   key: string
@@ -259,14 +270,8 @@ export async function addDecisionFlow(
           return applyStrategy(strategy, request)
         }
 
-        let args: Record<string, JSONValue>
-        try {
-          const parsed: unknown = JSON.parse(request.toolCall.arguments)
-          if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false
-          args = parsed as Record<string, JSONValue>
-        } catch {
-          return false
-        }
+        const args = readToolArguments(request.toolCall.arguments)
+        if (args === undefined) return false
         const definition = flow ?? args.definition
         const authorised = await authorize({ toolName: toolName as string, arguments: args })
         if (!authorised.ok) return true

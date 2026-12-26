@@ -468,6 +468,36 @@ test.each(['auto', 'never', 'ask'] as const)(
   },
 )
 
+test.each(['', '  ', 'null'])(
+  'a flow called with %j as arguments runs without input',
+  async (raw) => {
+    const value = session()
+    const wiring = await addDecisionFlow(value, { key: 'flow', flows: [flow] })
+    wirings.push(wiring)
+    const toolCall = { ...request('flow:flow_support_triage', {}).toolCall, arguments: raw }
+    const events = await runAgentCall(value, toolCall, wiring.wrapApproval('auto'))
+    const completed = events.find((event) => event.type === 'tool-call-complete')
+    expect(completed).toMatchObject({ type: 'tool-call-complete' })
+    expect(completed?.type === 'tool-call-complete' && completed.result.isError).not.toBe(true)
+  },
+)
+
+test.each(['{"definition":', '[]', '"text"', '1'])(
+  'a flow called with %j as arguments is denied',
+  async (raw) => {
+    const value = session()
+    const wiring = await addDecisionFlow(value, { key: 'flow' })
+    wirings.push(wiring)
+    const strategy = vi.fn(async () => true)
+    const wrapped = wiring.wrapApproval(strategy) as (
+      request: ToolApprovalRequest,
+    ) => Promise<unknown>
+    const base = request('flow:run_flow', {})
+    expect(await wrapped({ ...base, toolCall: { ...base.toolCall, arguments: raw } })).toBe(false)
+    expect(strategy).not.toHaveBeenCalled()
+  },
+)
+
 test('function strategy sees flow plan once and other tools pass through unchanged', async () => {
   const value = session()
   value.contextHost.addLocalTool({

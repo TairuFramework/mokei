@@ -8,6 +8,7 @@ import { checkFlow } from './definition-checks.js'
 import { type ResumeDataV1, startRun, terminalResult } from './driver.js'
 import type { PredictorFactory } from './predictor.js'
 import { definitionResolution, type FlowRegistry } from './registry.js'
+import { isResumeData } from './resume-data.js'
 import { cancelSibling, type ToolCaller } from './tool-caller.js'
 
 const recoveryOnlyTool: ToolDefinitions[string] = {
@@ -53,6 +54,26 @@ function framesMatch(
   })
 }
 
+function isSibling(value: unknown): value is ResumeDataV1['siblings'][number] {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'tool' in value &&
+    typeof value.tool === 'string' &&
+    'taskId' in value &&
+    typeof value.taskId === 'string'
+  )
+}
+
+function readSiblings(data: unknown): ResumeDataV1['siblings'] {
+  if (typeof data !== 'object' || data === null || !('siblings' in data)) return []
+  return Array.isArray(data.siblings) ? data.siblings.filter((entry) => isSibling(entry)) : []
+}
+
+function hasVersion(data: unknown, version: number): boolean {
+  return typeof data === 'object' && data !== null && 'v' in data && data.v === version
+}
+
 export function createRecovery(params: {
   registry: FlowRegistry
   caller: ToolCaller
@@ -60,14 +81,8 @@ export function createRecovery(params: {
   elicitation: () => boolean
 }): NonNullable<TaskManagerParams['recover']> {
   return async (record, resume) => {
-    const data = record.resumeData as unknown as ResumeDataV1
-    const siblings = (Array.isArray(data?.siblings) ? data.siblings : []).filter(
-      (entry): entry is ResumeDataV1['siblings'][number] =>
-        typeof entry === 'object' &&
-        entry !== null &&
-        typeof entry.tool === 'string' &&
-        typeof entry.taskId === 'string',
-    )
+    const data: unknown = record.resumeData
+    const siblings = readSiblings(data)
     const cleanup = async () => {
       await Promise.all(
         siblings.map(async ({ tool, taskId }) => {
@@ -80,10 +95,13 @@ export function createRecovery(params: {
       )
     }
 
-    if (data?.v !== 1) {
+    if (!isResumeData(data)) {
+      const message = hasVersion(data, 1)
+        ? 'Flow resume data cannot be read'
+        : 'Unsupported flow resume data version'
       await resume(async () => {
         await cleanup()
-        throw new RPCError({ code: -32603, message: 'Unsupported flow resume data version' })
+        throw new RPCError({ code: -32603, message })
       })
       return
     }

@@ -392,6 +392,11 @@ describe('toolKind execute', () => {
   test.each([
     ['structured', { content: [], structuredContent: { value: 3 } }, { value: 3 }],
     ['JSON text', { content: [{ type: 'text', text: '{"value":3}' }] }, { value: 3 }],
+    [
+      'deeply nested text',
+      { content: [{ type: 'text', text: `${'['.repeat(5000)}${']'.repeat(5000)}` }] },
+      `${'['.repeat(5000)}${']'.repeat(5000)}`,
+    ],
     ['plain text', { content: [{ type: 'text', text: 'hello' }] }, 'hello'],
   ] as const)('maps %s without an output schema', async (_name, result, expected) => {
     const run = await graph({
