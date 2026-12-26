@@ -30,6 +30,7 @@ export function useRuns(filter?: RunListFilter) {
   const query = useMemo<
     ReconciledQuery<Map<string, FlowRunSnapshot>, FlowRunSnapshot | undefined>
   >(() => {
+    // kigu-allow unchecked-input: this component wrote the text from its own filter
     const params: RunListFilter = JSON.parse(filterKey)
     let visible: Set<string> | undefined
     const track = (runs: Map<string, FlowRunSnapshot>) => {
