@@ -56,6 +56,7 @@
   "devDependencies": {
     "@enkaku/transport": "catalog:",
     "@mokei/http-client": "workspace:^",
+    "@mokei/openai-provider": "workspace:^",
     "@opentelemetry/context-async-hooks": "catalog:",
     "@opentelemetry/sdk-metrics": "catalog:",
     "@opentelemetry/sdk-trace": "catalog:",

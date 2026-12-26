@@ -38,8 +38,6 @@ const usage = {
 const validateChunk = createLazyValidator({
   type: 'object',
   properties: {
-    id: text,
-    model: text,
     choices: {
       type: ['array', 'null'],
       items: {
@@ -77,7 +75,7 @@ const validateModels = createLazyValidator({
   type: 'object',
   properties: {
     data: {
-      type: 'array',
+      type: ['array', 'null'],
       items: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     },
   },
@@ -122,7 +120,7 @@ export function isResponse(value: unknown): value is ChatCompletionResponse {
   return validateResponse(value).issues === undefined
 }
 
-export function isModelList(value: unknown): value is { data: Array<Model> } {
+export function isModelList(value: unknown): value is { data: Array<Model> | null } {
   return validateModels(value).issues === undefined
 }
 

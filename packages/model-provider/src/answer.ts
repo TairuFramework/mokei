@@ -35,3 +35,35 @@ export function readStreamItem<T>(params: ReadStreamItemParams<T>): T | undefine
   if (result.ok) return result.value
   throw invalidAnswerError({ provider, cause: result.error })
 }
+
+const BLANK_LINE = ['\n\n', '\n\r\n', '\r\r']
+
+function afterLastBlankLine(text: string): string {
+  const ends = BLANK_LINE.map((separator) => {
+    const index = text.lastIndexOf(separator)
+    return index === -1 ? 0 : index + separator.length
+  })
+  return text.slice(Math.max(...ends))
+}
+
+function isCutEvent(text: string): boolean {
+  const lines = text.split(/[\r\n]+/)
+  return (
+    lines.some((line) => line.trim() !== '' && !line.startsWith(':')) &&
+    !lines.some((line) => /^data:\s*\S/.test(line))
+  )
+}
+
+export function completeEventStream(params: { provider: string }): TransformStream<string, string> {
+  let tail = ''
+  return new TransformStream({
+    transform(chunk, controller) {
+      tail = afterLastBlankLine(tail + chunk)
+      controller.enqueue(chunk)
+    },
+    flush(controller) {
+      if (isCutEvent(tail)) throw invalidAnswerError(params)
+      if (tail !== '') controller.enqueue('\n\n')
+    },
+  })
+}

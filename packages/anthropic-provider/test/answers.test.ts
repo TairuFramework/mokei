@@ -82,6 +82,20 @@ describe('Anthropic streams', () => {
     )
   })
 
+  test('a last event without a blank line after it is read', async () => {
+    const parts = await collect(
+      `${sse(text('a'))}event: message_delta\ndata: ${JSON.stringify(end)}`,
+    )
+    expect(parts).toMatchObject([{ text: 'a' }, { type: 'done', reason: 'end_turn' }])
+  })
+
+  test.each(['data: {"type":"content_block_delta","del', 'event: content_block_delta\n', 'ev'])(
+    'a body that ends with %j fails the stream',
+    async (ending) => {
+      await expect(collect(sse(text('a')) + ending)).rejects.toMatchObject(invalidAnswer)
+    },
+  )
+
   test('an error event without details becomes an error part', async () => {
     const parts = await collect(sse({ type: 'error', error: null }))
     expect(parts).toMatchObject([{ type: 'error', error: { message: 'error: unknown error' } }])

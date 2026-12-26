@@ -11,6 +11,7 @@ import {
 export {
   type CheckAnswerParams,
   checkAnswer,
+  completeEventStream,
   type InvalidAnswerErrorParams,
   invalidAnswerError,
   isStreamItemText,

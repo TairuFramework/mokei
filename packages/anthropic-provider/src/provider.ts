@@ -15,7 +15,8 @@ import { assertType } from '@sozai/schema'
 
 import { AnthropicClient, type AnthropicClientParams } from './client.js'
 import { type AnthropicConfiguration, validateConfiguration } from './config.js'
-import { readErrorObject, streamEventError } from './errors.js'
+import { readErrorObject } from './error-object.js'
+import { streamEventError } from './errors.js'
 import type {
   ContentBlock,
   Message,

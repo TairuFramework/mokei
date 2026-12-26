@@ -84,3 +84,16 @@ describe('Ollama answers', () => {
     await expect(client.chat({ model: 'm', messages: [] })).rejects.toMatchObject(invalidAnswer)
   })
 })
+
+describe('the end of an Ollama stream', () => {
+  test('a last line without a line break is read', async () => {
+    const parts = await collect(lines(said('a')) + JSON.stringify(done))
+    expect(parts.at(-1)).toMatchObject({ type: 'done', reason: 'stop' })
+  })
+
+  test('a cut last line fails the stream', async () => {
+    await expect(collect(`${lines(said('a'))}{"model":"m","mess`)).rejects.toMatchObject(
+      invalidAnswer,
+    )
+  })
+})

@@ -18,7 +18,7 @@ function sse(...events: Array<unknown>): string {
     .join('')
 }
 
-async function collect(body: string) {
+async function collect(body: BodyInit) {
   const provider = new OpenAIProvider({ client: createClient(body) })
   const parts = []
   for await (const part of await provider.streamChat({ model: 'm', messages })) parts.push(part)
@@ -89,6 +89,55 @@ describe('OpenAI streams', () => {
     expect(parts[0]).toMatchObject({ toolCalls: [{ name: 'find', arguments: '{"path":"a"}' }] })
   })
 
+  test.each(['', '\n', '\r\n'])(
+    'a last event that ends with %j and no blank line is read',
+    async (ending) => {
+      const last = `data: ${JSON.stringify(delta({ content: 'b' }, 'length'))}${ending}`
+      const parts = await collect(sse(delta({ content: 'a' })) + last)
+      expect(parts).toMatchObject([
+        { type: 'text-delta', text: 'a' },
+        { type: 'text-delta', text: 'b' },
+        { type: 'done', reason: 'length' },
+      ])
+    },
+  )
+
+  test.each(['data: {"choices":[{"del', 'data: ', 'da', 'event: message\n'])(
+    'a body that ends with %j fails the stream',
+    async (ending) => {
+      await expect(collect(sse(delta({ content: 'a' })) + ending)).rejects.toMatchObject(
+        invalidAnswer,
+      )
+    },
+  )
+
+  test.each([': keepalive', 'data: [DONE]', '\r\n'])(
+    'a body that ends with %j is complete',
+    async (ending) => {
+      const parts = await collect(sse(delta({ content: 'a' })) + ending)
+      expect(parts).toMatchObject([{ type: 'text-delta', text: 'a' }])
+    },
+  )
+
+  test('a stream that arrives byte by byte with CRLF line ends is complete', async () => {
+    const text = sse(delta({ content: 'a' }), delta({ content: 'b' }, 'stop'), '[DONE]')
+    const bytes = new TextEncoder().encode(text.replaceAll('\n', '\r\n'))
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte))
+        controller.close()
+      },
+    })
+    const parts = await collect(body)
+    expect(parts.map((part) => part.type)).toEqual(['text-delta', 'text-delta', 'done'])
+  })
+
+  test('a chunk ID or model that is not text is ignored', async () => {
+    const parts = await collect(sse({ ...delta({ content: 'a' }, 'stop'), id: 5, model: {} }))
+    expect(parts).toMatchObject([{ text: 'a' }, { type: 'done', reason: 'stop' }])
+    expect(parts[1]).toMatchObject({ responseID: undefined, responseModel: undefined })
+  })
+
   test('content that is a list of parts is reported as unsupported', async () => {
     const content = [{ type: 'thinking', thinking: [{ type: 'text', text: 'hm' }] }]
     const parts = await collect(sse(delta({ content }), delta({ content: 'Hi' }, 'stop')))
@@ -110,6 +159,23 @@ describe('OpenAI streams', () => {
 })
 
 describe('OpenAI answers', () => {
+  test('an error with status 200 keeps the message of the service', async () => {
+    const client = createClient('{"error":{"message":"No credits","code":402}}')
+    const error = { name: 'ProviderError', message: 'openai error: No credits', code: '402' }
+    await expect(client.listModels()).rejects.toMatchObject(error)
+    await expect(client.embeddings({ model: 'm', input: 'x' })).rejects.toMatchObject(error)
+    await expect(client.chat({ model: 'm', messages: [] })).rejects.toMatchObject(error)
+  })
+
+  test.each(['""', '{}', 'null'])('an empty error field %s is ignored', async (error) => {
+    const client = createClient(`{"data":[{"id":"m"}],"error":${error}}`)
+    expect(await client.listModels()).toEqual([{ id: 'm' }])
+  })
+
+  test('a list of models that is null is empty', async () => {
+    expect(await createClient('{"object":"list","data":null}').listModels()).toEqual([])
+  })
+
   test('a list of models needs only their IDs', async () => {
     const client = createClient(JSON.stringify({ data: [{ id: 'm', created: null }] }))
     expect(await client.listModels()).toEqual([{ id: 'm', created: null }])
@@ -117,7 +183,7 @@ describe('OpenAI answers', () => {
 
   test.each([
     ['is not JSON', '<html>private</html>'],
-    ['has no list', JSON.stringify({ object: 'list', data: null })],
+    ['has no list', JSON.stringify({ object: 'list' })],
     ['has items of another shape', JSON.stringify({ data: ['private'] })],
   ])('an answer that %s is refused', async (_label, body) => {
     await expect(createClient(body).listModels()).rejects.toMatchObject(invalidAnswer)

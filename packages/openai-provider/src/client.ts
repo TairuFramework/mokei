@@ -4,7 +4,12 @@ import type {
   SingleReplyRequest,
   StreamReplyRequest,
 } from '@mokei/model-provider'
-import { checkAnswer, mapStreamErrors, readStreamItem } from '@mokei/model-provider'
+import {
+  checkAnswer,
+  completeEventStream,
+  mapStreamErrors,
+  readStreamItem,
+} from '@mokei/model-provider'
 import { type EventSourceMessage, EventSourceParserStream } from 'eventsource-parser/stream'
 import ky, { type KyInstance, type ResponsePromise, type RetryOptions } from 'ky'
 
@@ -16,6 +21,7 @@ import {
   isResponse,
 } from './answers.js'
 import { DEFAULT_BASE_URL, DEFAULT_TIMEOUT, type OpenAIConfiguration } from './config.js'
+import { answerError } from './error-object.js'
 import { PROVIDER_NAME, toOpenAIError } from './errors.js'
 import type {
   ChatCompletionChunk,
@@ -59,6 +65,7 @@ function toResponseStream(response: ResponsePromise): Promise<ReadableStream<Cha
     }
     return mapStreamErrors(res.body, toOpenAIError)
       .pipeThrough(new TextDecoderStream())
+      .pipeThrough(completeEventStream({ provider: PROVIDER_NAME }))
       .pipeThrough(new EventSourceParserStream())
       .pipeThrough(
         new TransformStream<EventSourceMessage, ChatCompletionChunk>({
@@ -77,9 +84,14 @@ function toResponseStream(response: ResponsePromise): Promise<ReadableStream<Cha
   }, rethrow)
 }
 
-async function readResponse(response: ResponsePromise): Promise<ChatCompletionResponse> {
+async function readResponse<T>(
+  response: ResponsePromise,
+  check: (value: unknown) => value is T,
+): Promise<T> {
   const value: unknown = await response.json<unknown>().catch(rethrow)
-  return checkAnswer({ provider: PROVIDER_NAME, value, check: isResponse })
+  const error = answerError(value)
+  if (error !== undefined) throw error
+  return checkAnswer({ provider: PROVIDER_NAME, value, check })
 }
 
 export type ListModelParams = RequestParams
@@ -151,21 +163,18 @@ export class OpenAIClient {
   }
 
   async listModels(params: ListModelParams = {}): Promise<Array<Model>> {
-    const value: unknown = await this.#api
-      .get('models', { signal: params.signal, retry: IDEMPOTENT_RETRY })
-      .json<unknown>()
-      .catch(rethrow)
-    return checkAnswer({ provider: PROVIDER_NAME, value, check: isModelList }).data
+    const request = this.#api.get('models', { signal: params.signal, retry: IDEMPOTENT_RETRY })
+    const answer = await readResponse(request, isModelList)
+    return answer.data ?? []
   }
 
   async embeddings(params: EmbeddingsParams): Promise<Array<Embedding>> {
     const { signal, ...request } = params
-    const value: unknown = await this.#api
-      .post('embeddings', { json: request, signal, retry: IDEMPOTENT_RETRY })
-      .json<unknown>()
-      .catch(rethrow)
-    const check = params.encoding_format === 'base64' ? isBase64EmbeddingList : isEmbeddingList
-    return checkAnswer({ provider: PROVIDER_NAME, value, check }).data
+    const answer = await readResponse(
+      this.#api.post('embeddings', { json: request, signal, retry: IDEMPOTENT_RETRY }),
+      params.encoding_format === 'base64' ? isBase64EmbeddingList : isEmbeddingList,
+    )
+    return answer.data
   }
 
   chat(params: ChatParams & { stream?: false }): SingleReplyRequest<ChatCompletionResponse>
@@ -192,7 +201,7 @@ export class OpenAIClient {
         ? AbortSignal.any([params.signal, controller.signal])
         : controller.signal,
     })
-    const response = params.stream ? toResponseStream(request) : readResponse(request)
+    const response = params.stream ? toResponseStream(request) : readResponse(request, isResponse)
     return Object.assign(response, { abort: () => controller.abort(), signal: controller.signal })
   }
 }

@@ -161,6 +161,7 @@ function isToolArguments(value: unknown): value is Record<string, unknown> | nul
 }
 
 function parseToolArguments(text: string): Record<string, unknown> | undefined {
+  if (text.trim() === '') return undefined
   const args = readJSON({ text, check: isToolArguments })
   if (args.ok) return args.value ?? undefined
   throw args.error.data.problem === 'syntax'

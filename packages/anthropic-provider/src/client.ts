@@ -1,5 +1,6 @@
 import {
   checkAnswer,
+  completeEventStream,
   mapStreamErrors,
   type RequestParams,
   readStreamItem,
@@ -39,6 +40,7 @@ function toResponseStream(response: ResponsePromise): Promise<ReadableStream<Str
     }
     return mapStreamErrors(res.body, toAnthropicError)
       .pipeThrough(new TextDecoderStream())
+      .pipeThrough(completeEventStream({ provider: PROVIDER_NAME }))
       .pipeThrough(new EventSourceParserStream())
       .pipeThrough(
         new TransformStream<EventSourceMessage, StreamEvent>({

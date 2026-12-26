@@ -210,8 +210,8 @@ export class OpenAIProvider implements ModelProvider<OpenAITypes> {
                 raw: part,
               })
             }
-            if (part.id) responseID = part.id
-            if (part.model) responseModel = part.model
+            if (typeof part.id === 'string' && part.id !== '') responseID = part.id
+            if (typeof part.model === 'string' && part.model !== '') responseModel = part.model
             if (part.choices?.[0]?.finish_reason) {
               finishReason = part.choices[0].finish_reason
             }

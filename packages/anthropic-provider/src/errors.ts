@@ -6,6 +6,8 @@ import {
   toProviderError,
 } from '@mokei/model-provider'
 
+import { readErrorObject } from './error-object.js'
+
 export const PROVIDER_NAME = 'anthropic'
 
 export type AnthropicErrorObject = { type?: string; message?: string }
@@ -22,17 +24,6 @@ const KIND_BY_TYPE = new Map<string | undefined, ProviderErrorKind>(
     timeout_error: 'timeout',
   } as const),
 )
-
-export function readErrorObject(data: unknown): AnthropicErrorObject | undefined {
-  if (typeof data !== 'object' || data == null) return undefined
-  const error = (data as { error?: unknown }).error
-  if (typeof error !== 'object' || error == null) return undefined
-  const { type, message } = error as Record<string, unknown>
-  return {
-    type: typeof type === 'string' ? type : undefined,
-    message: typeof message === 'string' ? message : undefined,
-  }
-}
 
 export function readErrorBody(data: unknown): ErrorBodyFields {
   if (typeof data === 'string') return { message: data }
