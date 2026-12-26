@@ -177,6 +177,9 @@ export function parseAlerterResult(request: AskRequest, result: RunResult): AskR
   switch (output?.activationType) {
     case 'timeout':
       return { status: 'timeout' }
+    case 'closed':
+    case 'contentsClicked':
+      return { status: 'dismissed' }
     case 'replied':
       return { status: 'answered', value }
     case 'actionClicked': {
@@ -190,10 +193,10 @@ export function parseAlerterResult(request: AskRequest, result: RunResult): AskR
           return { status: 'answered', value: choice.value }
         }
       }
-      return { status: 'dismissed' }
+      throw new Error('alerter reported an unknown action')
     }
     default:
-      return { status: 'dismissed' }
+      throw new Error('alerter printed output that cannot be read as an answer')
   }
 }
 
