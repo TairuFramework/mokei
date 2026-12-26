@@ -948,6 +948,37 @@ describe('AgentSession', () => {
         await session.dispose()
       })
 
+      test.each([
+        ['{"path": "private', 'Tool call arguments are not valid JSON'],
+        ['["private"]', 'Tool call arguments must be a JSON object'],
+      ])('tool arguments %s are reported to the model', async (args, message) => {
+        const name = 'mock:read'
+        const toolCall = { id: 'call-1', name, arguments: args, raw: { id: 'call-1', name } }
+        const provider = createMockProvider([{ toolCalls: [toolCall] }, { text: 'Corrected.' }])
+        const session = await createMockSessionWithTools(
+          [{ name: 'read', description: 'Read', result: { content: [] } }],
+          { test: provider },
+        )
+        const agent = new AgentSession({
+          session,
+          provider,
+          model: 'test-model',
+          toolApproval: 'auto',
+        })
+
+        const result = await agent.run({ prompt: 'Read it' })
+
+        expect(result).toMatchObject({ finishReason: 'complete', text: 'Corrected.' })
+        expect(vi.mocked(provider.streamChat).mock.calls[1]?.[0].messages).toContainEqual({
+          source: 'client',
+          role: 'tool',
+          toolCallID: 'call-1',
+          toolCallName: name,
+          text: JSON.stringify({ error: message }),
+        })
+        await session.dispose()
+      })
+
       test('captures a hallucinated tool name and feeds available tools back', async () => {
         const toolCall: FunctionToolCall<MockToolCall> = {
           id: 'call-1',

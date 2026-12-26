@@ -4,12 +4,19 @@ import type {
   SingleReplyRequest,
   StreamReplyRequest,
 } from '@mokei/model-provider'
-import { mapStreamErrors } from '@mokei/model-provider'
+import { checkAnswer, mapStreamErrors, readStreamItem } from '@mokei/model-provider'
 import { type EventSourceMessage, EventSourceParserStream } from 'eventsource-parser/stream'
 import ky, { type KyInstance, type ResponsePromise, type RetryOptions } from 'ky'
 
+import {
+  isBase64EmbeddingList,
+  isChunk,
+  isEmbeddingList,
+  isModelList,
+  isResponse,
+} from './answers.js'
 import { DEFAULT_BASE_URL, DEFAULT_TIMEOUT, type OpenAIConfiguration } from './config.js'
-import { toOpenAIError } from './errors.js'
+import { PROVIDER_NAME, toOpenAIError } from './errors.js'
 import type {
   ChatCompletionChunk,
   ChatCompletionResponse,
@@ -45,7 +52,7 @@ function rethrow(error: unknown): never {
   throw toOpenAIError(error)
 }
 
-function toResponseStream<T>(response: ResponsePromise<T>): Promise<ReadableStream<T>> {
+function toResponseStream(response: ResponsePromise): Promise<ReadableStream<ChatCompletionChunk>> {
   return response.then((res) => {
     if (res.body == null) {
       throw new Error('No response body')
@@ -54,16 +61,25 @@ function toResponseStream<T>(response: ResponsePromise<T>): Promise<ReadableStre
       .pipeThrough(new TextDecoderStream())
       .pipeThrough(new EventSourceParserStream())
       .pipeThrough(
-        new TransformStream<EventSourceMessage, T>({
+        new TransformStream<EventSourceMessage, ChatCompletionChunk>({
           transform(message, controller) {
-            const parsed = parseEventData(message.data)
-            if (parsed !== undefined) {
-              controller.enqueue(parsed as T)
+            const chunk = readStreamItem({
+              provider: PROVIDER_NAME,
+              text: message.data,
+              check: isChunk,
+            })
+            if (chunk !== undefined) {
+              controller.enqueue(chunk)
             }
           },
         }),
       )
   }, rethrow)
+}
+
+async function readResponse(response: ResponsePromise): Promise<ChatCompletionResponse> {
+  const value: unknown = await response.json<unknown>().catch(rethrow)
+  return checkAnswer({ provider: PROVIDER_NAME, value, check: isResponse })
 }
 
 export type ListModelParams = RequestParams
@@ -135,54 +151,48 @@ export class OpenAIClient {
   }
 
   async listModels(params: ListModelParams = {}): Promise<Array<Model>> {
-    const res = await this.#api
-      .get<{ data: Array<Model> }>('models', { signal: params.signal, retry: IDEMPOTENT_RETRY })
-      .json()
+    const value: unknown = await this.#api
+      .get('models', { signal: params.signal, retry: IDEMPOTENT_RETRY })
+      .json<unknown>()
       .catch(rethrow)
-    return res.data
+    return checkAnswer({ provider: PROVIDER_NAME, value, check: isModelList }).data
   }
 
   async embeddings(params: EmbeddingsParams): Promise<Array<Embedding>> {
     const { signal, ...request } = params
-    const res = await this.#api
-      .post<{ data: Array<Embedding> }>('embeddings', {
-        json: request,
-        signal,
-        retry: IDEMPOTENT_RETRY,
-      })
-      .json()
+    const value: unknown = await this.#api
+      .post('embeddings', { json: request, signal, retry: IDEMPOTENT_RETRY })
+      .json<unknown>()
       .catch(rethrow)
-    return res.data
+    const check = params.encoding_format === 'base64' ? isBase64EmbeddingList : isEmbeddingList
+    return checkAnswer({ provider: PROVIDER_NAME, value, check }).data
   }
 
   chat(params: ChatParams & { stream?: false }): SingleReplyRequest<ChatCompletionResponse>
   chat(params: ChatParams & { stream: true }): StreamReplyRequest<ChatCompletionChunk>
   chat(params: ChatParams): AnyReplyRequest<ChatCompletionResponse | ChatCompletionChunk> {
     const controller = new AbortController()
-    const request = this.#api.post<ChatCompletionResponse | ChatCompletionChunk>(
-      'chat/completions',
-      {
-        json: {
-          temperature: params.temperature,
-          top_p: params.top_p,
-          n: params.n,
-          max_tokens: params.max_tokens,
-          presence_penalty: params.presence_penalty,
-          frequency_penalty: params.frequency_penalty,
-          ...params.providerOptions,
-          model: params.model,
-          messages: params.messages,
-          stream: params.stream,
-          stream_options: { include_usage: true },
-          tools: params.tools,
-          response_format: params.response_format,
-        },
-        signal: params.signal
-          ? AbortSignal.any([params.signal, controller.signal])
-          : controller.signal,
+    const request = this.#api.post('chat/completions', {
+      json: {
+        temperature: params.temperature,
+        top_p: params.top_p,
+        n: params.n,
+        max_tokens: params.max_tokens,
+        presence_penalty: params.presence_penalty,
+        frequency_penalty: params.frequency_penalty,
+        ...params.providerOptions,
+        model: params.model,
+        messages: params.messages,
+        stream: params.stream,
+        stream_options: { include_usage: true },
+        tools: params.tools,
+        response_format: params.response_format,
       },
-    )
-    const response = params.stream ? toResponseStream(request) : request.json().catch(rethrow)
+      signal: params.signal
+        ? AbortSignal.any([params.signal, controller.signal])
+        : controller.signal,
+    })
+    const response = params.stream ? toResponseStream(request) : readResponse(request)
     return Object.assign(response, { abort: () => controller.abort(), signal: controller.signal })
   }
 }

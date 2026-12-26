@@ -103,26 +103,26 @@ export class OllamaProvider implements ModelProvider<OllamaTypes> {
               controller.enqueue({ type: 'error', error, raw: part })
               return
             }
-            if (part.message.content != null && part.message.content !== '') {
-              controller.enqueue({ type: 'text-delta', text: part.message.content, raw: part })
+            if (part.message?.content != null && part.message?.content !== '') {
+              controller.enqueue({ type: 'text-delta', text: part.message?.content, raw: part })
             }
-            if (part.message.thinking != null && part.message.thinking !== '') {
+            if (part.message?.thinking != null && part.message?.thinking !== '') {
               controller.enqueue({
                 type: 'reasoning-delta',
-                reasoning: part.message.thinking,
+                reasoning: part.message?.thinking,
                 raw: part,
               })
             }
-            if (part.message.tool_calls != null) {
+            if (part.message?.tool_calls != null) {
               controller.enqueue({
                 type: 'tool-call',
-                toolCalls: part.message.tool_calls.map((call) => {
+                toolCalls: part.message?.tool_calls.map((call) => {
                   return {
                     name: call.function.name,
                     arguments:
                       typeof call.function.arguments === 'string'
                         ? call.function.arguments
-                        : JSON.stringify(call.function.arguments),
+                        : JSON.stringify(call.function.arguments ?? {}),
                     id: globalThis.crypto.randomUUID(),
                     raw: call,
                   }
@@ -133,10 +133,10 @@ export class OllamaProvider implements ModelProvider<OllamaTypes> {
             if (part.done) {
               controller.enqueue({
                 type: 'done',
-                reason: part.done_reason,
+                reason: part.done_reason ?? undefined,
                 inputTokens: part.prompt_eval_count ?? 0,
                 outputTokens: part.eval_count ?? 0,
-                responseModel: part.model,
+                responseModel: part.model ?? undefined,
               })
             }
           },

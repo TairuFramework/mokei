@@ -179,8 +179,13 @@ export class OpenAIProvider implements ModelProvider<OpenAITypes> {
               return
             }
             const delta = part.choices?.[0]?.delta
-            if (delta?.content) {
-              controller.enqueue({ type: 'text-delta', text: delta.content, raw: part })
+            const content: unknown = delta?.content
+            if (typeof content === 'string') {
+              if (content !== '') {
+                controller.enqueue({ type: 'text-delta', text: content, raw: part })
+              }
+            } else if (content != null) {
+              controller.enqueue({ type: 'unsupported', raw: part })
             }
             const reasoning = delta?.reasoning_content ?? delta?.reasoning
             if (reasoning) {
@@ -191,8 +196,8 @@ export class OpenAIProvider implements ModelProvider<OpenAITypes> {
                 type: 'tool-call',
                 toolCalls: delta.tool_calls.map((call: ToolCall) => {
                   return {
-                    name: call.function.name,
-                    arguments: call.function.arguments,
+                    name: call.function?.name ?? '',
+                    arguments: call.function?.arguments ?? '',
                     id: call.id,
                     raw: call,
                   }
@@ -218,8 +223,9 @@ export class OpenAIProvider implements ModelProvider<OpenAITypes> {
               outputTokens: usage?.completion_tokens ?? 0,
               responseID,
               responseModel,
-              cacheReadInputTokens: usage?.prompt_tokens_details?.cached_tokens,
-              reasoningOutputTokens: usage?.completion_tokens_details?.reasoning_tokens,
+              cacheReadInputTokens: usage?.prompt_tokens_details?.cached_tokens ?? undefined,
+              reasoningOutputTokens:
+                usage?.completion_tokens_details?.reasoning_tokens ?? undefined,
             })
           },
         }),

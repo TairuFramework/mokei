@@ -1,14 +1,21 @@
-import { mapStreamErrors, type RequestParams, type StreamReplyRequest } from '@mokei/model-provider'
+import {
+  checkAnswer,
+  mapStreamErrors,
+  type RequestParams,
+  readStreamItem,
+  type StreamReplyRequest,
+} from '@mokei/model-provider'
 import { type EventSourceMessage, EventSourceParserStream } from 'eventsource-parser/stream'
 import ky, { type KyInstance, type ResponsePromise, type RetryOptions } from 'ky'
 
+import { isModelList, isStreamEvent } from './answers.js'
 import {
   type AnthropicConfiguration,
   DEFAULT_ANTHROPIC_VERSION,
   DEFAULT_BASE_URL,
   DEFAULT_TIMEOUT,
 } from './config.js'
-import { toAnthropicError } from './errors.js'
+import { PROVIDER_NAME, toAnthropicError } from './errors.js'
 import type { Message, Model, StreamEvent, Tool } from './types.js'
 
 export const IDEMPOTENT_RETRY: RetryOptions = {
@@ -25,7 +32,7 @@ function rethrow(error: unknown): never {
   throw toAnthropicError(error)
 }
 
-function toResponseStream<T>(response: ResponsePromise<T>): Promise<ReadableStream<T>> {
+function toResponseStream(response: ResponsePromise): Promise<ReadableStream<StreamEvent>> {
   return response.then((res) => {
     if (res.body == null) {
       throw new Error('No response body')
@@ -34,12 +41,15 @@ function toResponseStream<T>(response: ResponsePromise<T>): Promise<ReadableStre
       .pipeThrough(new TextDecoderStream())
       .pipeThrough(new EventSourceParserStream())
       .pipeThrough(
-        new TransformStream<EventSourceMessage, T>({
+        new TransformStream<EventSourceMessage, StreamEvent>({
           transform(message, controller) {
-            if (message.data?.trim()) {
-              try {
-                controller.enqueue(JSON.parse(message.data.trim()))
-              } catch {}
+            const event = readStreamItem({
+              provider: PROVIDER_NAME,
+              text: message.data,
+              check: isStreamEvent,
+            })
+            if (event !== undefined) {
+              controller.enqueue(event)
             }
           },
         }),
@@ -113,7 +123,7 @@ export class AnthropicClient {
   }
 
   async listModels(params: ListModelParams = {}): Promise<ListModelResult> {
-    return await this.#api
+    const value: unknown = await this.#api
       .get('models', {
         searchParams: {
           ...(params.afterID == null ? {} : { after_id: params.afterID }),
@@ -122,8 +132,9 @@ export class AnthropicClient {
         signal: params.signal,
         retry: IDEMPOTENT_RETRY,
       })
-      .json<ListModelResult>()
+      .json<unknown>()
       .catch(rethrow)
+    return checkAnswer({ provider: PROVIDER_NAME, value, check: isModelList })
   }
 
   messages(params: MessagesParams & { stream: true }): StreamReplyRequest<StreamEvent>
@@ -139,7 +150,7 @@ export class AnthropicClient {
       tool_choice,
       ...samplingRest
     } = params
-    const request = this.#api.post<StreamEvent>('messages', {
+    const request = this.#api.post('messages', {
       json: {
         ...samplingRest,
         ...providerOptions,

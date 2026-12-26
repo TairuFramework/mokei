@@ -72,6 +72,15 @@ function notRegistered(model: string): ProviderError {
   })
 }
 
+function parseToolParams(text: string): unknown {
+  try {
+    const params: unknown = JSON.parse(text)
+    return params
+  } catch {
+    return {}
+  }
+}
+
 export class LlamaProvider extends Disposer implements ModelProvider<LlamaTypes> {
   static fromConfig(config: LlamaConfiguration): LlamaProvider {
     assertType(validateConfiguration, config)
@@ -515,7 +524,7 @@ export class LlamaProvider extends Disposer implements ModelProvider<LlamaTypes>
             response.push({
               type: 'functionCall',
               name: tc.name,
-              params: JSON.parse(tc.arguments),
+              params: parseToolParams(tc.arguments),
             })
           }
         }

@@ -19,8 +19,13 @@ function errorObject(data: unknown): OpenAIErrorObject | string | undefined {
   if (typeof data !== 'object' || data == null) return undefined
   const error = (data as { error?: unknown }).error
   if (typeof error === 'string') return error
-  if (typeof error === 'object' && error != null) return error as OpenAIErrorObject
-  return undefined
+  if (typeof error !== 'object' || error == null) return undefined
+  const { message, type, code } = error as Record<string, unknown>
+  return {
+    message: typeof message === 'string' ? message : undefined,
+    type: typeof type === 'string' ? type : undefined,
+    code: typeof code === 'string' || typeof code === 'number' ? code : undefined,
+  }
 }
 
 function codeOf(error: OpenAIErrorObject): string | undefined {

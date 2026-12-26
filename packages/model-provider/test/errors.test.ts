@@ -214,3 +214,18 @@ describe('toProviderError', () => {
     expect(toProviderError({ provider: 'p', error: other })).toBe(other)
   })
 })
+
+describe('invalid answers', () => {
+  test('an answer that is not JSON is not retried and keeps its text out of the error', () => {
+    const error = toProviderError({
+      provider: 'openai',
+      error: new SyntaxError('Unexpected token, "private" is not valid JSON'),
+    })
+    expect(error).toMatchObject({
+      message: 'openai sent an invalid answer',
+      kind: 'unknown',
+      retryable: false,
+    })
+    expect((error as ProviderError).cause).toBeUndefined()
+  })
+})

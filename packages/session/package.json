@@ -50,7 +50,8 @@
     "@sozai/async": "catalog:",
     "@sozai/error": "catalog:",
     "@sozai/event": "catalog:",
-    "@sozai/generator": "catalog:"
+    "@sozai/generator": "catalog:",
+    "@sozai/json": "catalog:"
   },
   "devDependencies": {
     "@enkaku/transport": "catalog:",

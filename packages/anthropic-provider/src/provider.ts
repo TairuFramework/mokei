@@ -15,7 +15,7 @@ import { assertType } from '@sozai/schema'
 
 import { AnthropicClient, type AnthropicClientParams } from './client.js'
 import { type AnthropicConfiguration, validateConfiguration } from './config.js'
-import { streamEventError } from './errors.js'
+import { readErrorObject, streamEventError } from './errors.js'
 import type {
   ContentBlock,
   Message,
@@ -26,6 +26,17 @@ import type {
   ToolResultBlock,
   ToolUseBlock,
 } from './types.js'
+
+function parseToolInput(text: string): Record<string, unknown> {
+  try {
+    const input: unknown = JSON.parse(text)
+    return typeof input === 'object' && input !== null && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
 
 export type AnthropicTypes = {
   Message: Message
@@ -73,7 +84,13 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
     for (;;) {
       const page = await this.#client.listModels({ signal: params?.signal, afterID, limit: 1000 })
       models.push(...page.data)
-      if (!page.has_more || page.data.length === 0 || page.last_id === afterID) break
+      if (
+        !page.has_more ||
+        page.data.length === 0 ||
+        page.last_id == null ||
+        page.last_id === afterID
+      )
+        break
       afterID = page.last_id
     }
     return models.map((model) => ({ id: model.id, raw: model }))
@@ -168,7 +185,7 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
             type: 'tool_use',
             id: tc.id,
             name: tc.name,
-            input: JSON.parse(tc.arguments || '{}'),
+            input: parseToolInput(tc.arguments),
           })
         }
         messages.push({ role: 'assistant', content })
@@ -219,16 +236,17 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
           transform(event, controller) {
             switch (event.type) {
               case 'message_start':
-                inputTokens = event.message.usage.input_tokens
-                responseID = event.message.id
-                responseModel = event.message.model
-                cacheReadInputTokens = event.message.usage.cache_read_input_tokens
-                cacheWriteInputTokens = event.message.usage.cache_creation_input_tokens
+                inputTokens = event.message?.usage?.input_tokens ?? 0
+                responseID = event.message?.id ?? undefined
+                responseModel = event.message?.model ?? undefined
+                cacheReadInputTokens = event.message?.usage?.cache_read_input_tokens ?? undefined
+                cacheWriteInputTokens =
+                  event.message?.usage?.cache_creation_input_tokens ?? undefined
                 break
 
               case 'content_block_start':
                 if (event.content_block.type === 'tool_use') {
-                  currentToolUse = event.content_block as ToolUseBlock
+                  currentToolUse = event.content_block
                   currentToolJson = ''
                 }
                 break
@@ -253,14 +271,6 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
 
               case 'content_block_stop':
                 if (currentToolUse != null) {
-                  let parsedInput: Record<string, unknown> = {}
-                  if (currentToolJson) {
-                    try {
-                      parsedInput = JSON.parse(currentToolJson) as Record<string, unknown>
-                    } catch {
-                      parsedInput = {}
-                    }
-                  }
                   controller.enqueue({
                     type: 'tool-call',
                     toolCalls: [
@@ -271,7 +281,7 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
                         raw: {
                           id: currentToolUse.id,
                           name: currentToolUse.name,
-                          input: parsedInput,
+                          input: parseToolInput(currentToolJson),
                         },
                       },
                     ],
@@ -285,9 +295,9 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
               case 'message_delta':
                 controller.enqueue({
                   type: 'done',
-                  reason: event.delta.stop_reason,
+                  reason: event.delta?.stop_reason ?? undefined,
                   inputTokens,
-                  outputTokens: event.usage.output_tokens,
+                  outputTokens: event.usage?.output_tokens ?? 0,
                   responseID,
                   responseModel,
                   cacheReadInputTokens,
@@ -299,7 +309,7 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
               case 'error':
                 controller.enqueue({
                   type: 'error',
-                  error: streamEventError(event.error, event),
+                  error: streamEventError(readErrorObject(event) ?? {}, event),
                   raw: event,
                 })
                 break

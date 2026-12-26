@@ -260,6 +260,13 @@ export function toProviderError(params: ToProviderErrorParams): unknown {
       cause: error,
     })
   }
+  if (error.name === 'SyntaxError') {
+    return new ProviderError({
+      message: `${provider} sent an invalid answer`,
+      kind: 'unknown',
+      provider,
+    })
+  }
   if (error.name === 'NetworkError') {
     return new ProviderError({
       message: `${provider} connection failed: ${error.message}`,
