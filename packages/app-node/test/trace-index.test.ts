@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import type { HozonDB } from '@hozon/db'
 import type { TraceSummary, TracesListParams } from '@mokei/host-protocol'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -60,6 +64,27 @@ test('preserves JSON-looking string attributes through get and list', async () =
   await store.upsert([trace])
   expect(await store.get('trace')).toEqual(trace)
   expect((await store.list({ limit: 10 })).traces).toEqual([trace])
+})
+
+test.each([
+  ['cut text', '{"label":"x'],
+  ['a label that is not text', '{"label":1}'],
+])('reads a trace whose attributes hold %s without attributes', async (_name, attributes) => {
+  const directory = await mkdtemp(join(tmpdir(), 'mokei-trace-index-'))
+  const path = join(directory, 'mokei.db')
+  const database = await openMokeiDatabase({ path })
+  try {
+    const traces = await getTraceIndexStore(database)
+    await traces.upsert([summary('one', { attributes: { label: 'x' } }), summary('two')])
+    const raw = new DatabaseSync(path)
+    raw.prepare('UPDATE mokei_traces SET attributes = ? WHERE trace_id = ?').run(attributes, 'one')
+    raw.close()
+    expect(await traces.get('one')).toEqual(summary('one'))
+    expect((await traces.list({ limit: 10 })).traces).toHaveLength(2)
+  } finally {
+    await database.close()
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 test('replaces rows only for a higher revision, including duplicates in a batch', async () => {
