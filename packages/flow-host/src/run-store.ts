@@ -16,6 +16,7 @@ export type RunStore = {
     updatedBefore?: number
   }): Promise<Array<RunRecord>>
   delete(runID: string): Promise<void>
+  listTraceIDs?(): Promise<Array<string>>
 }
 
 export type RunStoreConflictErrorParams = { message?: string }
@@ -24,6 +25,15 @@ export class RunStoreConflictError extends Error {
   constructor(params: RunStoreConflictErrorParams = {}) {
     super(params.message ?? 'Run store revision conflict')
     this.name = 'RunStoreConflictError'
+  }
+}
+
+export type RunRecordUnreadableErrorParams = { runID: string; cause?: unknown }
+
+export class RunRecordUnreadableError extends Error {
+  constructor(params: RunRecordUnreadableErrorParams) {
+    super(`Stored run cannot be read: ${params.runID}`, { cause: params.cause })
+    this.name = 'RunRecordUnreadableError'
   }
 }
 

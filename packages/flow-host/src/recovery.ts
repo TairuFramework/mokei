@@ -1,4 +1,4 @@
-import type { TaskStore } from '@mokei/context-server'
+import { TaskRecordUnreadableError, type TaskStore } from '@mokei/context-server'
 import { getMokeiLogger } from '@mokei/logger'
 
 import { isAllowed } from './approval.js'
@@ -6,6 +6,15 @@ import type { ChangeRun } from './launch.js'
 import { approvalItem, interruptedError } from './run-helpers.js'
 import type { RunStore } from './run-store.js'
 import type { InboxItem, RunRecord } from './types.js'
+
+async function isUnreadableTask(taskStore: TaskStore, taskID: string): Promise<boolean> {
+  try {
+    await taskStore.get(taskID)
+    return false
+  } catch (error) {
+    return error instanceof TaskRecordUnreadableError
+  }
+}
 
 export async function recoverRuns(params: {
   withRun<T>(runID: string, work: () => T): T
@@ -52,6 +61,12 @@ export async function recoverRuns(params: {
           })
         }
         if (run.taskID === undefined) return
+        if (await isUnreadableTask(params.taskStore, run.taskID)) {
+          logger.error('Run {runID} stays as it is: its stored task cannot be read', {
+            runID: run.runID,
+          })
+          return
+        }
         if (run.cancelRequested) await params.cancelTask(run.runID, run.taskID)
         else initial.push(params.watch(run.runID, run.taskID))
       } catch (error) {

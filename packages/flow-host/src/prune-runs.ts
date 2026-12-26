@@ -5,6 +5,12 @@ import { getReporter } from '@sozai/log'
 import type { RunStore } from './run-store.js'
 import type { TraceStore } from './trace-store.js'
 
+async function listRunTraceIDs(runStore: RunStore): Promise<Array<string>> {
+  if (runStore.listTraceIDs !== undefined) return runStore.listTraceIDs()
+  const runs = await runStore.list({})
+  return runs.flatMap((run) => (run.traceID === undefined ? [] : [run.traceID]))
+}
+
 export async function pruneRuns(params: {
   runStore: RunStore
   taskStore: TaskStore
@@ -57,9 +63,8 @@ export async function pruneRuns(params: {
     }
   }
 
-  const remaining = await runStore.list({})
   const keepTraceIDs = [
-    ...remaining.flatMap((run) => (run.traceID === undefined ? [] : [run.traceID])),
+    ...(await listRunTraceIDs(runStore)),
     ...(await traceStore.listActiveTraceIDs()),
   ]
   const swept = await traceStore.deleteBefore(before, keepTraceIDs)
