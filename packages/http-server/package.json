@@ -46,6 +46,7 @@
     "@mokei/logger": "workspace:^",
     "@sozai/codec": "catalog:",
     "@sozai/http-server": "catalog:",
+    "@sozai/json": "catalog:",
     "@sozai/runtime": "catalog:",
     "@teikyo/oauth": "catalog:",
     "hono": "catalog:"

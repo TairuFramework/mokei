@@ -4,6 +4,7 @@ import { getStateDir } from '@tejika/env'
 
 import type { FileLockOptions } from '../file-lock.js'
 import { createKeychainStore, type KeychainBackend } from '../keychain-store.js'
+import { isStoredTokens } from './stored-tokens.js'
 
 export const KEYCHAIN_TOKEN_SERVICE = 'mokei-oauth'
 
@@ -23,7 +24,18 @@ export function createKeychainTokenStore(options: KeychainTokenStoreOptions = {}
   const service = options.service ?? KEYCHAIN_TOKEN_SERVICE
   const lockPath =
     options.lockPath === null ? undefined : resolve(options.lockPath ?? defaultKeychainLockPath())
-  const create = () => createKeychainStore<StoredTokens>({ ...options, service, lockPath })
+  const create = () => {
+    return createKeychainStore<StoredTokens>({
+      ...options,
+      service,
+      lockPath,
+      check: isStoredTokens,
+      remedy:
+        service === KEYCHAIN_TOKEN_SERVICE
+          ? 'Remove it with "mokei auth logout <resource> --keychain"'
+          : undefined,
+    })
+  }
   if (options.backend != null) return create()
   const cacheKey = JSON.stringify([service, lockPath ?? null])
   let store = stores.get(cacheKey)

@@ -44,6 +44,7 @@
     "@sozai/async": "catalog:",
     "@sozai/execution": "catalog:",
     "@sozai/http-util": "catalog:",
+    "@sozai/json": "catalog:",
     "@sozai/result": "catalog:",
     "@sozai/schema": "catalog:",
     "ky": "catalog:"

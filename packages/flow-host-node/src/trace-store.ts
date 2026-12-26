@@ -25,10 +25,12 @@ export function createFlowTraceStore(
       return index == null ? [] : index.listActiveIDs()
     },
     async addSpans(spans) {
+      // kigu-allow unchecked-input: this copies spans of the host itself
       const stored = JSON.parse(JSON.stringify(spans)) as Array<StoredSpan>
       await (await getTelemetryStore(provider)).addSpans(stored)
     },
     async addLogs(logs) {
+      // kigu-allow unchecked-input: this copies logs of the host itself
       const stored = JSON.parse(JSON.stringify(logs)) as Array<StoredLog>
       await (await getLogStore(provider)).addLogs(stored)
     },

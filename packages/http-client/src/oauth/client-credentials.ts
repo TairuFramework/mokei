@@ -5,6 +5,7 @@ import {
 } from '@kokuin/oauth'
 import { createRuntime, type Runtime } from '@sozai/runtime'
 
+import { StoredValueUnreadableError } from '../stored-value.js'
 import type { FetchLike, FetchMiddleware } from '../transport.js'
 import { parseBearerChallenge, splitScopes } from './challenge.js'
 import {
@@ -129,6 +130,15 @@ export function createClientCredentialsMiddleware(
 
   const isPinned = (tokens: StoredTokens): boolean => tokens.issuer === config.issuer
 
+  async function readStored(key: string): Promise<StoredTokens | undefined> {
+    try {
+      return await store.get(key)
+    } catch (error) {
+      if (error instanceof StoredValueUnreadableError && error.replaceable) return undefined
+      throw error
+    }
+  }
+
   function obtain(
     key: string,
     staleAccessToken: string | undefined,
@@ -144,7 +154,15 @@ export function createClientCredentialsMiddleware(
     staleAccessToken: string | undefined,
     run: () => Promise<StoredTokens>,
   ): Promise<StoredTokens> {
-    let obtained = await withSingleFlight({ store, key, staleAccessToken, run, accept: isPinned })
+    const read = () => readStored(key)
+    let obtained = await withSingleFlight({
+      store,
+      key,
+      staleAccessToken,
+      run,
+      accept: isPinned,
+      read,
+    })
     if (!isPinned(obtained)) {
       obtained = await withSingleFlight({
         store,
@@ -152,6 +170,7 @@ export function createClientCredentialsMiddleware(
         staleAccessToken: obtained.accessToken,
         run,
         accept: isPinned,
+        read,
       })
     }
     if (!isPinned(obtained)) {
@@ -211,7 +230,7 @@ export function createClientCredentialsMiddleware(
         clientID: config.clientID,
         scopes: config.scopes,
       })
-      const stored = await store.get(key)
+      const stored = await readStored(key)
       let tokens = stored != null && isPinned(stored) ? stored : undefined
 
       if (tokens?.tokenEndpoint != null && nearExpiry(tokens, now, skew)) {

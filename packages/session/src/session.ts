@@ -33,6 +33,7 @@ import { retryStreamChat } from '@mokei/model-provider'
 import { Disposer, raceSignal } from '@sozai/async'
 import type { EventEmitter } from '@sozai/event'
 import { fromStream } from '@sozai/generator'
+import { readJSON } from '@sozai/json'
 
 import type { JSONValue } from './agent-types.js'
 import { traceStreamChat } from './inference-tracing.js'
@@ -153,6 +154,19 @@ function chunkToServerMessage<M, C>(chunk: MessagePart<M, C>): ServerMessage<M, 
     default:
       return null
   }
+}
+
+function isToolArguments(value: unknown): value is Record<string, unknown> | null {
+  return typeof value === 'object' && !Array.isArray(value)
+}
+
+function parseToolArguments(text: string): Record<string, unknown> | undefined {
+  if (text.trim() === '') return undefined
+  const args = readJSON({ text, check: isToolArguments })
+  if (args.ok) return args.value ?? undefined
+  throw args.error.data.problem === 'syntax'
+    ? new SyntaxError('Tool call arguments are not valid JSON')
+    : new TypeError('Tool call arguments must be a JSON object')
 }
 
 export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
@@ -396,7 +410,7 @@ export class Session<T extends ProviderTypes = ProviderTypes> extends Disposer {
     const { toolCall, _meta, signal, timeout, traceAttributes, syntheticToolCallIDs } = params
     return this.#contextHost.callNamespacedTool({
       id: toolCall.name,
-      arguments: JSON.parse(toolCall.arguments),
+      arguments: parseToolArguments(toolCall.arguments),
       _meta,
       signal,
       timeout,

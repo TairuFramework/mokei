@@ -90,6 +90,9 @@ export function createWatchers(params: {
       })
       return initial.promise
     },
+    unwatch(runID: string): void {
+      watchers.get(runID)?.controller.abort()
+    },
     stop(): Promise<void> {
       if (stopping !== undefined) return stopping
       stopped = true

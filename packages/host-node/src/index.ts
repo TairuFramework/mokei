@@ -1,3 +1,8 @@
+export {
+  StoredValueUnreadableError,
+  type StoredValueUnreadableErrorParams,
+} from '@mokei/http-client'
+
 export { createClient, type DaemonOptions, type HostClient, runDaemon } from './daemon.js'
 export { composeHandlers, type HostDaemonParams, serveHostDaemon } from './daemon-server.js'
 export type { FileLockOptions } from './file-lock.js'

@@ -37,6 +37,7 @@ export function mapTaskSnapshot(task: DetailedTask): {
     }
   }
   const output: JSONValue | undefined =
+    // kigu-allow unchecked-input: a JSON copy is always a JSON value
     structured.output === undefined ? undefined : JSON.parse(JSON.stringify(structured.output))
   return {
     state: 'completed',

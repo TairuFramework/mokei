@@ -1,11 +1,12 @@
 import type { Adapter } from '@hozon/adapter'
 import type { MigrationContext, StoreDefinition, StoreProvider } from '@hozon/db'
 import type { RunRecord, RunStore } from '@mokei/flow-host'
-import { RunStoreConflictError } from '@mokei/flow-host'
+import { RunRecordUnreadableError, RunStoreConflictError } from '@mokei/flow-host'
 import type { ColumnType, Generated, Kysely } from 'kysely'
 import type { Migration } from 'kysely/migration'
 
-import { decodeJSONColumn } from './json-column.js'
+import { createRecordReader } from './record-reader.js'
+import { isRunRecord } from './stored-records.js'
 
 export const FLOW_RUN_STORE = 'flow-runs'
 
@@ -67,19 +68,23 @@ export const runStoreDefinition: StoreDefinition<FlowRunTables, RunStore> = {
 }
 
 function createRunStoreAPI(db: Kysely<FlowRunTables>, adapter: Adapter): RunStore {
+  const reader = createRecordReader({
+    check: isRunRecord,
+    toError: (runID, cause) => new RunRecordUnreadableError({ runID, cause }),
+  })
+
   async function read(runID: string): Promise<RunRecord | undefined> {
     const row = await db
       .selectFrom('flow_runs')
       .select('data')
       .where('run_id', '=', runID)
       .executeTakeFirst()
-    return row == null ? undefined : decodeJSONColumn<RunRecord>(row.data)
+    return row == null ? undefined : reader.read({ id: runID, data: row.data })
   }
 
   return {
     async create(record) {
-      const data = JSON.stringify(record)
-      const stored = JSON.parse(data) as RunRecord
+      const stored: RunRecord = JSON.parse(JSON.stringify(record))
       const result = await db
         .insertInto('flow_runs')
         .values({
@@ -104,8 +109,8 @@ function createRunStoreAPI(db: Kysely<FlowRunTables>, adapter: Adapter): RunStor
       const record = await read(runID)
       if (record == null) throw new Error(`Run not found: ${runID}`)
       if (record.revision !== expected.revision) throw new RunStoreConflictError()
-      const data = JSON.stringify({ ...record, ...patch, runID, revision: record.revision + 1 })
-      const stored = JSON.parse(data) as RunRecord
+      const changed: RunRecord = { ...record, ...patch, runID, revision: record.revision + 1 }
+      const stored: RunRecord = JSON.parse(JSON.stringify(changed))
       const result = await db
         .updateTable('flow_runs')
         .set({
@@ -128,12 +133,42 @@ function createRunStoreAPI(db: Kysely<FlowRunTables>, adapter: Adapter): RunStor
         throw new RangeError('Run list limit must be a non-negative integer')
       }
       if (filter.states?.length === 0 || filter.limit === 0) return []
-      let query = db.selectFrom('flow_runs').select('data')
+      let query = db.selectFrom('flow_runs').select(['run_id as id', 'data'])
       if (filter.states != null) query = query.where('state', 'in', filter.states)
       if (filter.updatedBefore != null) query = query.where('updated_at', '<', filter.updatedBefore)
       query = query.orderBy('created_at', 'desc').orderBy('seq', 'asc')
       if (filter.limit != null) query = query.limit(Math.min(filter.limit, Number.MAX_SAFE_INTEGER))
-      return (await query.execute()).map((row) => decodeJSONColumn<RunRecord>(row.data))
+      return reader.readList(await query.execute())
+    },
+    async getIndex(runID) {
+      const row = await db
+        .selectFrom('flow_runs')
+        .select(['created_at', 'updated_at', 'trace_id', 'task_id'])
+        .where('run_id', '=', runID)
+        .executeTakeFirst()
+      if (row == null) return undefined
+      return {
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        ...(row.trace_id === null ? {} : { traceID: row.trace_id }),
+        ...(row.task_id === null ? {} : { taskID: row.task_id }),
+      }
+    },
+    async listTaskIDs() {
+      const rows = await db
+        .selectFrom('flow_runs')
+        .select('task_id')
+        .where('task_id', 'is not', null)
+        .execute()
+      return rows.flatMap((row) => (row.task_id === null ? [] : [row.task_id]))
+    },
+    async listTraceIDs() {
+      const rows = await db
+        .selectFrom('flow_runs')
+        .select('trace_id')
+        .where('trace_id', 'is not', null)
+        .execute()
+      return rows.flatMap((row) => (row.trace_id === null ? [] : [row.trace_id]))
     },
     async delete(runID) {
       await db.deleteFrom('flow_runs').where('run_id', '=', runID).execute()

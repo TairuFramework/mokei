@@ -50,11 +50,13 @@
     "@sozai/async": "catalog:",
     "@sozai/error": "catalog:",
     "@sozai/event": "catalog:",
-    "@sozai/generator": "catalog:"
+    "@sozai/generator": "catalog:",
+    "@sozai/json": "catalog:"
   },
   "devDependencies": {
     "@enkaku/transport": "catalog:",
     "@mokei/http-client": "workspace:^",
+    "@mokei/openai-provider": "workspace:^",
     "@opentelemetry/context-async-hooks": "catalog:",
     "@opentelemetry/sdk-metrics": "catalog:",
     "@opentelemetry/sdk-trace": "catalog:",

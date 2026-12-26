@@ -10,6 +10,7 @@ import type {
   StreamChatParams,
   StreamChatRequest,
 } from '@mokei/model-provider'
+import { OpenAIProvider, type OpenAITypes } from '@mokei/openai-provider'
 import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import {
@@ -945,6 +946,70 @@ describe('AgentSession', () => {
         const errorEvent = events.find((e) => e.type === 'tool-call-error')
         expect(errorEvent).toBeDefined()
 
+        await session.dispose()
+      })
+
+      test.each([
+        ['{"path": "private', 'Tool call arguments are not valid JSON'],
+        ['["private"]', 'Tool call arguments must be a JSON object'],
+      ])('tool arguments %s are reported to the model', async (args, message) => {
+        const name = 'mock:read'
+        const toolCall = { id: 'call-1', name, arguments: args, raw: { id: 'call-1', name } }
+        const provider = createMockProvider([{ toolCalls: [toolCall] }, { text: 'Corrected.' }])
+        const session = await createMockSessionWithTools(
+          [{ name: 'read', description: 'Read', result: { content: [] } }],
+          { test: provider },
+        )
+        const agent = new AgentSession({
+          session,
+          provider,
+          model: 'test-model',
+          toolApproval: 'auto',
+        })
+
+        const result = await agent.run({ prompt: 'Read it' })
+
+        expect(result).toMatchObject({ finishReason: 'complete', text: 'Corrected.' })
+        expect(vi.mocked(provider.streamChat).mock.calls[1]?.[0].messages).toContainEqual({
+          source: 'client',
+          role: 'tool',
+          toolCallID: 'call-1',
+          toolCallName: name,
+          text: JSON.stringify({ error: message }),
+        })
+        await session.dispose()
+      })
+
+      test('a model stream that is cut fails the run', async () => {
+        const provider = new OpenAIProvider({
+          client: {
+            fetch: async () => {
+              return new Response(
+                'data: {"choices":[{"delta":{"content":"half of the"}}]}\n\ndata: {"choices":[{"del',
+              )
+            },
+          },
+        })
+        const session = new Session<OpenAITypes>({ providers: { test: provider } })
+        const agent = new AgentSession({ session, provider, model: 'test-model' })
+        await expect(agent.run({ prompt: 'Read it' })).rejects.toThrow(
+          'openai sent an invalid answer',
+        )
+        await session.dispose()
+      })
+
+      test.each(['', '  '])('blank tool arguments %j count as no arguments', async (args) => {
+        const execute = vi.fn(async () => ({ content: [] }))
+        const session = new Session({
+          localTools: [
+            { name: 'now', description: 'Now', inputSchema: { type: 'object' }, execute },
+          ],
+        })
+        const name = 'local:now'
+        await session.executeToolCall({
+          toolCall: { id: 'call-1', name, arguments: args, raw: { id: 'call-1', name } },
+        })
+        expect(execute).toHaveBeenCalledWith(expect.objectContaining({ input: {} }))
         await session.dispose()
       })
 

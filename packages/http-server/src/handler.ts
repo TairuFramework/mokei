@@ -19,6 +19,7 @@ import {
   type TaskManager,
 } from '@mokei/context-server'
 import { getMokeiLogger, type Logger } from '@mokei/logger'
+import { readJSON } from '@sozai/json'
 import { createRuntime, type Runtime } from '@sozai/runtime'
 import type { AuthInfo } from '@teikyo/oauth'
 
@@ -65,6 +66,8 @@ export type HTTPHandlerParams = {
 
 export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024
 
+const MAX_BODY_DEPTH = 128
+
 export const DEFAULT_MAX_STATELESS_EXCHANGES = 100
 
 export const DEFAULT_MAX_SUBSCRIPTION_EXCHANGES = 100
@@ -80,8 +83,17 @@ type TransportBridge = {
   transport: ServerTransport
 }
 
+function isMessageBody(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function isRequest(message: Record<string, unknown>): boolean {
-  return 'method' in message && 'id' in message && !('result' in message) && !('error' in message)
+  return (
+    'method' in message &&
+    (typeof message.id === 'string' || typeof message.id === 'number') &&
+    !('result' in message) &&
+    !('error' in message)
+  )
 }
 
 function isResponse(message: Record<string, unknown>): boolean {
@@ -165,7 +177,8 @@ export function insufficientScopeResponse(params: {
   if (missing.length === 0) return null
   const needed = [...new Set([...(params.requiredScopes ?? []), ...toolScopes])]
   const { name, uri } = (body.params ?? {}) as { name?: unknown; uri?: unknown }
-  const description = `${String(body.method)} ${String(name ?? uri)} requires scope ${missing.join(' ')}`
+  const target = [name, uri].find((value) => typeof value === 'string')
+  const description = `${String(body.method)} ${String(target)} requires scope ${missing.join(' ')}`
   const challenge: Array<[string, string]> = [
     ['error', INSUFFICIENT_SCOPE],
     ['scope', needed.join(' ')],
@@ -384,12 +397,12 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       return new Response('Payload Too Large', { status: 413 })
     }
 
-    let body: Record<string, unknown>
-    try {
-      body = JSON.parse(bodyText) as Record<string, unknown>
-    } catch {
-      return new Response('Invalid JSON', { status: 400 })
+    const parsed = readJSON({ text: bodyText, check: isMessageBody, maxDepth: MAX_BODY_DEPTH })
+    if (!parsed.ok) {
+      const isSyntax = parsed.error.data.problem === 'syntax'
+      return new Response(isSyntax ? 'Invalid JSON' : 'Invalid message', { status: 400 })
     }
+    const body = parsed.value
 
     if (shuttingDown && (body.method === 'initialize' || body.method === 'subscriptions/listen')) {
       return shuttingDownResponse(body.id)
@@ -408,6 +421,9 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     const sessionID = request.headers.get('Mcp-Session-Id')
 
     if (sessionID == null && body.method === 'initialize') {
+      if (!isRequest(body)) {
+        return new Response('Invalid message', { status: 400 })
+      }
       return await handleInitialize(body as unknown as ClientMessage, auth)
     }
 

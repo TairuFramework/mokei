@@ -7,7 +7,7 @@ import type {
   TracesListResult,
 } from '@mokei/host-protocol'
 
-import { decodeJSONColumn } from './json-column.js'
+import { readJSONColumn } from './json-column.js'
 import { decodeTraceCursor, encodeTraceCursor } from './trace-cursor.js'
 
 export function pickSummaryAttributes(
@@ -83,7 +83,24 @@ export type TraceIndexTables = {
   }
 }
 
+const ATTRIBUTE_NAMES = [
+  'mokei.run.id',
+  'mokei.flow.id',
+  'mokei.context.id',
+  'mokei.server.name',
+  'label',
+] as const
+
+function isAttributes(value: unknown): value is TraceSummary['attributes'] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const attributes = value as Record<string, unknown>
+  return ATTRIBUTE_NAMES.every((name) => {
+    return attributes[name] === undefined || typeof attributes[name] === 'string'
+  })
+}
+
 function toSummary(row: Selectable<TraceIndexTables['traces']>): TraceSummary {
+  const attributes = readJSONColumn(row.attributes, isAttributes)
   return {
     traceID: row.trace_id,
     rootSpanID: row.root_span_id,
@@ -96,7 +113,7 @@ function toSummary(row: Selectable<TraceIndexTables['traces']>): TraceSummary {
     outcome: row.outcome,
     startTime: row.start_time,
     ...(row.end_time == null ? {} : { endTime: row.end_time }),
-    attributes: decodeJSONColumn<TraceSummary['attributes']>(row.attributes),
+    attributes: attributes.ok ? attributes.value : {},
     spanCount: row.span_count,
     errorCount: row.error_count,
     droppedCount: row.dropped_count,

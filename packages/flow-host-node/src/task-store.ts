@@ -1,11 +1,12 @@
 import type { Adapter } from '@hozon/adapter'
 import type { MigrationContext, StoreDefinition, StoreProvider } from '@hozon/db'
 import type { TaskRecord, TaskStore } from '@mokei/context-server'
-import { TaskStoreConflictError } from '@mokei/context-server'
+import { TaskRecordUnreadableError, TaskStoreConflictError } from '@mokei/context-server'
 import type { ColumnType, Generated, Kysely } from 'kysely'
 import type { Migration } from 'kysely/migration'
 
-import { decodeJSONColumn } from './json-column.js'
+import { createRecordReader } from './record-reader.js'
+import { isTaskRecord } from './stored-records.js'
 
 export const FLOW_TASK_STORE = 'flow-tasks'
 
@@ -54,19 +55,23 @@ export const taskStoreDefinition: StoreDefinition<FlowTaskTables, TaskStore> = {
 }
 
 function createTaskStoreAPI(db: Kysely<FlowTaskTables>, adapter: Adapter): TaskStore {
+  const reader = createRecordReader({
+    check: isTaskRecord,
+    toError: (taskID, cause) => new TaskRecordUnreadableError({ taskID, cause }),
+  })
+
   async function read(taskID: string): Promise<TaskRecord | undefined> {
     const row = await db
       .selectFrom('flow_tasks')
       .select('data')
       .where('task_id', '=', taskID)
       .executeTakeFirst()
-    return row == null ? undefined : decodeJSONColumn<TaskRecord>(row.data)
+    return row == null ? undefined : reader.read({ id: taskID, data: row.data })
   }
 
   return {
     async create(record) {
-      const data = JSON.stringify(record)
-      const stored = JSON.parse(data) as TaskRecord
+      const stored: TaskRecord = JSON.parse(JSON.stringify(record))
       const result = await db
         .insertInto('flow_tasks')
         .values({
@@ -87,8 +92,8 @@ function createTaskStoreAPI(db: Kysely<FlowTaskTables>, adapter: Adapter): TaskS
       const record = await read(taskID)
       if (record == null) throw new Error(`Task not found: ${taskID}`)
       if (record.revision !== expected.revision) throw new TaskStoreConflictError()
-      const data = JSON.stringify({ ...record, ...patch, taskID, revision: record.revision + 1 })
-      const stored = JSON.parse(data) as TaskRecord
+      const changed: TaskRecord = { ...record, ...patch, taskID, revision: record.revision + 1 }
+      const stored: TaskRecord = JSON.parse(JSON.stringify(changed))
       const result = await db
         .updateTable('flow_tasks')
         .set({
@@ -106,11 +111,15 @@ function createTaskStoreAPI(db: Kysely<FlowTaskTables>, adapter: Adapter): TaskS
       if (filter.status.length === 0) return []
       const rows = await db
         .selectFrom('flow_tasks')
-        .select('data')
+        .select(['task_id as id', 'data'])
         .where('status', 'in', filter.status)
         .orderBy('seq', 'asc')
         .execute()
-      return rows.map((row) => decodeJSONColumn<TaskRecord>(row.data))
+      return reader.readList(rows)
+    },
+    async listUnreadableIDs() {
+      const rows = await db.selectFrom('flow_tasks').select(['task_id as id', 'data']).execute()
+      return reader.unreadableIDs(rows)
     },
     async delete(taskID) {
       await db.deleteFrom('flow_tasks').where('task_id', '=', taskID).execute()

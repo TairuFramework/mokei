@@ -2,6 +2,13 @@ import type { RunRecord, RunState } from './types.js'
 
 export type { RunRecord } from './types.js'
 
+export type RunIndex = {
+  createdAt: number
+  updatedAt: number
+  traceID?: string
+  taskID?: string
+}
+
 export type RunStore = {
   create(record: RunRecord): Promise<void>
   get(runID: string): Promise<RunRecord | undefined>
@@ -16,6 +23,9 @@ export type RunStore = {
     updatedBefore?: number
   }): Promise<Array<RunRecord>>
   delete(runID: string): Promise<void>
+  listTraceIDs?(): Promise<Array<string>>
+  listTaskIDs?(): Promise<Array<string>>
+  getIndex?(runID: string): Promise<RunIndex | undefined>
 }
 
 export type RunStoreConflictErrorParams = { message?: string }
@@ -24,6 +34,15 @@ export class RunStoreConflictError extends Error {
   constructor(params: RunStoreConflictErrorParams = {}) {
     super(params.message ?? 'Run store revision conflict')
     this.name = 'RunStoreConflictError'
+  }
+}
+
+export type RunRecordUnreadableErrorParams = { runID: string; cause?: unknown }
+
+export class RunRecordUnreadableError extends Error {
+  constructor(params: RunRecordUnreadableErrorParams) {
+    super(`Stored run cannot be read: ${params.runID}`, { cause: params.cause })
+    this.name = 'RunRecordUnreadableError'
   }
 }
 

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { serveProcess } from '@mokei/context-server-node'
 import { createFlowControlServer } from '@mokei/flow-client'
 import { withCommandSignal } from '@tejika/cli'
@@ -9,12 +6,10 @@ import { Command } from 'commander'
 import { connectFlowControl, type FlowControlConnection } from '../flow-control.js'
 import { withSocketPath } from '../options.js'
 import { addJSONOption, fail, parseJSONArg, printJSON } from '../output.js'
+import { pkg } from '../package-info.js'
 import { withControl } from '../with-control.js'
 
 type CommandOptions = { socketPath: string; json?: boolean }
-
-const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../package.json')
-const CLI_VERSION = (JSON.parse(readFileSync(pkgPath, 'utf8')) as { version: string }).version
 
 async function runList(options: CommandOptions): Promise<void> {
   try {
@@ -53,7 +48,7 @@ async function runMCP(options: CommandOptions): Promise<void> {
   try {
     connection = await connectFlowControl({ socketPath: options.socketPath, autoStart: true })
     const server = serveProcess(
-      createFlowControlServer(connection.control, { version: CLI_VERSION }),
+      createFlowControlServer(connection.control, { version: pkg.version }),
     )
     await withCommandSignal(async (signal) => {
       const stop = () => void server.dispose()

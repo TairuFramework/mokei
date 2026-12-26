@@ -234,6 +234,29 @@ test('recovery ignores malformed saved siblings and cancels the valid sibling', 
   }
 })
 
+test('fails a task whose resume data misses its flow and cancels saved siblings', async () => {
+  const cancelled: Array<string> = []
+  const f = fixture({
+    siblings: [{ tool: 'sibling:work', taskId: 'child-1' }],
+    onCancel: async ({ taskId }) => {
+      cancelled.push(taskId)
+    },
+  })
+  Reflect.deleteProperty(f.data, 'flow')
+  const id = await persist(f)
+  const { second, server } = await f.createSecond()
+  try {
+    await second.recover(server.recoveryTools)
+    await expect.poll(async () => (await second.get(id)).status).toBe('failed')
+    expect(await second.get(id)).toMatchObject({
+      error: { code: -32603, message: 'Flow resume data cannot be read' },
+    })
+    expect(cancelled).toEqual(['child-1'])
+  } finally {
+    await second.dispose()
+  }
+})
+
 test('rejects an unknown resume data version and cancels saved siblings', async () => {
   const cancelled: Array<string> = []
   const f = fixture({

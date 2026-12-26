@@ -74,6 +74,8 @@ export {
   type JSONValue,
   type TaskOwner,
   type TaskRecord,
+  TaskRecordUnreadableError,
+  type TaskRecordUnreadableErrorParams,
   type TaskStore,
   TaskStoreConflictError,
 } from './task-store.js'

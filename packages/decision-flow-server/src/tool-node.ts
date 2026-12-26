@@ -15,6 +15,7 @@ import {
   retryPolicySchema,
   type Value,
 } from '@sozai/flow-graph'
+import { isJSONValue, readJSON } from '@sozai/json'
 import type { Schema, Validator } from '@sozai/schema'
 
 import { callMeta } from './call-meta.js'
@@ -68,6 +69,8 @@ export const toolNodeSchema: Schema = {
   additionalProperties: false,
 }
 
+const MAX_RESULT_DEPTH = 128
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -100,11 +103,8 @@ function resultValue(
     )
     .map((part) => part.text)
     .join('')
-  try {
-    return JSON.parse(text) as JSONValue
-  } catch {
-    return text
-  }
+  const value = readJSON({ text, check: isJSONValue, maxDepth: MAX_RESULT_DEPTH })
+  return value.ok ? value.value : text
 }
 
 function dispatchError(error: unknown): ToolNodeError {

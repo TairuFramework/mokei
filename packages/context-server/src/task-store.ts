@@ -47,12 +47,22 @@ export type TaskStore = {
   ): Promise<TaskRecord>
   delete(taskID: string): Promise<void>
   list(filter: { status: Array<TaskStatus> }): Promise<Array<TaskRecord>>
+  listUnreadableIDs?(): Promise<Array<string>>
 }
 
 export class TaskStoreConflictError extends Error {
   constructor() {
     super('Task revision conflict')
     this.name = 'TaskStoreConflictError'
+  }
+}
+
+export type TaskRecordUnreadableErrorParams = { taskID: string; cause?: unknown }
+
+export class TaskRecordUnreadableError extends Error {
+  constructor(params: TaskRecordUnreadableErrorParams) {
+    super(`Stored task cannot be read: ${params.taskID}`, { cause: params.cause })
+    this.name = 'TaskRecordUnreadableError'
   }
 }
 

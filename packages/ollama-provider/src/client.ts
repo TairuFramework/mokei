@@ -1,15 +1,27 @@
 import {
   type AnyReplyRequest,
+  checkAnswer,
+  invalidAnswerError,
+  isStreamItemText,
   mapStreamErrors,
   type RequestParams,
   type SingleReplyRequest,
   type StreamReplyRequest,
 } from '@mokei/model-provider'
+import { type Check, readJSON } from '@sozai/json'
 import { fromJSONLines } from '@sozai/stream'
 import ky, { type KyInstance, type ResponsePromise, type RetryOptions } from 'ky'
 
+import {
+  isChatItem,
+  isChatResponse,
+  isEmbedResponse,
+  isGenerateItem,
+  isGenerateResponse,
+  isModelList,
+} from './answers.js'
 import { DEFAULT_BASE_URL, DEFAULT_TIMEOUT, type OllamaConfiguration } from './config.js'
-import { toOllamaError } from './errors.js'
+import { PROVIDER_NAME, toOllamaError } from './errors.js'
 import type { Message, Model, Tool } from './types.js'
 
 export const IDEMPOTENT_RETRY: RetryOptions = {
@@ -26,13 +38,30 @@ function rethrow(error: unknown): never {
   throw toOllamaError(error)
 }
 
-function toResponseStream<T>(response: ResponsePromise<T>): Promise<ReadableStream<T>> {
+function toResponseStream<T>(
+  response: ResponsePromise,
+  check: Check<T>,
+): Promise<ReadableStream<T>> {
   return response.then((res) => {
     if (res.body == null) {
       throw new Error('No response body')
     }
-    return mapStreamErrors(res.body, toOllamaError).pipeThrough(fromJSONLines<T>())
+    return mapStreamErrors(res.body, toOllamaError).pipeThrough(
+      fromJSONLines<T>({
+        decode: (text) => readJSON({ text, check }).orThrow(),
+        onInvalidJSON: (text, controller) => {
+          if (isStreamItemText(text)) {
+            controller.error(invalidAnswerError({ provider: PROVIDER_NAME }))
+          }
+        },
+      }),
+    )
   }, rethrow)
+}
+
+async function readResponse<T>(response: ResponsePromise, check: Check<T>): Promise<T> {
+  const value: unknown = await response.json<unknown>().catch(rethrow)
+  return checkAnswer({ provider: PROVIDER_NAME, value, check })
 }
 
 export type RequestOptions = {
@@ -134,16 +163,16 @@ export class OllamaClient {
 
   async listModels(params: ListModelParams = {}): Promise<Array<Model>> {
     const options = { retry: IDEMPOTENT_RETRY, ...params.request, signal: params.signal }
-    const res = await this.#api.get<{ models: Array<Model> }>('tags', options).json().catch(rethrow)
-    return res.models
+    const answer = await readResponse(this.#api.get('tags', options), isModelList)
+    return answer.models ?? []
   }
 
   async embed(params: EmbedParams): Promise<EmbedResponse> {
     const { signal, ...request } = params
-    return await this.#api
-      .post<EmbedResponse>('embed', { json: request, signal, retry: IDEMPOTENT_RETRY })
-      .json()
-      .catch(rethrow)
+    return await readResponse(
+      this.#api.post('embed', { json: request, signal, retry: IDEMPOTENT_RETRY }),
+      isEmbedResponse,
+    )
   }
 
   generate(params: GenerateParams & { stream?: false }): SingleReplyRequest<GenerateResponse>
@@ -151,14 +180,16 @@ export class OllamaClient {
   generate(params: GenerateParams): AnyReplyRequest<GenerateResponse> {
     const controller = new AbortController()
     const options = params.request ?? {}
-    const request = this.#api.post<GenerateResponse>('generate', {
+    const request = this.#api.post('generate', {
       ...options,
       json: params,
       signal: params.signal
         ? AbortSignal.any([params.signal, controller.signal])
         : controller.signal,
     })
-    const response = params.stream ? toResponseStream(request) : request.json().catch(rethrow)
+    const response = params.stream
+      ? toResponseStream(request, isGenerateItem)
+      : readResponse(request, isGenerateResponse)
     return Object.assign(response, { abort: () => controller.abort(), signal: controller.signal })
   }
 
@@ -167,14 +198,16 @@ export class OllamaClient {
   chat(params: ChatParams): AnyReplyRequest<ChatResponse> {
     const controller = new AbortController()
     const options = params.request ?? {}
-    const request = this.#api.post<ChatResponse>('chat', {
+    const request = this.#api.post('chat', {
       ...options,
       json: params,
       signal: params.signal
         ? AbortSignal.any([params.signal, controller.signal])
         : controller.signal,
     })
-    const response = params.stream ? toResponseStream(request) : request.json().catch(rethrow)
+    const response = params.stream
+      ? toResponseStream(request, isChatItem)
+      : readResponse(request, isChatResponse)
     return Object.assign(response, { abort: () => controller.abort(), signal: controller.signal })
   }
 }

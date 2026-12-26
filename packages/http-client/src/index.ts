@@ -44,6 +44,10 @@ export {
 } from './oauth/store.js'
 export { createMemoryStore, type KeyValueStore } from './store.js'
 export {
+  StoredValueUnreadableError,
+  type StoredValueUnreadableErrorParams,
+} from './stored-value.js'
+export {
   type ConnectionEvent,
   type CreateHTTPClientParams,
   createHTTPClient,

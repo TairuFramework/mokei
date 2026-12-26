@@ -195,6 +195,68 @@ describe('createHTTPHandler', () => {
     }
   })
 
+  test.each([
+    ['', 'Invalid JSON'],
+    ['{"jsonrpc":', 'Invalid JSON'],
+    ['['.repeat(100_000), 'Invalid JSON'],
+    [`${'{"a":'.repeat(200)}1${'}'.repeat(200)}`, 'Invalid JSON'],
+    ['null', 'Invalid message'],
+    ['5', 'Invalid message'],
+    ['[{"jsonrpc":"2.0","id":1,"method":"ping"}]', 'Invalid message'],
+    ['{"jsonrpc":"2.0","id":null,"method":"ping"}', 'Invalid message'],
+    ['{"jsonrpc":"2.0","id":{},"method":"ping"}', 'Invalid message'],
+  ])('POST with a body that is not a message returns 400 (%#)', async (body, text) => {
+    const handler = createHandler()
+    try {
+      const sessionID = await initializeSession(handler)
+      const headers = { 'Content-Type': 'application/json', 'Mcp-Session-Id': sessionID }
+      const response = await handler.handleRequest(
+        new Request('http://localhost/mcp', { method: 'POST', headers, body }),
+      )
+      expect(response.status).toBe(400)
+      expect(await response.text()).toBe(text)
+    } finally {
+      await handler.dispose()
+    }
+  })
+
+  test.each(['null', '5', '[]', '{"_meta":5}', '{"name":"echo","arguments":5}'])(
+    'POST tools/call with params %s is answered with an error',
+    async (params) => {
+      const handler = createHandler()
+      try {
+        const sessionID = await initializeSession(handler)
+        const response = await handler.handleRequest(
+          new Request('http://localhost/mcp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Mcp-Session-Id': sessionID },
+            body: `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":${params}}`,
+          }),
+        )
+        expect(await response.text()).toMatch(/"id":2,"error":\{"code":-3260[02],/)
+      } finally {
+        await handler.dispose()
+      }
+    },
+  )
+
+  test('POST initialize without an ID returns 400 and opens no session', async () => {
+    const handler = createHandler({ maxSessions: 1 })
+    try {
+      const response = await handler.handleRequest(
+        new Request('http://localhost/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{"jsonrpc":"2.0","method":"initialize","params":{}}',
+        }),
+      )
+      expect(response.status).toBe(400)
+      expect((await handler.handleRequest(initializeRequest())).status).toBe(200)
+    } finally {
+      await handler.dispose()
+    }
+  })
+
   test('POST body over maxBodyBytes returns 413', async () => {
     const handler = createHandler({ maxBodyBytes: 200 })
 

@@ -494,6 +494,42 @@ describe('LlamaProvider streamChat', () => {
     expect(mockPromptWithMeta).toHaveBeenCalledWith('Tell me more', expect.any(Object))
   })
 
+  test('tool arguments of an earlier turn that are not JSON do not stop the next one', async () => {
+    mockSetChatHistory.mockClear()
+    mockPromptWithMeta.mockResolvedValue({
+      responseText: '',
+      response: [],
+      stopReason: 'eogToken',
+    })
+    const provider = new LlamaProvider({
+      models: { 'test-model': { path: '/models/test.gguf' } },
+    })
+    await provider.streamChat({
+      model: 'test-model',
+      messages: [
+        {
+          source: 'aggregated',
+          role: 'assistant',
+          text: '',
+          toolCalls: [
+            {
+              name: 'get_weather',
+              id: 'call-1',
+              arguments: '{"city":',
+              raw: { function: { name: 'get_weather', arguments: {} } },
+            },
+          ],
+          inputTokens: 0,
+          outputTokens: 0,
+        },
+        { source: 'client', role: 'user', text: 'Try again' },
+      ],
+    })
+    expect(mockSetChatHistory).toHaveBeenCalledWith([
+      { type: 'model', response: [{ type: 'functionCall', name: 'get_weather', params: {} }] },
+    ])
+  })
+
   test('handles single user message without setting chat history', async () => {
     mockPromptWithMeta.mockClear()
     mockSetChatHistory.mockClear()

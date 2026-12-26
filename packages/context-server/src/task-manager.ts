@@ -21,6 +21,7 @@ import {
   type JSONValue,
   type TaskOwner,
   type TaskRecord,
+  TaskRecordUnreadableError,
   type TaskStore,
   TaskStoreConflictError,
 } from './task-store.js'
@@ -86,6 +87,7 @@ export type TaskManagerParams = {
   ttlMs?: number | null
   pollIntervalMs?: number
   recover?: (record: TaskRecord, resume: TaskResume) => Promise<void> | void
+  hold?: (record: TaskRecord) => Promise<boolean> | boolean
   now?: () => number
 }
 export type TaskManager = {
@@ -204,10 +206,13 @@ class ManagedTasks implements TaskManager {
   #pollIntervalMs: number
   #now: () => number
   #recoverCallback?: TaskManagerParams['recover']
+  #holdCallback?: TaskManagerParams['hold']
   #ready: Promise<void>
   #hidden = new Set<string>()
+  #held = new Set<string>()
+  #undecided = new Set<string>()
   #recovering = new Set<string>()
-  #controllers = new Map<string, AbortController>()
+  #running = new Map<string, { controller: AbortController; owner?: TaskOwner }>()
   #records = new EventEmitter<Record<string, TaskRecord | undefined>>()
   #events = new EventEmitter<{
     taskStatus: DetailedTask
@@ -223,6 +228,7 @@ class ManagedTasks implements TaskManager {
     this.#pollIntervalMs = params.pollIntervalMs ?? 1_000
     this.#now = params.now ?? Date.now
     this.#recoverCallback = params.recover
+    this.#holdCallback = params.hold
     this.#ready = this.#initialise()
     this.#timer = setInterval(
       () => {
@@ -244,7 +250,10 @@ class ManagedTasks implements TaskManager {
 
   async #initialise(): Promise<void> {
     const records = await this.#store.list({ status: [...ACTIVE] })
-    for (const record of records) this.#hidden.add(record.taskID)
+    for (const { taskID } of records) {
+      this.#hidden.add(taskID)
+      if (this.#holdCallback !== undefined) this.#undecided.add(taskID)
+    }
     if (this.#recoverCallback === undefined) {
       for (const record of records) await this.#failInterrupted(record.taskID)
     }
@@ -254,6 +263,7 @@ class ManagedTasks implements TaskManager {
     await this.#mutate(taskID, (record) => {
       return isTerminal(record) ? undefined : { status: 'failed', error: INTERRUPTED }
     })
+    this.#undecided.delete(taskID)
     this.#hidden.delete(taskID)
   }
 
@@ -288,11 +298,12 @@ class ManagedTasks implements TaskManager {
   }
 
   #abort(taskID: string, reason: unknown): void {
-    this.#controllers.get(taskID)?.abort(reason)
-    this.#controllers.delete(taskID)
+    this.#running.get(taskID)?.controller.abort(reason)
+    this.#running.delete(taskID)
   }
 
   async #expire(record: TaskRecord): Promise<boolean> {
+    if (this.#held.has(record.taskID) || this.#undecided.has(record.taskID)) return false
     if (record.ttlMs === null || this.#now() < Date.parse(record.createdAt) + record.ttlMs)
       return false
     await this.#store.delete(record.taskID)
@@ -303,11 +314,31 @@ class ManagedTasks implements TaskManager {
   }
 
   async #visible(taskID: string, owner?: TaskOwner): Promise<TaskRecord> {
+    const record = await this.#owned(taskID, owner)
+    if (this.#hidden.has(taskID)) throw taskNotFound()
+    return record
+  }
+
+  async #cancellable(taskID: string, owner?: TaskOwner): Promise<TaskRecord> {
+    const record = await this.#owned(taskID, owner)
+    if (this.#hidden.has(taskID) && !this.#held.has(taskID)) throw taskNotFound()
+    return record
+  }
+
+  async #owned(taskID: string, owner?: TaskOwner): Promise<TaskRecord> {
     await this.#ready
-    const record = await this.#store.get(taskID)
+    let record: TaskRecord | undefined
+    try {
+      record = await this.#store.get(taskID)
+    } catch (error) {
+      const isHidden =
+        error instanceof TaskRecordUnreadableError &&
+        !matchesOwner(this.#running.get(taskID)?.owner, owner)
+      throw isHidden ? taskNotFound() : error
+    }
     if (record === undefined) throw taskNotFound()
     if (await this.#expire(record)) throw taskNotFound()
-    if (this.#hidden.has(taskID) || !matchesOwner(record.owner, owner)) throw taskNotFound()
+    if (!matchesOwner(record.owner, owner)) throw taskNotFound()
     return record
   }
 
@@ -352,18 +383,15 @@ class ManagedTasks implements TaskManager {
     }
     await this.#store.create(record)
     if (!this.#disposed) this.#events.fire('taskStatus', detailed(record))
-    if (!this.#disposed) this.#attach(record.taskID, params.tool, params.work, record.requestMeta)
+    if (!this.#disposed) this.#attach({ record, tool: params.tool, work: params.work })
     return { ...detailed(record), resultType: 'task' }
   }
 
-  #attach(
-    taskID: string,
-    tool: GenericToolDefinition,
-    work: TaskWork,
-    requestMeta?: Record<string, JSONValue>,
-  ): void {
+  #attach(params: { record: TaskRecord; tool: GenericToolDefinition; work: TaskWork }): void {
+    const { tool, work } = params
+    const { taskID, owner, requestMeta } = params.record
     const controller = new AbortController()
-    this.#controllers.set(taskID, controller)
+    this.#running.set(taskID, { controller, owner })
     const handle: TaskHandle = {
       taskID,
       signal: controller.signal,
@@ -399,6 +427,7 @@ class ManagedTasks implements TaskManager {
                 ? { status: 'completed', result: { ...settled.result, resultType: 'complete' } }
                 : {
                     status: 'failed',
+                    // kigu-allow unchecked-input: this copies an error that the server made
                     error: JSON.parse(JSON.stringify(settled.error)) as NonNullable<
                       TaskRecord['error']
                     >,
@@ -418,7 +447,7 @@ class ManagedTasks implements TaskManager {
         if (!this.#disposed) this.#events.fire('taskError', { taskID, error })
       })
       .finally(() => {
-        if (this.#controllers.get(taskID) === controller) this.#controllers.delete(taskID)
+        if (this.#running.get(taskID)?.controller === controller) this.#running.delete(taskID)
       })
   }
 
@@ -661,13 +690,21 @@ class ManagedTasks implements TaskManager {
   }
 
   async cancel(taskID: string, owner?: TaskOwner): Promise<void> {
-    await this.#visible(taskID, owner)
-    const updated = await this.#mutate(
-      taskID,
-      (record) => (isTerminal(record) ? undefined : { status: 'cancelled' }),
-      () => this.#abort(taskID, new Error('Task cancelled')),
-    )
+    const abort = () => this.#abort(taskID, new Error('Task cancelled'))
+    let updated: TaskRecord | undefined
+    try {
+      await this.#cancellable(taskID, owner)
+      updated = await this.#mutate(
+        taskID,
+        (record) => (isTerminal(record) ? undefined : { status: 'cancelled' }),
+        abort,
+      )
+    } catch (error) {
+      if (error instanceof TaskRecordUnreadableError) abort()
+      throw error
+    }
     if (updated === undefined) throw taskNotFound()
+    if (this.#held.delete(taskID)) this.#hidden.delete(taskID)
   }
 
   async recover(tools: ToolDefinitions): Promise<void> {
@@ -679,7 +716,15 @@ class ManagedTasks implements TaskManager {
       try {
         if (this.#disposed) return
         const record = await this.#store.get(taskID)
-        if (record === undefined || (await this.#expire(record))) continue
+        if (record === undefined) continue
+        if (await this.#holdCallback?.(record)) {
+          this.#held.add(taskID)
+          this.#undecided.delete(taskID)
+          continue
+        }
+        this.#held.delete(taskID)
+        this.#undecided.delete(taskID)
+        if (await this.#expire(record)) continue
         const tool = tools[record.toolName]
         if (tool === undefined || this.#recoverCallback === undefined) {
           await this.#failInterrupted(taskID)
@@ -707,7 +752,7 @@ class ManagedTasks implements TaskManager {
         else {
           const work = resumedWork
           withRequestMeta(latest.requestMeta, () => {
-            this.#attach(taskID, tool, work, latest.requestMeta)
+            this.#attach({ record: latest, tool, work })
           })
           this.#hidden.delete(taskID)
         }
@@ -722,8 +767,7 @@ class ManagedTasks implements TaskManager {
     this.#disposed = true
     this.#disposal.abort()
     clearInterval(this.#timer)
-    for (const taskID of this.#controllers.keys())
-      this.#abort(taskID, new TaskManagerDisposedError())
+    for (const taskID of this.#running.keys()) this.#abort(taskID, new TaskManagerDisposedError())
   }
 }
 

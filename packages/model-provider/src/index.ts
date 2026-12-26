@@ -1,4 +1,5 @@
 import type { Tool } from '@mokei/context-protocol'
+import { readJSON } from '@sozai/json'
 import {
   asType,
   createValidator,
@@ -7,6 +8,16 @@ import {
   type Validator,
 } from '@sozai/schema'
 
+export {
+  type CheckAnswerParams,
+  checkAnswer,
+  completeEventStream,
+  type InvalidAnswerErrorParams,
+  invalidAnswerError,
+  isStreamItemText,
+  type ReadStreamItemParams,
+  readStreamItem,
+} from './answer.js'
 export {
   type ErrorBodyFields,
   type HeaderSource,
@@ -38,17 +49,21 @@ export {
 
 const objectValidator = createValidator({ type: 'object' })
 
+function isAnyValue(_value: unknown): _value is unknown {
+  return true
+}
+
 export function tryParseJSON<T = Record<string, unknown>>(
   value: unknown,
   validator: Validator<T> = objectValidator as Validator<T>,
 ): T {
   let parsedValue: unknown
   if (typeof value === 'string') {
-    try {
-      parsedValue = JSON.parse(value)
-    } catch (cause) {
-      throw new Error(`Failed to parse JSON string: ${value}`, { cause })
+    const parsed = readJSON({ text: value, check: isAnyValue })
+    if (!parsed.ok) {
+      throw new Error('Failed to parse JSON string', { cause: parsed.error })
     }
+    parsedValue = parsed.value
   } else {
     parsedValue = value
   }

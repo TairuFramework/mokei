@@ -33,7 +33,7 @@ function toPendingItem(item: InboxItem, canPrompt: boolean): PendingItem {
   }
 }
 
-function toRunStatus(snapshot: FlowRunSnapshot, pending: Array<PendingItem>): RunStatus {
+export function toRunStatus(snapshot: FlowRunSnapshot, pending: Array<PendingItem>): RunStatus {
   const status: RunStatus = { runID: snapshot.runID, state: snapshot.state, pending }
   if (snapshot.result !== undefined) status.result = snapshot.result
   if (snapshot.error !== undefined) status.error = snapshot.error

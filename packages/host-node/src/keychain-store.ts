@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
-import type { KeyValueStore } from '@mokei/http-client'
+import { type KeyValueStore, StoredValueUnreadableError } from '@mokei/http-client'
 import { createKeyedQueue } from '@sozai/async'
+import { type Check, isJSONValue, readJSON } from '@sozai/json'
 
 import { type FileLockOptions, resolveFileLockOptions, withFileLock } from './file-lock.js'
 
@@ -16,6 +17,8 @@ export type KeychainStoreOptions = FileLockOptions & {
   lockPath?: string
   backend?: KeychainBackend
 }
+
+export type StoredEntryOptions<V> = { check?: Check<V>; remedy?: string }
 
 let defaultBackend: Promise<KeychainBackend> | undefined
 
@@ -64,7 +67,9 @@ function loadDefaultBackend(): Promise<KeychainBackend> {
 
 const serviceQueue = createKeyedQueue<string>()
 
-export function createKeychainStore<V>(options: KeychainStoreOptions): KeyValueStore<V> {
+export function createKeychainStore<V>(
+  options: KeychainStoreOptions & StoredEntryOptions<V>,
+): KeyValueStore<V> {
   const { service } = options
   const lockPath = options.lockPath == null ? undefined : resolve(options.lockPath)
   const lockOptions = resolveFileLockOptions(options)
@@ -74,11 +79,18 @@ export function createKeychainStore<V>(options: KeychainStoreOptions): KeyValueS
   async function read(key: string): Promise<V | undefined> {
     const raw = await (await backend()).getPassword(service, key)
     if (raw == null) return undefined
-    try {
-      return JSON.parse(raw) as V
-    } catch {
-      return undefined
+    const value =
+      options.check == null
+        ? readJSON({ text: raw, check: isJSONValue })
+        : readJSON({ text: raw, check: options.check })
+    if (!value.ok) {
+      throw new StoredValueUnreadableError({
+        place: `keychain service ${service}`,
+        remedy: options.remedy,
+        replaceable: true,
+      })
     }
+    return value.value as V
   }
 
   async function write(key: string, value: V | undefined): Promise<void> {

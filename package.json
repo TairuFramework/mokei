@@ -10,7 +10,7 @@
     "build:js": "turbo run build:js",
     "build:types": "turbo run build:types",
     "build:types:ci": "pnpm run -r build:types:ci",
-    "check:code": "kigu-check-code --also monitor/src --also 'mcp-servers/*/src'",
+    "check:code": "kigu-check-code --input --also monitor/src --also 'mcp-servers/*/src'",
     "check:comments": "kigu-check-comments check",
     "check:error-codes": "kigu-check-error-codes check",
     "format": "biome format --write .",
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "^2.1.2",
-    "@kigu/dev": "^0.4.3",
+    "@kigu/dev": "^0.4.4",
     "typedoc": "catalog:",
     "typedoc-plugin-markdown": "catalog:"
   },

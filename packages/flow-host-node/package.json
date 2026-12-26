@@ -56,6 +56,7 @@
     "@sozai/async": "catalog:",
     "@sozai/error": "catalog:",
     "@sozai/flow-graph": "catalog:",
+    "@sozai/json": "catalog:",
     "@sozai/log": "catalog:",
     "@sozai/schema": "catalog:",
     "@tejika/env": "catalog:",

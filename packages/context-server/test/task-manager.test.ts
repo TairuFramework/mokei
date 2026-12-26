@@ -16,7 +16,12 @@ import {
   type TaskManager,
   TaskManagerDisposedError,
 } from '../src/task-manager.js'
-import { createMemoryTaskStore, type TaskRecord, type TaskStore } from '../src/task-store.js'
+import {
+  createMemoryTaskStore,
+  type TaskRecord,
+  TaskRecordUnreadableError,
+  type TaskStore,
+} from '../src/task-store.js'
 import type { GenericToolDefinition } from '../src/types.js'
 import { installTestContextManager } from './test-context-manager.js'
 
@@ -118,6 +123,116 @@ describe('task manager', () => {
       await expect.poll(async () => (await second.get(created.taskId)).status).toBe('completed')
     } finally {
       await second.dispose()
+    }
+  })
+
+  test('keeps a held task past its TTL, hides it and lets only its owner cancel it', async () => {
+    const store = createMemoryTaskStore()
+    const owner = { subject: 'owner', scopes: [] }
+    const old = '2026-10-01T00:00:00Z'
+    const record: TaskRecord = {
+      taskID: 'held',
+      revision: 0,
+      status: 'working',
+      createdAt: old,
+      lastUpdatedAt: old,
+      ttlMs: 1000,
+      toolName: 'echo',
+      clientCapabilities: {},
+      owner,
+      inputs: [],
+    }
+    await store.create(record)
+    const recover = vi.fn()
+    const list = vi.spyOn(store, 'list')
+    const manager = createTaskManager({ store, ttlMs: 10, recover, hold: () => true })
+    try {
+      await expect.poll(() => list.mock.calls.length).toBeGreaterThan(3)
+      expect(await store.get('held')).toEqual(record)
+      await manager.recover({ echo: tool })
+      expect(recover).not.toHaveBeenCalled()
+      const listed = list.mock.calls.length
+      await expect.poll(() => list.mock.calls.length).toBeGreaterThan(listed + 2)
+      expect(await store.get('held')).toEqual(record)
+      await expect(manager.get('held', owner)).rejects.toThrow('Task not found')
+      await expect(manager.cancel('held', { subject: 'other', scopes: [] })).rejects.toThrow(
+        'Task not found',
+      )
+      expect((await store.get('held'))?.status).toBe('working')
+      await manager.cancel('held', owner)
+      expect((await store.get('held'))?.status).toBe('cancelled')
+    } finally {
+      await manager.dispose()
+    }
+  })
+
+  test('cancel aborts the work of an unreadable task, for its owner only', async () => {
+    const store = createMemoryTaskStore()
+    const manager = createTaskManager({ store })
+    const owner = { subject: 'owner', scopes: [] }
+    let signal: AbortSignal | undefined
+    try {
+      const { taskId: taskID } = await manager.create({
+        toolName: 'echo',
+        tool,
+        clientCapabilities: {},
+        owner,
+        work: (handle) => {
+          signal = handle.signal
+          return new Promise(() => {})
+        },
+      })
+      const unreadable = new TaskRecordUnreadableError({ taskID, cause: undefined })
+      vi.spyOn(store, 'get').mockRejectedValue(unreadable)
+      for (const caller of [{ subject: 'other', scopes: [] }, undefined]) {
+        await expect(manager.cancel(taskID, caller)).rejects.toThrow('Task not found')
+        await expect(manager.get(taskID, caller)).rejects.toThrow('Task not found')
+        await expect(manager.update(taskID, {}, caller)).rejects.toThrow('Task not found')
+        expect(await manager.canAccess(taskID, caller)).toBe(false)
+      }
+      expect(signal?.aborted).toBe(false)
+      await expect(manager.get(taskID, owner)).rejects.toBe(unreadable)
+      await expect(manager.cancel(taskID, owner)).rejects.toBe(unreadable)
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      await manager.dispose()
+    }
+  })
+
+  test('an unreadable task without a known owner is reported only without an owner', async () => {
+    const store = createMemoryTaskStore()
+    const unreadable = new TaskRecordUnreadableError({ taskID: 'broken', cause: undefined })
+    vi.spyOn(store, 'get').mockRejectedValue(unreadable)
+    const manager = createTaskManager({ store })
+    try {
+      await expect(manager.get('broken')).rejects.toBe(unreadable)
+      await expect(manager.get('broken', { subject: 'any', scopes: [] })).rejects.toThrow(
+        'Task not found',
+      )
+    } finally {
+      await manager.dispose()
+    }
+  })
+
+  test('a task that fails at start without a recover callback still expires', async () => {
+    const store = createMemoryTaskStore()
+    const old = '2026-10-01T00:00:00Z'
+    await store.create({
+      taskID: 'interrupted',
+      revision: 0,
+      status: 'working',
+      createdAt: old,
+      lastUpdatedAt: old,
+      ttlMs: 10,
+      toolName: 'echo',
+      clientCapabilities: {},
+      inputs: [],
+    })
+    const manager = createTaskManager({ store, ttlMs: 10, hold: () => true })
+    try {
+      await expect.poll(() => store.get('interrupted')).toBeUndefined()
+    } finally {
+      await manager.dispose()
     }
   })
 

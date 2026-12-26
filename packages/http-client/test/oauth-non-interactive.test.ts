@@ -77,7 +77,8 @@ function setup(
       })
     }
     if (token !== 'Bearer tok:good') return unauthorized()
-    return json({ jsonrpc: '2.0', id: 1, result: {} }, 200, { 'Mcp-Session-Id': 'sess' })
+    const { id } = JSON.parse(String(init?.body ?? '{}')) as { id: number }
+    return json({ jsonrpc: '2.0', id, result: {} }, 200, { 'Mcp-Session-Id': 'sess' })
   }
   const unauthorized = () =>
     new Response(

@@ -41,6 +41,7 @@
   "dependencies": {
     "@mokei/context-protocol": "workspace:^",
     "@mokei/model-provider": "workspace:^",
+    "@sozai/json": "catalog:",
     "@sozai/schema": "catalog:",
     "@sozai/stream": "catalog:",
     "ky": "catalog:"

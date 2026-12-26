@@ -1,7 +1,9 @@
 import { type RetryPolicy, TimeoutInterruption } from '@sozai/async'
 import { Execution, getRetryExhaustion } from '@sozai/execution'
 import { parseRetryAfter } from '@sozai/http-util'
+import { JSONErrors, readJSON } from '@sozai/json'
 import { AsyncResult, Result } from '@sozai/result'
+import { createLazyValidator } from '@sozai/schema'
 import ky, { HTTPError, type KyInstance } from 'ky'
 
 import type { SystemOneBackend, SystemOneBackendPredictParams, SystemOneResult } from './backend.js'
@@ -13,9 +15,11 @@ import {
   SystemOneModelError,
   SystemOneOverloadedError,
   SystemOneRateLimitError,
+  SystemOneResponseError,
   type ValidationIssue,
 } from './errors.js'
 import { retryableSystemOneError } from './retryable-error.js'
+import { wireUsageSchema } from './types.js'
 
 export type SystemOneHTTPClientParams = {
   url: string
@@ -28,6 +32,17 @@ export type SystemOneHTTPClientParams = {
 }
 
 export type HTTPSystemOneBackendParams = Omit<SystemOneHTTPClientParams, 'defaultModel'>
+
+const validateSystemOneResult = createLazyValidator({
+  type: 'object',
+  properties: {
+    model: { type: 'string' },
+    answers: { type: 'object', additionalProperties: true },
+    usage: wireUsageSchema,
+  },
+  required: ['model', 'answers', 'usage'],
+  additionalProperties: true,
+})
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null
@@ -111,6 +126,9 @@ function matchError(cause: unknown): SystemOneError | undefined {
   ) {
     return undefined
   }
+  if (JSONErrors.is(cause, 'INVALID_INPUT')) {
+    return new SystemOneResponseError({ message: 'Response failed validation', cause })
+  }
   return new SystemOneConnectionError({ message: 'Failed to reach System One backend', cause })
 }
 
@@ -128,6 +146,9 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
     }
     if (!headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
+    }
+    if (!headers.has('Accept')) {
+      headers.set('Accept', 'application/json')
     }
     this.#http = ky.create({
       prefix: params.url,
@@ -178,7 +199,8 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
     })
   }
 
-  #post(body: string, signal: AbortSignal): Promise<SystemOneResult> {
-    return this.#http.post('v1/systemone', { body, signal }).json<SystemOneResult>()
+  async #post(body: string, signal: AbortSignal): Promise<SystemOneResult> {
+    const text = await this.#http.post('v1/systemone', { body, signal }).text()
+    return readJSON({ text, check: validateSystemOneResult }).orThrow()
   }
 }

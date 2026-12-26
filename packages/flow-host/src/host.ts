@@ -17,7 +17,7 @@ import { createLauncher } from './launch.js'
 import { mapTaskSnapshot } from './map-task.js'
 import { recoverRuns } from './recovery.js'
 import { approvalItem, equalValue, interruptedError, isTaskNotFound } from './run-helpers.js'
-import { createMemoryRunStore } from './run-store.js'
+import { createMemoryRunStore, RunRecordUnreadableError } from './run-store.js'
 import { createRunTracing } from './tracing.js'
 import { createRunQueue, transition } from './transitions.js'
 import type {
@@ -27,6 +27,7 @@ import type {
   FlowRunSnapshot,
   RunRecord,
 } from './types.js'
+import { cancelUnreadableRun, FLOW_RUN_META, findTaskHold, isUnreadableTask } from './unreadable.js'
 import { createWatchers } from './watcher.js'
 
 export function runSnapshot(record: RunRecord): FlowRunSnapshot {
@@ -49,15 +50,28 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
   const key = params.key ?? 'flow'
   const store = params.runStore ?? createMemoryRunStore()
   const taskStore = params.taskStore ?? createMemoryTaskStore()
+  const logger = getMokeiLogger('flow-host')
+  const finishedTasks: Array<{ runID: string; taskID: string }> = []
   const wiring = await addDecisionFlow(params.session, {
     key,
     flows: params.flows,
     predictor: params.predictor,
     store: taskStore,
     taskTTLMs: params.taskTTLMs === undefined ? null : params.taskTTLMs,
+    holdTask: async (task) => {
+      const runID = task.requestMeta?.[FLOW_RUN_META]
+      if (typeof runID !== 'string') return false
+      const { taskID } = task
+      const hold = await findTaskHold(store, runID)
+      if (hold === 'finished') finishedTasks.push({ runID, taskID })
+      if (hold === 'unreadable') {
+        logger.error('Run {runID} cannot be read: its task {taskID} is held', { runID, taskID })
+      }
+      return hold !== undefined
+    },
   })
   const client = params.session.contextHost.getContext(key).client
-  const events = new MokeiEventEmitter<FlowHostEvents>(getMokeiLogger('flow-host'))
+  const events = new MokeiEventEmitter<FlowHostEvents>(logger)
   function listen<Event extends keyof FlowHostEvents>(event: Event) {
     const handler = params.listeners?.[event]
     if (handler !== undefined) events.on(event, handler)
@@ -179,7 +193,10 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
         const task = await client.tasks.get(taskID)
         await apply(runID, task)
       } catch (error) {
-        if (!isTaskNotFound(error)) throw error
+        if (!isTaskNotFound(error)) {
+          if (!(await isUnreadableTask(taskStore, taskID))) throw error
+          watchers.unwatch(runID)
+        }
         return change(runID, () => ({ state: 'cancelled' }))
       }
       const record = await store.get(runID)
@@ -232,6 +249,7 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
       })
     })
   }
+  const unlinked = new Set<string>()
   try {
     await recoverRuns({
       withRun: tracing.withRun,
@@ -244,7 +262,19 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
       resume: tracing.resume,
       watch: watchers.watch,
       cancelTask,
+      keepUnlinked: (runID) => unlinked.add(runID),
     })
+    for (const { runID, taskID } of finishedTasks) {
+      try {
+        await client.tasks.cancel(taskID)
+      } catch (error) {
+        logger.error('Task {taskID} of finished run {runID} stays held: {error}', {
+          runID,
+          taskID,
+          error,
+        })
+      }
+    }
   } catch (error) {
     await watchers.stop().catch(() => undefined)
     tracing.dispose()
@@ -266,6 +296,23 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
     } finally {
       inFlight.delete(pending)
     }
+  }
+  function requestCancel(runID: string): Promise<RunRecord> {
+    return queue.run(runID, async () => {
+      const result = await transition(store, runID, (current) => {
+        if (current.state === 'awaiting_approval' || unlinked.has(runID)) {
+          return { state: 'cancelled' }
+        }
+        if (current.taskID === undefined) return { cancelRequested: true }
+        return undefined
+      })
+      if (result.stateChanged) {
+        emit('run:state', runSnapshot(result.record))
+        inbox.settle(`${runID}:approval`, 'cancelled')
+      }
+      terminal(result.record)
+      return result.record
+    })
   }
   const host: FlowHost = {
     flows: wiring.flows,
@@ -337,19 +384,13 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
     },
     async cancel(runID) {
       return tracing.withRun(runID, async () => {
-        const record = await queue.run(runID, async () => {
-          const result = await transition(store, runID, (current) => {
-            if (current.state === 'awaiting_approval') return { state: 'cancelled' }
-            if (current.taskID === undefined) return { cancelRequested: true }
-            return undefined
-          })
-          if (result.stateChanged) {
-            emit('run:state', runSnapshot(result.record))
-            inbox.settle(`${runID}:approval`, 'cancelled')
-          }
-          terminal(result.record)
-          return result.record
-        })
+        let record: RunRecord
+        try {
+          record = await requestCancel(runID)
+        } catch (error) {
+          if (!(error instanceof RunRecordUnreadableError)) throw error
+          return cancelUnreadableRun({ client, store, taskStore, runID, error })
+        }
         return runSnapshot(
           isTerminalRunState(record.state) || record.taskID === undefined
             ? record

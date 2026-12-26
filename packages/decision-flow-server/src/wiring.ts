@@ -2,6 +2,7 @@ import {
   createTaskManager,
   type JSONValue,
   type TaskManager,
+  type TaskManagerParams,
   type TaskStore,
 } from '@mokei/context-server'
 import type { Predictor } from '@mokei/decision-flow'
@@ -13,6 +14,7 @@ import type {
   ToolApprovalStrategy,
 } from '@mokei/session'
 import { type FlowDefinition, formatIssues } from '@sozai/flow-graph'
+import { readJSON } from '@sozai/json'
 
 import { FLOW_GRANT_META } from './call-meta.js'
 import { checkFlow, type FlowCheckResult } from './definition-checks.js'
@@ -22,6 +24,7 @@ import { flowSummaries, flowToolName } from './flow-tools.js'
 import { createGrantStore } from './grants.js'
 import { flowPlan } from './plan.js'
 import { createMCPPredictor, type PredictorFactory } from './predictor.js'
+import { cancelSiblings } from './recovery.js'
 import { createFlowRegistry, reachableFlows } from './registry.js'
 import { createDecisionFlowServer, type DecisionFlowServer } from './server.js'
 import {
@@ -30,12 +33,23 @@ import {
   unmarkDecisionFlowContext,
 } from './tool-caller.js'
 
+function isToolArguments(value: unknown): value is Record<string, JSONValue> | null {
+  return typeof value === 'object' && !Array.isArray(value)
+}
+
+function readToolArguments(text: string): Record<string, JSONValue> | undefined {
+  if (text.trim() === '') return {}
+  const args = readJSON({ text, check: isToolArguments })
+  return args.ok ? (args.value ?? {}) : undefined
+}
+
 export type AddDecisionFlowParams = {
   key: string
   flows?: Array<FlowDefinition>
   predictor?: Predictor | PredictorFactory
   store?: TaskStore
   taskTTLMs?: number | null
+  holdTask?: TaskManagerParams['hold']
 }
 
 export type FlowApprovalRequest = ToolApprovalRequest & {
@@ -149,15 +163,31 @@ export async function addDecisionFlow(
   let tasks: TaskManager | undefined
   let server: DecisionFlowServer | undefined
   let registrationAttempted = false
+  const { holdTask } = params
+  const heldData = new Map<string, unknown>()
   markDecisionFlowContext(host, params.key)
   try {
     tasks = createTaskManager({
       store: params.store,
       ttlMs: params.taskTTLMs,
+      hold:
+        holdTask === undefined
+          ? undefined
+          : async (record) => {
+              const held = await holdTask(record)
+              if (held) heldData.set(record.taskID, record.resumeData)
+              return held
+            },
       recover: (record, resume) => {
         if (server === undefined) throw new Error('Flow server unavailable during recovery')
         return server.recover(record, resume)
       },
+    })
+    tasks.events.on('taskStatus', ({ taskId, status }) => {
+      if (status !== 'cancelled' || !heldData.has(taskId)) return
+      const data = heldData.get(taskId)
+      heldData.delete(taskId)
+      void cancelSiblings(caller, data)
     })
     server = await createDecisionFlowServer({
       caller,
@@ -259,14 +289,8 @@ export async function addDecisionFlow(
           return applyStrategy(strategy, request)
         }
 
-        let args: Record<string, JSONValue>
-        try {
-          const parsed: unknown = JSON.parse(request.toolCall.arguments)
-          if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false
-          args = parsed as Record<string, JSONValue>
-        } catch {
-          return false
-        }
+        const args = readToolArguments(request.toolCall.arguments)
+        if (args === undefined) return false
         const definition = flow ?? args.definition
         const authorised = await authorize({ toolName: toolName as string, arguments: args })
         if (!authorised.ok) return true
