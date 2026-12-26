@@ -56,6 +56,15 @@ export class TaskStoreConflictError extends Error {
   }
 }
 
+export type TaskRecordUnreadableErrorParams = { taskID: string; cause?: unknown }
+
+export class TaskRecordUnreadableError extends Error {
+  constructor(params: TaskRecordUnreadableErrorParams) {
+    super(`Stored task cannot be read: ${params.taskID}`, { cause: params.cause })
+    this.name = 'TaskRecordUnreadableError'
+  }
+}
+
 function copyRecord(record: TaskRecord): TaskRecord {
   return JSON.parse(JSON.stringify(record)) as TaskRecord
 }
