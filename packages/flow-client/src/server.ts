@@ -3,7 +3,7 @@ import { HostErrors } from '@mokei/host-protocol'
 
 import { type FlowControlErrorReason, isFlowControlError } from './errors.js'
 import type { FlowControl, PendingItem, RunStatus } from './types.js'
-import { isActionable, runStatus, waitForRun } from './wait.js'
+import { isActionable, runStatus, toRunStatus, waitForRun } from './wait.js'
 
 const PROTOCOL_VERSIONS: ServerConfig['protocolVersions'] = ['2026-07-28', '2025-11-25']
 type CallToolResult = {
@@ -204,8 +204,11 @@ export function createFlowControlServer(
       inputSchema: runIDSchema,
       handler: (req) => {
         return guard(async () => {
-          await control.runs.cancel(req.input.runID)
-          return success({ ...(await runStatus(control, req.input.runID)) })
+          const cancelled = await control.runs.cancel(req.input.runID)
+          const status = await runStatus(control, req.input.runID).catch(() => {
+            return toRunStatus(cancelled, [])
+          })
+          return success({ ...status })
         })
       },
     }),

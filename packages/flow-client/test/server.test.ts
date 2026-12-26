@@ -307,6 +307,16 @@ describe('createFlowControlServer', () => {
     await t.dispose()
   })
 
+  test('cancel_flow returns the cancelled snapshot when the run cannot be read', async () => {
+    const t = setup()
+    t.memory.setRun(snapshot('working'))
+    vi.spyOn(t.memory.control.runs, 'get').mockRejectedValue(new Error('Stored run cannot be read'))
+    const result = await t.call('cancel_flow', { runID: 'run-1' })
+    expect(result.isError).not.toBe(true)
+    expect(result.structuredContent).toEqual({ runID: 'run-1', state: 'cancelled', pending: [] })
+    await t.dispose()
+  })
+
   test('answer_input and decline_input settle input items', async () => {
     const t = setup()
     t.memory.setRun(snapshot('input_required'))
