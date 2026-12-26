@@ -73,7 +73,7 @@ test.each([
   ]) {
     const error = await run().catch((reason: unknown) => reason)
     expect(error).toBeInstanceOf(StoredValueUnreadableError)
-    expect(error).toMatchObject({ message: expect.stringContaining(file) })
+    expect(error).toMatchObject({ message: expect.stringContaining(file), replaceable: false })
     expect(inspect(error, { depth: null })).not.toContain('do-not-show')
   }
   expect(await readFile(file, 'utf8')).toBe(content)
@@ -85,7 +85,10 @@ test('one entry that is not a token record leaves the others usable', async () =
   await store.set('good', { accessToken: 'a', tokenType: 'Bearer' })
   const broken = { accessToken: 1 }
   await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), broken }))
-  await expect(store.get('broken')).rejects.toBeInstanceOf(StoredValueUnreadableError)
+  await expect(store.get('broken')).rejects.toMatchObject({
+    name: 'StoredValueUnreadableError',
+    replaceable: true,
+  })
   await store.set('new', { accessToken: 'b', tokenType: 'Bearer', refreshToken: undefined })
   expect((await store.get('good'))?.accessToken).toBe('a')
   expect(JSON.parse(await readFile(file, 'utf8')).broken).toEqual(broken)

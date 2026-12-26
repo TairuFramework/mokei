@@ -316,7 +316,7 @@ test('a task whose run cannot be read is held until the run is repaired', async 
 })
 
 test('cancelling a run that cannot be read cancels its held task', async () => {
-  const { runID, taskID } = await storeWorkingRun()
+  const { runID, taskID, data } = await storeWorkingRun()
   const runPlace = { table: 'mokei_flow_runs', id: runID } as const
   writeData({ ...runPlace, data: '{' })
   const before = readRow(runPlace)
@@ -326,6 +326,11 @@ test('cancelling a run that cannot be read cancels its held task', async () => {
   expect(await host.cancel(runID)).toMatchObject({ runID, state: 'cancelled' })
   expect(readRow({ table: 'mokei_flow_tasks', id: taskID })?.status).toBe('cancelled')
   expect(readRow(runPlace)).toEqual(before)
+  await host.dispose()
+
+  writeData({ ...runPlace, data })
+  const next = await startHost(await open(), slow)
+  await waitForState(next, runID, 'cancelled')
   expect(slow).not.toHaveBeenCalled()
 })
 

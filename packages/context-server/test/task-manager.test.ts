@@ -139,10 +139,13 @@ describe('task manager', () => {
     }
     await store.create(record)
     const recover = vi.fn()
-    const manager = createTaskManager({ store, recover, hold: () => true })
+    const list = vi.spyOn(store, 'list')
+    const manager = createTaskManager({ store, ttlMs: 10, recover, hold: () => true })
     try {
       await manager.recover({ echo: tool })
       expect(recover).not.toHaveBeenCalled()
+      const listed = list.mock.calls.length
+      await expect.poll(() => list.mock.calls.length).toBeGreaterThan(listed + 2)
       expect(await store.get('held')).toEqual(record)
       await expect(manager.get('held', owner)).rejects.toThrow('Task not found')
       await expect(manager.cancel('held', { subject: 'other', scopes: [] })).rejects.toThrow(

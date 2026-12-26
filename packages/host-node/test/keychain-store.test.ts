@@ -85,6 +85,7 @@ test.each([
   expect(inspect(error, { depth: null })).not.toContain('do-not-show')
   expect(error).toMatchObject({
     message: expect.stringContaining('mokei auth logout <resource> --keychain'),
+    replaceable: true,
   })
   expect(backend.entries.get(KEYCHAIN_TOKEN_SERVICE)?.get('key')).toBe(raw)
 })

@@ -307,18 +307,24 @@ class ManagedTasks implements TaskManager {
     return true
   }
 
-  async #visible(
-    taskID: string,
-    owner?: TaskOwner,
-    options: { includeHeld?: boolean } = {},
-  ): Promise<TaskRecord> {
+  async #visible(taskID: string, owner?: TaskOwner): Promise<TaskRecord> {
+    const record = await this.#owned(taskID, owner)
+    if (this.#hidden.has(taskID)) throw taskNotFound()
+    return record
+  }
+
+  async #cancellable(taskID: string, owner?: TaskOwner): Promise<TaskRecord> {
+    const record = await this.#owned(taskID, owner)
+    if (this.#hidden.has(taskID) && !this.#held.has(taskID)) throw taskNotFound()
+    return record
+  }
+
+  async #owned(taskID: string, owner?: TaskOwner): Promise<TaskRecord> {
     await this.#ready
     const record = await this.#store.get(taskID)
     if (record === undefined) throw taskNotFound()
     if (await this.#expire(record)) throw taskNotFound()
-    const isReachableHold = options.includeHeld === true && this.#held.has(taskID)
-    if ((this.#hidden.has(taskID) && !isReachableHold) || !matchesOwner(record.owner, owner))
-      throw taskNotFound()
+    if (!matchesOwner(record.owner, owner)) throw taskNotFound()
     return record
   }
 
@@ -672,7 +678,7 @@ class ManagedTasks implements TaskManager {
   }
 
   async cancel(taskID: string, owner?: TaskOwner): Promise<void> {
-    await this.#visible(taskID, owner, { includeHeld: true })
+    await this.#cancellable(taskID, owner)
     const updated = await this.#mutate(
       taskID,
       (record) => (isTerminal(record) ? undefined : { status: 'cancelled' }),
