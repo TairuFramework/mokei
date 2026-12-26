@@ -1,4 +1,3 @@
-import { inspect } from 'node:util'
 import { describe, expect, test, vi } from 'vitest'
 
 import {
@@ -149,14 +148,6 @@ describe('alerter', () => {
     )
   })
 
-  test('rejects malformed output', () => {
-    expect(() => parseAlerterResult(text, result({ stdout: 'nope' }))).toThrow('not valid JSON')
-    expect(() => parseAlerterResult(text, json('weird'))).toThrow('unknown activationType')
-    expect(() => parseAlerterResult(choice, json('actionClicked', 'Gamma'))).toThrow(
-      'unexpected action',
-    )
-  })
-
   test.each([
     ['cut text', '{"activationType":"do-not-show'],
     ['a value that is not an object', '"do-not-show"'],
@@ -167,16 +158,9 @@ describe('alerter', () => {
       '{"activationType":"replied","activationValue":{"do-not-show":1}}',
     ],
     ['an unknown action', '{"activationType":"actionClicked","activationValue":"do-not-show"}'],
-  ])('%s is no answer and is not shown', (_name, value) => {
+  ])('%s is no answer', (_name, value) => {
     for (const request of [text, confirm, choice]) {
-      let error: unknown
-      try {
-        parseAlerterResult(request, stdout(value))
-      } catch (reason) {
-        error = reason
-      }
-      expect(error).toBeInstanceOf(Error)
-      expect(inspect(error, { depth: null })).not.toContain('do-not-show')
+      expect(parseAlerterResult(request, stdout(value))).toEqual({ status: 'dismissed' })
     }
   })
 
@@ -257,6 +241,8 @@ describe('alerter', () => {
     ['closed', stdout(captured.closed), false],
     ['timeout', stdout(captured.timeout), false],
     ['unknown', json('weird'), false],
+    ['cut text', stdout('{"activationType":"contentsClicked'), false],
+    ['null', stdout('null'), false],
     ['runner timedOut', result({ code: null, timedOut: true }), false],
   ])('parse notify %s', (_name, run, clicked) => {
     expect(parseAlerterNotifyResult(run)).toBe(clicked)
@@ -266,7 +252,6 @@ describe('alerter', () => {
     expect(() => parseAlerterNotifyResult(result({ code: 64, stderr: 'Missing value' }))).toThrow(
       'Missing value',
     )
-    expect(() => parseAlerterNotifyResult(result({ stdout: 'nope' }))).toThrow('not valid JSON')
   })
 
   test('notify reports a click once the notification exits', async () => {

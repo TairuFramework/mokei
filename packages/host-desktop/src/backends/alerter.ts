@@ -84,15 +84,9 @@ function isAlerterOutput(value: unknown): value is AlerterOutput {
   )
 }
 
-function readAlerterOutput(text: string): AlerterOutput {
+function readAlerterOutput(text: string): AlerterOutput | undefined {
   const output = readJSON({ text, check: isAlerterOutput })
-  if (output.ok) return output.value
-  throw new Error(
-    output.error.data.problem === 'syntax'
-      ? 'alerter printed output that is not valid JSON'
-      : 'alerter printed output without a known activationType or activationValue',
-    { cause: output.error },
-  )
+  return output.ok ? output.value : undefined
 }
 
 export function parseAlerterNotifyResult(result: RunResult): boolean {
@@ -103,7 +97,7 @@ export function parseAlerterNotifyResult(result: RunResult): boolean {
     throw unexpectedExit('alerter', result)
   }
   const output = readAlerterOutput(result.stdout)
-  return output.activationType === 'contentsClicked' || output.activationType === 'actionClicked'
+  return output?.activationType === 'contentsClicked' || output?.activationType === 'actionClicked'
 }
 
 async function notifyWithAlerter(
@@ -179,13 +173,10 @@ export function parseAlerterResult(request: AskRequest, result: RunResult): AskR
     throw unexpectedExit('alerter', result)
   }
   const output = readAlerterOutput(result.stdout)
-  const value = output.activationValue ?? ''
-  switch (output.activationType) {
+  const value = output?.activationValue ?? ''
+  switch (output?.activationType) {
     case 'timeout':
       return { status: 'timeout' }
-    case 'closed':
-    case 'contentsClicked':
-      return { status: 'dismissed' }
     case 'replied':
       return { status: 'answered', value }
     case 'actionClicked': {
@@ -199,10 +190,10 @@ export function parseAlerterResult(request: AskRequest, result: RunResult): AskR
           return { status: 'answered', value: choice.value }
         }
       }
-      throw new Error('alerter reported an unexpected action')
+      return { status: 'dismissed' }
     }
     default:
-      throw new Error('alerter reported an unknown activationType')
+      return { status: 'dismissed' }
   }
 }
 
