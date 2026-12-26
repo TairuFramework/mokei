@@ -177,7 +177,8 @@ export function insufficientScopeResponse(params: {
   if (missing.length === 0) return null
   const needed = [...new Set([...(params.requiredScopes ?? []), ...toolScopes])]
   const { name, uri } = (body.params ?? {}) as { name?: unknown; uri?: unknown }
-  const description = `${String(body.method)} ${String(name ?? uri)} requires scope ${missing.join(' ')}`
+  const target = [name, uri].find((value) => typeof value === 'string')
+  const description = `${String(body.method)} ${String(target)} requires scope ${missing.join(' ')}`
   const challenge: Array<[string, string]> = [
     ['error', INSUFFICIENT_SCOPE],
     ['scope', needed.join(' ')],

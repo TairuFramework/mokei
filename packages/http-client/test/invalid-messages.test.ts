@@ -53,6 +53,21 @@ test.each([
   await transport.dispose()
 })
 
+test.each([
+  ['application/json', (text: string) => text],
+  ['text/event-stream', (text: string) => `data: ${text}\n\n`],
+])('a tool list with invalid entries in %s settles its request', async (contentType, encode) => {
+  const schema = `${'{"properties":{"a":'.repeat(20_000)}{}${'}}'.repeat(20_000)}`
+  const tools = `[null, 5, {"name":{"toString":5},"inputSchema":${schema}}]`
+  const { client, transport } = setup(
+    ({ id }) => encode(`{"jsonrpc":"2.0","id":${id},"result":{"tools":${tools}}}`),
+    contentType,
+  )
+  await expect(client.request('tools/list', {})).rejects.toThrow(invalid)
+  await expect(client.request('prompts/list', {})).resolves.toEqual({ prompts: [] })
+  await transport.dispose()
+})
+
 test('a page with status 200 fails its request', async () => {
   const { client, transport } = setup(() => '<p>private</p>', 'text/html')
   await expect(client.request('resources/list', {})).rejects.toThrow('No message in response')

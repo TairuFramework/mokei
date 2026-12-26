@@ -255,7 +255,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       const check = collectHeaderAnnotations(inputSchema)
       if (!check.valid) {
         this.#logger.warn('Excluding tool with invalid x-mcp-header annotation', {
-          tool: String(name),
+          tool: typeof name === 'string' ? name : undefined,
           errors: check.errors,
         })
         continue
@@ -684,7 +684,11 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
         const wasCancelled =
           trackedID != null && this.#exchangeControllers.get(trackedID)?.cancelled === true
         this.#releaseController(trackedID, controller)
-        if (wasCancelled || controller.signal.aborted) {
+        if (wasCancelled || this.#disposed || controller.signal.aborted) {
+          return
+        }
+        if (cause instanceof Error && cause.name === 'AbortError') {
+          this.#failRequest(trackedID, INTERNAL_ERROR_CODE, 'Request was aborted')
           return
         }
         const error = new NetworkError({ url: this.#url, cause })
@@ -697,11 +701,10 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       const received = parseJSON(text)
       const isMessage = isServerMessage(received)
       const isReply = isMessage && isReplyTo(received, trackedID)
-      if (isMessage && (isReply || trackedID == null || 'method' in received)) {
-        this.#controller?.enqueue(this.#handleIncoming(received))
-      }
+      const isExpected = isMessage && (isReply || trackedID == null || 'method' in received)
+      const isDelivered = isExpected && this.#deliver(received)
       this.#releaseController(trackedID, controller)
-      if (trackedID == null ? !isMessage : !isReply) {
+      if (!isDelivered || (trackedID != null && !isReply)) {
         this.#failRequest(
           trackedID,
           INTERNAL_ERROR_CODE,
@@ -731,6 +734,15 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
 
     if ('method' in message && message.method === 'notifications/initialized' && this.#sessionID) {
       this.#openGETStream()
+    }
+  }
+
+  #deliver(message: ServerMessage): boolean {
+    try {
+      this.#controller?.enqueue(this.#handleIncoming(message))
+      return true
+    } catch {
+      return false
     }
   }
 
@@ -818,12 +830,13 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
             invalidSeen = true
             continue
           }
-          if (isReplyTo(message, trackedID)) {
+          const isReply = isReplyTo(message, trackedID)
+          if (isReply) {
             terminalSeen = true
           }
-          try {
-            this.#controller?.enqueue(this.#handleIncoming(message))
-          } catch {}
+          if (!this.#deliver(message) && isReply) {
+            this.#failRequest(trackedID, INTERNAL_ERROR_CODE, INVALID_MESSAGE)
+          }
         }
       }
       this.#emitStreamClosed({ trackedID, terminalSeen, invalidSeen })

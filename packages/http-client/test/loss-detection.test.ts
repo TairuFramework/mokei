@@ -128,6 +128,39 @@ describe('connection loss detection', () => {
       await transport.dispose()
     })
 
+    const openBody = async (_url: string, init?: RequestInit) => {
+      const body = new ReadableStream({
+        start: (controller) => {
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason))
+        },
+      })
+      return new Response(body, { headers: { 'Content-Type': 'application/json' } })
+    }
+
+    test('abort while the answer is read', async () => {
+      const callerAbort = new AbortController()
+      const middleware: FetchMiddleware = (next) => (url, init) => {
+        return next(url, { ...init, signal: callerAbort.signal })
+      }
+      const { transport, events, send, frame } = setup(openBody, { fetchMiddleware: middleware })
+      setTimeout(() => callerAbort.abort(), 5)
+      await send(1)
+      const value = await frame()
+      expect(value).toMatchObject({ id: 1, error: { message: 'Request was aborted' } })
+      expect(transportFailureOf(value.error)).toBeUndefined()
+      expect(events).toEqual([])
+      await transport.dispose()
+    })
+
+    test('dispose while the answer is read', async () => {
+      const { transport, events, send } = setup(openBody)
+      const pending = send(1)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      await transport.dispose()
+      await pending
+      expect(events).toEqual([])
+    })
+
     test('dispose mid-request', async () => {
       const { transport, events, send } = setup(hang)
       const pending = send(1)
