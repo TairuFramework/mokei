@@ -1,8 +1,11 @@
+import { StoredValueUnreadableError } from '@mokei/host-node'
 import {
   canonicalResource,
   parseClientCredentialsStoreKey,
   parseTokenStoreKey,
   revokeTokens,
+  type StoredTokens,
+  type TokenStore,
 } from '@mokei/http-client'
 import { Command } from 'commander'
 
@@ -23,6 +26,7 @@ type SignIn = {
   issuer: string | null
   expiresAt: number | null
   refreshable: boolean
+  unreadable?: true
 }
 
 const SIGN_IN_COLUMNS = [
@@ -41,6 +45,18 @@ function formatExpiry(expiresAt: number | null): string {
   return expiresAt * 1000 <= Date.now() ? `${date} (expired)` : date
 }
 
+async function readTokens(
+  store: TokenStore,
+  key: string,
+): Promise<StoredTokens | 'unreadable' | undefined> {
+  try {
+    return await store.get(key)
+  } catch (error) {
+    if (error instanceof StoredValueUnreadableError) return 'unreadable'
+    throw error
+  }
+}
+
 async function readSignIns(options: TokenStoreOptions): Promise<Array<SignIn & { key: string }>> {
   const store = openTokenStore(options)
   const signIns: Array<SignIn & { key: string }> = []
@@ -48,8 +64,10 @@ async function readSignIns(options: TokenStoreOptions): Promise<Array<SignIn & {
     const legacy = parseTokenStoreKey(key)
     const clientCredentials = legacy == null ? parseClientCredentialsStoreKey(key) : undefined
     if (legacy == null && clientCredentials == null) continue
-    const tokens = await store.get(key)
-    if (tokens == null) continue
+    const stored = await readTokens(store, key)
+    if (stored == null) continue
+    const tokens = stored === 'unreadable' ? undefined : stored
+    const unreadable = stored === 'unreadable' ? { unreadable: true as const } : {}
     if (legacy != null) {
       signIns.push({
         key,
@@ -57,9 +75,10 @@ async function readSignIns(options: TokenStoreOptions): Promise<Array<SignIn & {
         resource: legacy.resource,
         clientID: legacy.clientID,
         scopes: legacy.scopes,
-        issuer: tokens.issuer ?? null,
-        expiresAt: tokens.expiresAt ?? null,
-        refreshable: tokens.refreshToken != null,
+        issuer: tokens?.issuer ?? null,
+        expiresAt: tokens?.expiresAt ?? null,
+        refreshable: tokens?.refreshToken != null,
+        ...unreadable,
       })
     } else if (clientCredentials != null) {
       signIns.push({
@@ -69,8 +88,9 @@ async function readSignIns(options: TokenStoreOptions): Promise<Array<SignIn & {
         clientID: clientCredentials.clientID,
         scopes: clientCredentials.scopes,
         issuer: clientCredentials.issuer,
-        expiresAt: tokens.expiresAt ?? null,
+        expiresAt: tokens?.expiresAt ?? null,
         refreshable: false,
+        ...unreadable,
       })
     }
   }
@@ -96,7 +116,7 @@ async function runList(options: ListOptions): Promise<void> {
         clientID: signIn.clientID,
         scopes: signIn.scopes.join(' ') || '-',
         issuer: signIn.issuer ?? '-',
-        expires: formatExpiry(signIn.expiresAt),
+        expires: signIn.unreadable ? 'unreadable' : formatExpiry(signIn.expiresAt),
         refresh: signIn.refreshable ? 'yes' : 'no',
       })),
     )
@@ -140,9 +160,11 @@ async function runLogout(resource: string, options: LogoutOptions): Promise<void
         grant: signIn.grant,
         revocation: 'skipped',
       }
-      const tokens = await store.get(signIn.key)
+      const tokens = await readTokens(store, signIn.key)
       if (signIn.grant === 'client_credentials') {
         outcome.detail = 'client credentials tokens are deleted locally only'
+      } else if (tokens === 'unreadable') {
+        outcome.detail = 'the stored tokens cannot be read'
       } else if (options.revoke && tokens != null) {
         try {
           const result = await revokeTokens({

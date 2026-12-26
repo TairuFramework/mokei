@@ -1,3 +1,4 @@
+import { StoredValueUnreadableError } from '@mokei/host-node'
 import {
   clientCredentialsStoreKey,
   createMemoryTokenStore,
@@ -168,6 +169,27 @@ test('logout revokes then deletes every sign-in for the resource', async () => {
   )
   expect(stdout.join('')).toContain('revocation revoked: refresh_token, access_token')
   expect(process.exitCode).toBeUndefined()
+})
+
+test('an entry that cannot be read is listed and can be signed out', async () => {
+  const key = tokenStoreKey({ resource: OTHER, clientID: 'cli' })
+  const get = store.get
+  store.get = async (requested) => {
+    if (requested === key) throw new StoredValueUnreadableError({ place: 'keychain' })
+    return get(requested)
+  }
+  await run('list', '--keychain', '--json')
+  const listed: Array<{ resource: string; unreadable?: boolean }> = JSON.parse(stdout.join(''))
+  expect(listed).toHaveLength(3)
+  expect(listed.filter((signIn) => signIn.unreadable).map((signIn) => signIn.resource)).toEqual([
+    OTHER,
+  ])
+
+  stdout = []
+  await run('logout', OTHER, '--keychain')
+  expect(revokeTokens).not.toHaveBeenCalled()
+  expect(await store.keys()).not.toContain(key)
+  expect(stdout.join('')).toContain('revocation skipped: the stored tokens cannot be read')
 })
 
 test('logout --client-id narrows the match and --no-revoke skips revocation', async () => {

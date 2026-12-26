@@ -75,6 +75,7 @@
   "devDependencies": {
     "@mokei/flow-host": "workspace:^",
     "@opentelemetry/api": "catalog:",
+    "@sozai/json": "catalog:",
     "@sozai/log": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
