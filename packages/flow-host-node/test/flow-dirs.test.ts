@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
 import { afterEach, describe, expect, test } from 'vitest'
 
 const directories: Array<string> = []
@@ -46,6 +47,21 @@ describe('flow directories', () => {
 
     await expect(loadFlowDirs([empty])).resolves.toEqual({ files: [], flows: [] })
     await expect(loadFlowDirs([malformed])).rejects.toThrow(join(malformed, 'broken.json'))
+  })
+
+  test.each([
+    ['cut text', '{"id":"do-not-show'],
+    ['a list', '["do-not-show"]'],
+    ['null', 'null'],
+  ])('names a file that holds %s without its content', async (_name, content) => {
+    const { FlowFileError, loadFlowDirs } = await import('../src/index.js')
+    const directory = await createDirectory()
+    const path = join(directory, 'flow.json')
+    await writeFile(path, content)
+    const error = await loadFlowDirs([directory]).catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(FlowFileError)
+    expect(error).toMatchObject({ path, reason: 'invalid_json' })
+    expect(inspect(error, { depth: null })).not.toContain('do-not-show')
   })
 
   test('rejects missing directories and leaves graph validation to the host', async () => {

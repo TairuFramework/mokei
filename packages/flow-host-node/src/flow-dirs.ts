@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FlowDefinition } from '@sozai/flow-graph'
+import { readJSON } from '@sozai/json'
 
 export type FlowFileErrorReason = 'invalid_json' | 'unreadable'
 
@@ -34,6 +35,10 @@ export class FlowFileError extends Error {
   }
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export type FlowDirsResult = { files: Array<string>; flows: Array<FlowDefinition> }
 
 export async function loadFlowDirs(dirs: Array<string>): Promise<FlowDirsResult> {
@@ -57,15 +62,17 @@ export async function loadFlowDirs(dirs: Array<string>): Promise<FlowDirsResult>
         // biome-ignore lint/style/useErrorCause: FlowFileError takes cause in its params object.
         throw new FlowFileError({ path, reason: 'unreadable', cause: error })
       }
-      let flow: unknown
-      try {
-        flow = JSON.parse(source)
-      } catch (error) {
-        // biome-ignore lint/style/useErrorCause: FlowFileError takes cause in its params object.
-        throw new FlowFileError({ path, reason: 'invalid_json', cause: error })
+      const flow = readJSON({ text: source, check: isObject })
+      if (!flow.ok) {
+        const cause =
+          flow.error.data.problem === 'syntax'
+            ? new SyntaxError('the file is not valid JSON')
+            : new TypeError('the file must hold a JSON object')
+        throw new FlowFileError({ path, reason: 'invalid_json', cause })
       }
       files.push(path)
-      flows.push(flow as FlowDefinition)
+      // kigu-allow unchecked-input: the published result type stays, and the host checks each flow
+      flows.push(flow.value as FlowDefinition)
     }
   }
   return { files, flows }
