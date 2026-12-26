@@ -1,5 +1,17 @@
 # @mokei/http-client
 
+## 0.17.1
+
+### Patch Changes
+
+- The HTTP transport checks the shape of each message that it receives. An answer that is not the reply to its request fails that request with a fixed message, and later requests go on. A stream skips events that are not messages. Its request fails if the stream ends without the reply and held such an event, an error without an ID, or a reply to a request that is not open. An answer with status 200 and another content type fails its request too. A connection that is lost while an answer is read is reported as a network failure.
+
+  The HTTP handler answers 400 `Invalid message` to a body that is not a JSON object, to a request whose ID is not a string or a number, and to `initialize` without an ID. A body nested more than 128 levels deep gets 400 `Invalid JSON`.
+
+- The keychain store and the JSON file store throw `StoredValueUnreadableError` for a value that cannot be read, and keep it until it is set or deleted. The error names the keychain service or the file and how to repair it, not the content. The JSON file store does not write to a file that is not a JSON object. Both stores take an optional `check`, and the OAuth token stores use it for the tokens. The client credentials grant replaces an entry that cannot be read, because it needs no user.
+
+  `mokei auth list` shows such a sign-in as unreadable, and `mokei auth logout` deletes it without revocation.
+
 ## 0.17.0
 
 ### Minor Changes

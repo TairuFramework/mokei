@@ -1,5 +1,11 @@
 # @mokei/system-one-client
 
+## 0.16.5
+
+### Patch Changes
+
+- `HTTPSystemOneBackend` checks the answer before it returns it. An answer that is not JSON or has another shape rejects with `SystemOneResponseError` and is not sent again. Before, an answer that was not JSON was a `SystemOneConnectionError`, which a retry policy sent again. The error holds nothing from the answer.
+
 ## 0.16.4
 
 ### Patch Changes

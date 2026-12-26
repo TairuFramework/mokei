@@ -10,6 +10,10 @@
   dir: packages/anthropic-provider
   intents:
     - provider-client-fetch
+"@mokei/anthropic-provider@0.16.4":
+  dir: packages/anthropic-provider
+  intents:
+    - checked-model-answers
 "@mokei/app-node@0.15.0":
   dir: packages/app-node
   intents:
@@ -29,6 +33,10 @@
   dir: packages/app-node
   intents:
     - coded-errors
+"@mokei/app-node@0.17.1":
+  dir: packages/app-node
+  intents:
+    - unreadable-flow-records
 "@mokei/context-client@0.11.0":
   dir: packages/context-client
   intents:
@@ -241,6 +249,10 @@
   dir: packages/context-server
   intents:
     - report-listener-errors
+"@mokei/context-server@0.17.2":
+  dir: packages/context-server
+  intents:
+    - unreadable-flow-records
 "@mokei/decision-flow-server@0.15.0":
   dir: packages/decision-flow-server
   intents:
@@ -267,6 +279,11 @@
   intents:
     - coded-errors
     - refuse-wait-nodes
+"@mokei/decision-flow-server@0.17.1":
+  dir: packages/decision-flow-server
+  intents:
+    - checked-flow-input
+    - unreadable-flow-records
 "@mokei/decision-flow@0.15.0":
   dir: packages/decision-flow
   intents:
@@ -360,6 +377,10 @@
   dir: packages/flow-client
   intents:
     - report-listener-errors
+"@mokei/flow-client@0.17.2":
+  dir: packages/flow-client
+  intents:
+    - unreadable-flow-records
 "@mokei/flow-host-node@0.15.0":
   dir: packages/flow-host-node
   intents:
@@ -392,6 +413,10 @@
   dir: packages/flow-host-node
   intents:
     - report-listener-errors
+"@mokei/flow-host-node@0.17.2":
+  dir: packages/flow-host-node
+  intents:
+    - unreadable-flow-records
 "@mokei/flow-host@0.15.0":
   dir: packages/flow-host
   intents:
@@ -417,6 +442,10 @@
   dir: packages/flow-host
   intents:
     - report-listener-errors
+"@mokei/flow-host@0.17.2":
+  dir: packages/flow-host
+  intents:
+    - unreadable-flow-records
 "@mokei/host-desktop@0.15.0":
   dir: packages/host-desktop
   intents:
@@ -431,6 +460,10 @@
   dir: packages/host-desktop
   intents:
     - coded-errors
+"@mokei/host-desktop@0.17.1":
+  dir: packages/host-desktop
+  intents:
+    - checked-desktop-answers
 "@mokei/host-monitor@0.15.0":
   dir: packages/host-monitor
   intents:
@@ -501,6 +534,10 @@
   dir: packages/host-node
   intents:
     - report-listener-errors
+"@mokei/host-node@0.17.2":
+  dir: packages/host-node
+  intents:
+    - unreadable-stored-tokens
 "@mokei/host-protocol@0.15.0":
   dir: packages/host-protocol
   intents:
@@ -625,6 +662,11 @@
   dir: packages/http-client
   intents:
     - coded-errors
+"@mokei/http-client@0.17.1":
+  dir: packages/http-client
+  intents:
+    - checked-http-messages
+    - unreadable-stored-tokens
 "@mokei/http-server@0.11.0":
   dir: packages/http-server
   intents:
@@ -678,6 +720,10 @@
   dir: packages/http-server
   intents:
     - coded-errors
+"@mokei/http-server@0.17.1":
+  dir: packages/http-server
+  intents:
+    - checked-http-messages
 "@mokei/llama-provider@0.15.0":
   dir: packages/llama-provider
   intents:
@@ -691,6 +737,10 @@
   dir: packages/llama-provider
   intents:
     - named-types
+"@mokei/llama-provider@0.16.4":
+  dir: packages/llama-provider
+  intents:
+    - checked-model-answers
 "@mokei/logger@0.16.3":
   dir: packages/logger
   intents:
@@ -741,6 +791,10 @@
   dir: packages/model-provider
   intents:
     - sozai-http-util
+"@mokei/model-provider@0.16.4":
+  dir: packages/model-provider
+  intents:
+    - checked-model-answers
 "@mokei/ollama-provider@0.15.0":
   dir: packages/ollama-provider
   intents:
@@ -753,6 +807,10 @@
   dir: packages/ollama-provider
   intents:
     - provider-client-fetch
+"@mokei/ollama-provider@0.16.4":
+  dir: packages/ollama-provider
+  intents:
+    - checked-model-answers
 "@mokei/openai-provider@0.11.0":
   dir: packages/openai-provider
   intents:
@@ -773,6 +831,10 @@
   dir: packages/openai-provider
   intents:
     - provider-client-fetch
+"@mokei/openai-provider@0.16.4":
+  dir: packages/openai-provider
+  intents:
+    - checked-model-answers
 "@mokei/session-node@0.14.0":
   dir: packages/session-node
   intents:
@@ -841,6 +903,10 @@
   dir: packages/session
   intents:
     - report-listener-errors
+"@mokei/session@0.17.2":
+  dir: packages/session
+  intents:
+    - checked-model-answers
 "@mokei/system-one-client@0.14.0":
   dir: packages/system-one-client
   intents:
@@ -861,6 +927,10 @@
   dir: packages/system-one-client
   intents:
     - system-one-typed-execution
+"@mokei/system-one-client@0.16.5":
+  dir: packages/system-one-client
+  intents:
+    - checked-system-one-answers
 mokei@0.11.0:
   dir: packages/cli
   intents:
@@ -908,3 +978,7 @@ mokei@0.17.1:
   dir: packages/cli
   intents:
     - report-listener-errors
+mokei@0.17.2:
+  dir: packages/cli
+  intents:
+    - unreadable-stored-tokens
