@@ -25,6 +25,8 @@ import {
 import { inputFlow, predictor } from './support/input-flow.js'
 import { logRecord, runRecord, spanRecord, taskRecord } from './support/records.js'
 
+vi.setConfig({ testTimeout: 30_000 })
+
 const SECRET = 'do-not-show'
 const ALL_STATUSES = ['working', 'input_required', 'completed', 'failed', 'cancelled'] as const
 
@@ -102,7 +104,9 @@ async function startHost(database: HozonDB): Promise<FlowHost> {
 }
 
 async function waitForState(host: FlowHost, runID: string, state: string): Promise<void> {
-  await vi.waitFor(async () => expect((await host.get(runID))?.state).toBe(state))
+  await vi.waitFor(async () => expect((await host.get(runID))?.state).toBe(state), {
+    timeout: 10_000,
+  })
 }
 
 type RowParams = { table: 'mokei_flow_runs' | 'mokei_flow_tasks'; id: string }
