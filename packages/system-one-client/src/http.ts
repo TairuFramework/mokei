@@ -18,6 +18,7 @@ import {
   SystemOneResponseError,
   type ValidationIssue,
 } from './errors.js'
+import { failureCause } from './failure-cause.js'
 import { retryableSystemOneError } from './retryable-error.js'
 import { wireUsageSchema } from './types.js'
 
@@ -90,19 +91,20 @@ function retryAfterMs(response: Response): number | undefined {
   return parseRetryAfter(response.headers.get('retry-after')?.trim() ?? null, Date.now())
 }
 
-function matchError(cause: unknown): SystemOneError | undefined {
-  if (cause instanceof TimeoutInterruption) {
+function matchError(error: unknown, baseURL: string): SystemOneError | undefined {
+  if (error instanceof TimeoutInterruption) {
     return undefined
   }
-  if (cause instanceof HTTPError) {
-    const status = cause.response.status
+  if (error instanceof HTTPError) {
+    const cause = failureCause({ error, baseURL })
+    const status = error.response.status
     if (status === 401 || status === 403) {
       return new SystemOneAuthError({ message: 'System One backend rejected the API key', cause })
     }
     if (status === 404) {
       return new SystemOneModelError({ message: 'Model or endpoint not found', cause })
     }
-    const issues = errorIssues(cause.data)
+    const issues = errorIssues(error.data)
     if (status === 400 || status === 422) {
       const message = withReason(`System One backend rejected the request (${status})`, issues)
       return new SystemOneInputError({ message, issues, cause })
@@ -114,21 +116,25 @@ function matchError(cause: unknown): SystemOneError | undefined {
         message,
         cause,
         status,
-        retryAfterMs: retryAfterMs(cause.response),
+        retryAfterMs: retryAfterMs(error.response),
       })
     }
     return new SystemOneConnectionError({ message, cause, status })
   }
   if (
     typeof DOMException !== 'undefined' &&
-    cause instanceof DOMException &&
-    cause.name === 'AbortError'
+    error instanceof DOMException &&
+    error.name === 'AbortError'
   ) {
     return undefined
   }
-  if (JSONErrors.is(cause, 'INVALID_INPUT')) {
-    return new SystemOneResponseError({ message: 'Response failed validation', cause })
+  if (JSONErrors.is(error, 'INVALID_INPUT')) {
+    return new SystemOneResponseError({ message: 'Response failed validation', cause: error })
   }
+  return connectionError(failureCause({ error, baseURL }))
+}
+
+function connectionError(cause: unknown): SystemOneConnectionError {
   return new SystemOneConnectionError({ message: 'Failed to reach System One backend', cause })
 }
 
@@ -142,7 +148,11 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
     this.#retry = params.retry
     const headers = new Headers(params.headers)
     if (params.apiKey != null && params.apiKey !== '') {
-      headers.set('Authorization', `Bearer ${params.apiKey}`)
+      const result = Result.attempt(
+        () => headers.set('Authorization', `Bearer ${params.apiKey}`),
+        () => new TypeError('Invalid API key header value'),
+      )
+      if (!result.ok) throw result.error
     }
     if (!headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
@@ -169,12 +179,15 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
         questions: params.questions,
         ...(params.model === undefined ? {} : { model: params.model }),
       })
-    }, matchError)
+    }, connectionError)
     const result = await new Execution<SystemOneResult, SystemOneError>(
       {
         execute: (signal) => {
           return body.ok
-            ? AsyncResult.attempt(() => this.#post(body.value, signal), matchError)
+            ? AsyncResult.attempt(
+                () => this.#post(body.value, signal),
+                (error) => matchError(error, this.#url),
+              )
             : body
         },
         retry: this.#retry && {

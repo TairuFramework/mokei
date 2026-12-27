@@ -1,4 +1,9 @@
-import { type ErrorBodyFields, type ProviderError, toProviderError } from '@mokei/model-provider'
+import {
+  type ErrorBodyFields,
+  type ProviderError,
+  type RequestErrorOptions,
+  toProviderError,
+} from '@mokei/model-provider'
 
 import { codeOf, errorObject, PROVIDER_NAME, payloadError } from './error-object.js'
 
@@ -20,8 +25,8 @@ export function readErrorBody(data: unknown): ErrorBodyFields {
   return { code, message: error.message, retryable: quota ? false : undefined }
 }
 
-export function toOpenAIError(error: unknown): unknown {
-  return toProviderError({ provider: PROVIDER_NAME, error, readBody: readErrorBody })
+export function toOpenAIError(error: unknown, options?: RequestErrorOptions): unknown {
+  return toProviderError({ ...options, provider: PROVIDER_NAME, error, readBody: readErrorBody })
 }
 
 export function streamPayloadError(payload: unknown): ProviderError | undefined {

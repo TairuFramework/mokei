@@ -1,5 +1,6 @@
 import type {
   AnyReplyRequest,
+  CreateProviderRequest,
   RequestParams,
   SingleReplyRequest,
   StreamReplyRequest,
@@ -7,7 +8,9 @@ import type {
 import {
   checkAnswer,
   completeEventStream,
+  createProviderRequest,
   mapStreamErrors,
+  type ProviderRequest,
   readStreamItem,
 } from '@mokei/model-provider'
 import { type EventSourceMessage, EventSourceParserStream } from 'eventsource-parser/stream'
@@ -54,16 +57,16 @@ export const IDEMPOTENT_RETRY: RetryOptions = {
   jitter: true,
 }
 
-function rethrow(error: unknown): never {
-  throw toOpenAIError(error)
-}
-
-function toResponseStream(response: ResponsePromise): Promise<ReadableStream<ChatCompletionChunk>> {
+function toResponseStream({
+  response,
+  mapError,
+  rethrow,
+}: ProviderRequest<ResponsePromise>): Promise<ReadableStream<ChatCompletionChunk>> {
   return response.then((res) => {
     if (res.body == null) {
       throw new Error('No response body')
     }
-    return mapStreamErrors(res.body, toOpenAIError)
+    return mapStreamErrors(res.body, mapError)
       .pipeThrough(new TextDecoderStream())
       .pipeThrough(completeEventStream({ provider: PROVIDER_NAME }))
       .pipeThrough(new EventSourceParserStream())
@@ -85,7 +88,7 @@ function toResponseStream(response: ResponsePromise): Promise<ReadableStream<Cha
 }
 
 async function readResponse<T>(
-  response: ResponsePromise,
+  { response, rethrow }: ProviderRequest<ResponsePromise>,
   check: (value: unknown) => value is T,
 ): Promise<T> {
   const value: unknown = await response.json<unknown>().catch(rethrow)
@@ -141,6 +144,7 @@ export type { ChatCompletionChunk }
 export class OpenAIClient {
   #api: KyInstance
   #baseURL: string
+  #request: CreateProviderRequest
 
   constructor(params: OpenAIClientParams = {}) {
     const headers: Record<string, string> = {
@@ -150,6 +154,10 @@ export class OpenAIClient {
       headers.Authorization = `Bearer ${params.apiKey}`
     }
     this.#baseURL = params.baseURL ?? DEFAULT_BASE_URL
+    this.#request = createProviderRequest(toOpenAIError, {
+      baseURL: this.#baseURL,
+      apiKey: params.apiKey,
+    })
     this.#api = ky.create({
       prefix: this.#baseURL,
       fetch: params.fetch,
@@ -164,14 +172,17 @@ export class OpenAIClient {
 
   async listModels(params: ListModelParams = {}): Promise<Array<Model>> {
     const request = this.#api.get('models', { signal: params.signal, retry: IDEMPOTENT_RETRY })
-    const answer = await readResponse(request, isModelList)
+    const answer = await readResponse(this.#request(request, params.signal), isModelList)
     return answer.data ?? []
   }
 
   async embeddings(params: EmbeddingsParams): Promise<Array<Embedding>> {
     const { signal, ...request } = params
     const answer = await readResponse(
-      this.#api.post('embeddings', { json: request, signal, retry: IDEMPOTENT_RETRY }),
+      this.#request(
+        this.#api.post('embeddings', { json: request, signal, retry: IDEMPOTENT_RETRY }),
+        signal,
+      ),
       params.encoding_format === 'base64' ? isBase64EmbeddingList : isEmbeddingList,
     )
     return answer.data
@@ -181,7 +192,7 @@ export class OpenAIClient {
   chat(params: ChatParams & { stream: true }): StreamReplyRequest<ChatCompletionChunk>
   chat(params: ChatParams): AnyReplyRequest<ChatCompletionResponse | ChatCompletionChunk> {
     const controller = new AbortController()
-    const request = this.#api.post('chat/completions', {
+    const result = this.#api.post('chat/completions', {
       json: {
         temperature: params.temperature,
         top_p: params.top_p,
@@ -201,6 +212,7 @@ export class OpenAIClient {
         ? AbortSignal.any([params.signal, controller.signal])
         : controller.signal,
     })
+    const request = this.#request(result, params.signal)
     const response = params.stream ? toResponseStream(request) : readResponse(request, isResponse)
     return Object.assign(response, { abort: () => controller.abort(), signal: controller.signal })
   }

@@ -50,7 +50,6 @@ export function payloadError(params: {
     provider: PROVIDER_NAME,
     retryable: code === 'insufficient_quota' ? false : undefined,
     code,
-    cause: payload,
   })
 }
 
