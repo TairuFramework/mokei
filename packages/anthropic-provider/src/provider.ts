@@ -310,7 +310,7 @@ export class AnthropicProvider implements ModelProvider<AnthropicTypes> {
               case 'error':
                 controller.enqueue({
                   type: 'error',
-                  error: streamEventError(readErrorObject(event) ?? {}, event),
+                  error: streamEventError(readErrorObject(event) ?? {}),
                   raw: event,
                 })
                 break

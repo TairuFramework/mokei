@@ -38,11 +38,11 @@ describe('readErrorBody', () => {
 
 describe('streamEventError', () => {
   test('classifies stream error events', () => {
-    const error = streamEventError({ type: 'overloaded_error', message: 'Overloaded' }, null)
+    const error = streamEventError({ type: 'overloaded_error', message: 'Overloaded' })
     expect(error).toBeInstanceOf(ProviderError)
     expect(error).toMatchObject({ kind: 'overloaded', retryable: true, code: 'overloaded_error' })
     expect(error.message).toBe('overloaded_error: Overloaded')
-    expect(streamEventError({ type: 'mystery' }, null).kind).toBe('unknown')
+    expect(streamEventError({ type: 'mystery' }).kind).toBe('unknown')
   })
 })
 

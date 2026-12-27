@@ -128,7 +128,8 @@ describe('providerErrorFromTransport', () => {
     const cause = Object.assign(new Error('Request timed out'), { name: 'TimeoutError' })
     const error = providerErrorFromTransport('openai', cause)
     expect(error?.kind).toBe('timeout')
-    expect(error?.cause).toBe(cause)
+    expect(error?.cause).not.toBe(cause)
+    expect(error?.cause).toMatchObject({ name: 'TimeoutError', message: cause.message })
   })
 
   test('network', () => {
@@ -186,7 +187,8 @@ describe('toProviderError', () => {
     expect(error).toBeInstanceOf(ProviderError)
     expect(error).toMatchObject({ kind: 'rate_limit', status: 429, code: 'quota' })
     expect((error as ProviderError).retryAfterMs).toBe(1000)
-    expect((error as ProviderError).cause).toBe(cause)
+    expect((error as ProviderError).cause).not.toBe(cause)
+    expect(error).toMatchObject({ cause: { name: 'HTTPError', status: 429 } })
   })
 
   test('body can override kind and retryable', () => {
@@ -196,6 +198,29 @@ describe('toProviderError', () => {
       readBody: () => ({ kind: 'rate_limit', retryable: false }),
     })
     expect(error).toMatchObject({ kind: 'rate_limit', retryable: false })
+    expect((error as ProviderError).cause).not.toHaveProperty('data')
+  })
+
+  test('copies only request details and limits nested causes', () => {
+    const error = Object.assign(new Error('failed'), {
+      name: 'HTTPError',
+      response: { status: 503, statusText: 'Busy', headers: new Headers() },
+      request: { url: 'https://example.com/path?token=value' },
+      code: 123,
+    })
+    error.cause = error
+    const mapped = toProviderError({ provider: 'p', error }) as ProviderError
+    const cause = mapped.cause as Error
+    expect(Object.getPrototypeOf(cause)).toBe(Error.prototype)
+    expect({ ...cause, cause: undefined }).toEqual({
+      name: 'HTTPError',
+      status: 503,
+      statusText: 'Busy',
+      url: 'https://example.com/path',
+      cause: undefined,
+    })
+    expect(cause).toHaveProperty('cause.cause.cause.name', 'HTTPError')
+    expect(cause).not.toHaveProperty('cause.cause.cause.cause')
   })
 
   test('network and timeout errors', () => {
@@ -203,6 +228,56 @@ describe('toProviderError', () => {
     expect(toProviderError({ provider: 'p', error: network })).toMatchObject({ kind: 'network' })
     const timeout = Object.assign(new Error('Request timed out'), { name: 'TimeoutError' })
     expect(toProviderError({ provider: 'p', error: timeout })).toMatchObject({ kind: 'timeout' })
+  })
+
+  test('cleans request URLs and other URLs in connection messages', () => {
+    const url = 'https://user:password@example.com/path?token=secret#fragment'
+    const error = Object.assign(new TypeError(`fetch ${url} ${url} ftp://example.com/file`), {
+      request: { url },
+    })
+    const clean = 'https://example.com/path'
+    const message = `fetch ${clean} ${clean} [invalid URL]`
+    expect(toProviderError({ provider: 'p', error })).toMatchObject({
+      message: `p connection failed: ${message}`,
+      cause: { message, url: clean },
+    })
+  })
+
+  test.each([
+    Object.assign(new Error('other'), { request: { body: 'extra' } }),
+    new Error('other', {
+      cause: Object.defineProperty(new Error('inner'), 'input', { value: 'extra' }),
+    }),
+    new Error('other', { cause: { body: 'extra' } }),
+  ])('copies unknown errors with extra details', (error) => {
+    const mapped = toProviderError({ provider: 'p', error })
+    expect(mapped).not.toBe(error)
+    expect(mapped).not.toHaveProperty('request')
+    expect(mapped).not.toHaveProperty('cause.input')
+    expect(mapped).not.toHaveProperty('cause.body')
+  })
+
+  test('cleans nested messages and ignores an empty key', () => {
+    const baseURL = '/api?token=value///'
+    const cause = new Error('key secret at /api?token=value')
+    const error = new TypeError(`fetch ${baseURL} secret`, { cause })
+    expect(toProviderError({ provider: 'p', error, baseURL, apiKey: 'secret' })).toMatchObject({
+      message: 'p connection failed: fetch [invalid URL] [API key]',
+      cause: { cause: { message: 'key [API key] at [invalid URL]' } },
+    })
+    expect(toProviderError({ provider: 'p', error: cause, apiKey: '' })).toBe(cause)
+  })
+
+  test('copies unknown errors when a message changes', () => {
+    const cause = new TypeError('Invalid URL "https://user:password@example.com/v1"')
+    const clean = { name: 'TypeError', message: 'Invalid URL "https://example.com/v1"' }
+    expect(toProviderError({ provider: 'p', error: cause })).toMatchObject(clean)
+    const error = new Error('other', { cause })
+    const mapped = toProviderError({ provider: 'p', error })
+    expect(mapped).not.toBe(error)
+    expect(mapped).toMatchObject({ message: 'other', cause: clean })
+    const original = new Error('other', { cause: new Error('unchanged') })
+    expect(toProviderError({ provider: 'p', error: original })).toBe(original)
   })
 
   test('passes through provider errors, aborts and unknown errors', () => {

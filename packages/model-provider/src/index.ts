@@ -19,6 +19,8 @@ export {
   readStreamItem,
 } from './answer.js'
 export {
+  type CreateProviderRequest,
+  createProviderRequest,
   type ErrorBodyFields,
   type HeaderSource,
   isAbortError,
@@ -31,12 +33,14 @@ export {
   type ProviderErrorFromResponseParams,
   type ProviderErrorKind,
   type ProviderErrorParams,
+  type ProviderRequest,
   parseRetryAfter,
   providerErrorFromResponse,
   providerErrorFromTransport,
   type ToProviderErrorParams,
   toProviderError,
 } from './errors.js'
+export type { RequestErrorOptions } from './failure-cause.js'
 export {
   DEFAULT_RETRY_POLICY,
   type RetryDelayParams,

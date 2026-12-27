@@ -148,7 +148,11 @@ export class HTTPSystemOneBackend implements SystemOneBackend {
     this.#retry = params.retry
     const headers = new Headers(params.headers)
     if (params.apiKey != null && params.apiKey !== '') {
-      headers.set('Authorization', `Bearer ${params.apiKey}`)
+      const result = Result.attempt(
+        () => headers.set('Authorization', `Bearer ${params.apiKey}`),
+        () => new TypeError('Invalid API key header value'),
+      )
+      if (!result.ok) throw result.error
     }
     if (!headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')

@@ -3,6 +3,7 @@ import {
   isContextLengthMessage,
   ProviderError,
   type ProviderErrorKind,
+  type RequestErrorOptions,
   toProviderError,
 } from '@mokei/model-provider'
 
@@ -36,11 +37,11 @@ export function readErrorBody(data: unknown): ErrorBodyFields {
   }
 }
 
-export function toAnthropicError(error: unknown): unknown {
-  return toProviderError({ provider: PROVIDER_NAME, error, readBody: readErrorBody })
+export function toAnthropicError(error: unknown, options?: RequestErrorOptions): unknown {
+  return toProviderError({ ...options, provider: PROVIDER_NAME, error, readBody: readErrorBody })
 }
 
-export function streamEventError(error: AnthropicErrorObject, cause: unknown): ProviderError {
+export function streamEventError(error: AnthropicErrorObject): ProviderError {
   const kind =
     KIND_BY_TYPE.get(error.type) ??
     (isContextLengthMessage(error.message) ? 'context_length' : 'unknown')
@@ -49,6 +50,5 @@ export function streamEventError(error: AnthropicErrorObject, cause: unknown): P
     kind,
     provider: PROVIDER_NAME,
     code: error.type,
-    cause,
   })
 }

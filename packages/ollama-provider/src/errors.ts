@@ -2,6 +2,7 @@ import {
   type ErrorBodyFields,
   isContextLengthMessage,
   ProviderError,
+  type RequestErrorOptions,
   toProviderError,
 } from '@mokei/model-provider'
 
@@ -19,8 +20,8 @@ export function readErrorBody(data: unknown): ErrorBodyFields {
   return message == null ? {} : { message }
 }
 
-export function toOllamaError(error: unknown): unknown {
-  return toProviderError({ provider: PROVIDER_NAME, error, readBody: readErrorBody })
+export function toOllamaError(error: unknown, options?: RequestErrorOptions): unknown {
+  return toProviderError({ ...options, provider: PROVIDER_NAME, error, readBody: readErrorBody })
 }
 
 export function streamLineError(line: unknown): ProviderError | undefined {
@@ -31,6 +32,5 @@ export function streamLineError(line: unknown): ProviderError | undefined {
     message: `${PROVIDER_NAME} stream error: ${message}`,
     kind: isContextLengthMessage(message) ? 'context_length' : 'unknown',
     provider: PROVIDER_NAME,
-    cause: line,
   })
 }

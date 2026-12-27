@@ -1,7 +1,10 @@
 import {
+  type CreateProviderRequest,
   checkAnswer,
   completeEventStream,
+  createProviderRequest,
   mapStreamErrors,
+  type ProviderRequest,
   type RequestParams,
   readStreamItem,
   type StreamReplyRequest,
@@ -29,16 +32,16 @@ export const IDEMPOTENT_RETRY: RetryOptions = {
   jitter: true,
 }
 
-function rethrow(error: unknown): never {
-  throw toAnthropicError(error)
-}
-
-function toResponseStream(response: ResponsePromise): Promise<ReadableStream<StreamEvent>> {
+function toResponseStream({
+  response,
+  mapError,
+  rethrow,
+}: ProviderRequest<ResponsePromise>): Promise<ReadableStream<StreamEvent>> {
   return response.then((res) => {
     if (res.body == null) {
       throw new Error('No response body')
     }
-    return mapStreamErrors(res.body, toAnthropicError)
+    return mapStreamErrors(res.body, mapError)
       .pipeThrough(new TextDecoderStream())
       .pipeThrough(completeEventStream({ provider: PROVIDER_NAME }))
       .pipeThrough(new EventSourceParserStream())
@@ -101,6 +104,7 @@ export class AnthropicClient {
   #api: KyInstance
   #anthropicVersion: string
   #baseURL: string
+  #request: CreateProviderRequest
 
   constructor(params: AnthropicClientParams = {}) {
     this.#anthropicVersion = params.anthropicVersion ?? DEFAULT_ANTHROPIC_VERSION
@@ -112,6 +116,10 @@ export class AnthropicClient {
       headers['x-api-key'] = params.apiKey
     }
     this.#baseURL = params.baseURL ?? DEFAULT_BASE_URL
+    this.#request = createProviderRequest(toAnthropicError, {
+      baseURL: this.#baseURL,
+      apiKey: params.apiKey,
+    })
     this.#api = ky.create({
       prefix: this.#baseURL,
       fetch: params.fetch,
@@ -125,17 +133,16 @@ export class AnthropicClient {
   }
 
   async listModels(params: ListModelParams = {}): Promise<ListModelResult> {
-    const value: unknown = await this.#api
-      .get('models', {
-        searchParams: {
-          ...(params.afterID == null ? {} : { after_id: params.afterID }),
-          ...(params.limit == null ? {} : { limit: params.limit }),
-        },
-        signal: params.signal,
-        retry: IDEMPOTENT_RETRY,
-      })
-      .json<unknown>()
-      .catch(rethrow)
+    const request = this.#api.get('models', {
+      searchParams: {
+        ...(params.afterID == null ? {} : { after_id: params.afterID }),
+        ...(params.limit == null ? {} : { limit: params.limit }),
+      },
+      signal: params.signal,
+      retry: IDEMPOTENT_RETRY,
+    })
+    const { response, rethrow } = this.#request(request, params.signal)
+    const value = await response.json<unknown>().catch(rethrow)
     return checkAnswer({ provider: PROVIDER_NAME, value, check: isModelList })
   }
 
@@ -152,7 +159,7 @@ export class AnthropicClient {
       tool_choice,
       ...samplingRest
     } = params
-    const request = this.#api.post('messages', {
+    const result = this.#api.post('messages', {
       json: {
         ...samplingRest,
         ...providerOptions,
@@ -166,7 +173,7 @@ export class AnthropicClient {
       signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
     })
 
-    const response = toResponseStream(request)
+    const response = toResponseStream(this.#request(result, signal))
     return Object.assign(response, { abort: () => controller.abort(), signal: controller.signal })
   }
 }

@@ -912,6 +912,18 @@ describe('HTTPSystemOneBackend request error causes', () => {
     return error
   }
 
+  test('invalid API key gives a fixed constructor error', () => {
+    try {
+      new HTTPSystemOneBackend({ url, apiKey: 'sentinel\nkey' })
+    } catch (error) {
+      expect(inspect(error, { depth: 20, showHidden: true })).not.toContain('sentinel')
+      expect(error).toHaveProperty('message', 'Invalid API key header value')
+      expect(error).not.toHaveProperty('cause')
+      return
+    }
+    expect.fail('Expected constructor to throw')
+  })
+
   test.each([
     'user:sentinel-password@localhost:8000',
     'localhost:8000?token=sentinel-query',

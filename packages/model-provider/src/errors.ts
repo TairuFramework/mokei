@@ -1,4 +1,7 @@
 import { parseRetryAfter as parseRetryAfterHeader } from '@sozai/http-util'
+
+import { failureCause, needsCopy, type RequestErrorOptions } from './failure-cause.js'
+
 export type ProviderErrorKind =
   | 'rate_limit'
   | 'overloaded'
@@ -148,29 +151,38 @@ export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
 }
 
+function networkError(provider: string, cause: Error): ProviderError {
+  return new ProviderError({
+    message: `${provider} connection failed: ${cause.message}`,
+    kind: 'network',
+    provider,
+    cause,
+  })
+}
+
 export function providerErrorFromTransport(
   provider: string,
   error: unknown,
 ): ProviderError | undefined {
+  return transportError({ provider, error })
+}
+
+function transportError(params: ToProviderErrorParams): ProviderError | undefined {
+  const { provider, error } = params
   if (!(error instanceof Error) || isAbortError(error)) return undefined
   if (error.name === 'TimeoutError') {
     return new ProviderError({
       message: `${provider} request timed out`,
       kind: 'timeout',
       provider,
-      cause: error,
+      cause: failureCause(error, params),
     })
   }
   if (
     error.name === 'TypeError' &&
     /fetch|network|socket|terminated|ECONN|reset/i.test(error.message)
   ) {
-    return new ProviderError({
-      message: `${provider} connection failed: ${error.message}`,
-      kind: 'network',
-      provider,
-      cause: error,
-    })
+    return networkError(provider, failureCause(error, params))
   }
   return undefined
 }
@@ -211,7 +223,31 @@ export type ErrorBodyFields = {
   retryable?: boolean
 }
 
-export type ToProviderErrorParams = {
+export type ProviderRequest<T> = {
+  response: T
+  mapError: (error: unknown) => unknown
+  rethrow: (error: unknown) => never
+}
+
+export type CreateProviderRequest = <T>(response: T, signal?: AbortSignal) => ProviderRequest<T>
+
+export function createProviderRequest(
+  convert: (error: unknown, options: RequestErrorOptions) => unknown,
+  options: RequestErrorOptions,
+): CreateProviderRequest {
+  return <T>(response: T, signal?: AbortSignal): ProviderRequest<T> => {
+    const mapError = (error: unknown) => convert(error, { ...options, signal })
+    return {
+      response,
+      mapError,
+      rethrow(error) {
+        throw mapError(error)
+      },
+    }
+  }
+}
+
+export type ToProviderErrorParams = RequestErrorOptions & {
   provider: string
   error: unknown
   readBody?: (data: unknown) => ErrorBodyFields
@@ -234,6 +270,7 @@ function isHTTPErrorShape(error: unknown): error is Error & HTTPErrorShape {
 
 export function toProviderError(params: ToProviderErrorParams): unknown {
   const { provider, error } = params
+  if (params.signal?.aborted && error === params.signal.reason) return error
   if (error instanceof ProviderError || !(error instanceof Error) || isAbortError(error)) {
     return error
   }
@@ -246,7 +283,7 @@ export function toProviderError(params: ToProviderErrorParams): unknown {
       code: fields.code,
       message: fields.message,
       kind: fields.kind,
-      cause: error,
+      cause: failureCause(error, params),
     })
     if (fields.retryable == null || fields.retryable === mapped.retryable) return mapped
     return new ProviderError({
@@ -257,7 +294,7 @@ export function toProviderError(params: ToProviderErrorParams): unknown {
       status: mapped.status,
       code: mapped.code,
       retryAfterMs: mapped.retryAfterMs,
-      cause: error,
+      cause: mapped.cause,
     })
   }
   if (error.name === 'SyntaxError') {
@@ -268,12 +305,9 @@ export function toProviderError(params: ToProviderErrorParams): unknown {
     })
   }
   if (error.name === 'NetworkError') {
-    return new ProviderError({
-      message: `${provider} connection failed: ${error.message}`,
-      kind: 'network',
-      provider,
-      cause: error,
-    })
+    return networkError(provider, failureCause(error, params))
   }
-  return providerErrorFromTransport(provider, error) ?? error
+  const transport = transportError(params)
+  if (transport != null) return transport
+  return needsCopy(error, params) ? failureCause(error, params) : error
 }

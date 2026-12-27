@@ -48,6 +48,7 @@
     "ky": "catalog:"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
     "vitest": "catalog:"
   }
 }

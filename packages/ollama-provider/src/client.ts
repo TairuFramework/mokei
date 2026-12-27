@@ -1,9 +1,12 @@
 import {
   type AnyReplyRequest,
+  type CreateProviderRequest,
   checkAnswer,
+  createProviderRequest,
   invalidAnswerError,
   isStreamItemText,
   mapStreamErrors,
+  type ProviderRequest,
   type RequestParams,
   type SingleReplyRequest,
   type StreamReplyRequest,
@@ -34,19 +37,15 @@ export const IDEMPOTENT_RETRY: RetryOptions = {
   jitter: true,
 }
 
-function rethrow(error: unknown): never {
-  throw toOllamaError(error)
-}
-
 function toResponseStream<T>(
-  response: ResponsePromise,
+  { response, mapError, rethrow }: ProviderRequest<ResponsePromise>,
   check: Check<T>,
 ): Promise<ReadableStream<T>> {
   return response.then((res) => {
     if (res.body == null) {
       throw new Error('No response body')
     }
-    return mapStreamErrors(res.body, toOllamaError).pipeThrough(
+    return mapStreamErrors(res.body, mapError).pipeThrough(
       fromJSONLines<T>({
         decode: (text) => readJSON({ text, check }).orThrow(),
         onInvalidJSON: (text, controller) => {
@@ -59,7 +58,10 @@ function toResponseStream<T>(
   }, rethrow)
 }
 
-async function readResponse<T>(response: ResponsePromise, check: Check<T>): Promise<T> {
+async function readResponse<T>(
+  { response, rethrow }: ProviderRequest<ResponsePromise>,
+  check: Check<T>,
+): Promise<T> {
   const value: unknown = await response.json<unknown>().catch(rethrow)
   return checkAnswer({ provider: PROVIDER_NAME, value, check })
 }
@@ -147,9 +149,11 @@ export type OllamaClientParams = OllamaConfiguration & {
 export class OllamaClient {
   #api: KyInstance
   #baseURL: string
+  #request: CreateProviderRequest
 
   constructor(params: OllamaClientParams = {}) {
     this.#baseURL = params.baseURL ?? DEFAULT_BASE_URL
+    this.#request = createProviderRequest(toOllamaError, { baseURL: this.#baseURL })
     this.#api = ky.create({
       prefix: this.#baseURL,
       fetch: params.fetch,
@@ -163,14 +167,20 @@ export class OllamaClient {
 
   async listModels(params: ListModelParams = {}): Promise<Array<Model>> {
     const options = { retry: IDEMPOTENT_RETRY, ...params.request, signal: params.signal }
-    const answer = await readResponse(this.#api.get('tags', options), isModelList)
+    const answer = await readResponse(
+      this.#request(this.#api.get('tags', options), params.signal),
+      isModelList,
+    )
     return answer.models ?? []
   }
 
   async embed(params: EmbedParams): Promise<EmbedResponse> {
     const { signal, ...request } = params
     return await readResponse(
-      this.#api.post('embed', { json: request, signal, retry: IDEMPOTENT_RETRY }),
+      this.#request(
+        this.#api.post('embed', { json: request, signal, retry: IDEMPOTENT_RETRY }),
+        signal,
+      ),
       isEmbedResponse,
     )
   }
@@ -180,13 +190,14 @@ export class OllamaClient {
   generate(params: GenerateParams): AnyReplyRequest<GenerateResponse> {
     const controller = new AbortController()
     const options = params.request ?? {}
-    const request = this.#api.post('generate', {
+    const result = this.#api.post('generate', {
       ...options,
       json: params,
       signal: params.signal
         ? AbortSignal.any([params.signal, controller.signal])
         : controller.signal,
     })
+    const request = this.#request(result, params.signal)
     const response = params.stream
       ? toResponseStream(request, isGenerateItem)
       : readResponse(request, isGenerateResponse)
@@ -198,13 +209,14 @@ export class OllamaClient {
   chat(params: ChatParams): AnyReplyRequest<ChatResponse> {
     const controller = new AbortController()
     const options = params.request ?? {}
-    const request = this.#api.post('chat', {
+    const result = this.#api.post('chat', {
       ...options,
       json: params,
       signal: params.signal
         ? AbortSignal.any([params.signal, controller.signal])
         : controller.signal,
     })
+    const request = this.#request(result, params.signal)
     const response = params.stream
       ? toResponseStream(request, isChatItem)
       : readResponse(request, isChatResponse)
