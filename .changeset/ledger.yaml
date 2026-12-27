@@ -14,6 +14,10 @@
   dir: packages/anthropic-provider
   intents:
     - checked-model-answers
+"@mokei/anthropic-provider@0.16.5":
+  dir: packages/anthropic-provider
+  intents:
+    - provider-error-cause
 "@mokei/app-node@0.15.0":
   dir: packages/app-node
   intents:
@@ -795,6 +799,10 @@
   dir: packages/model-provider
   intents:
     - checked-model-answers
+"@mokei/model-provider@0.16.5":
+  dir: packages/model-provider
+  intents:
+    - provider-error-cause
 "@mokei/ollama-provider@0.15.0":
   dir: packages/ollama-provider
   intents:
@@ -811,6 +819,10 @@
   dir: packages/ollama-provider
   intents:
     - checked-model-answers
+"@mokei/ollama-provider@0.16.5":
+  dir: packages/ollama-provider
+  intents:
+    - provider-error-cause
 "@mokei/openai-provider@0.11.0":
   dir: packages/openai-provider
   intents:
@@ -835,6 +847,10 @@
   dir: packages/openai-provider
   intents:
     - checked-model-answers
+"@mokei/openai-provider@0.16.5":
+  dir: packages/openai-provider
+  intents:
+    - provider-error-cause
 "@mokei/session-node@0.14.0":
   dir: packages/session-node
   intents:
@@ -931,6 +947,10 @@
   dir: packages/system-one-client
   intents:
     - checked-system-one-answers
+"@mokei/system-one-client@0.16.6":
+  dir: packages/system-one-client
+  intents:
+    - system-one-error-cause
 mokei@0.11.0:
   dir: packages/cli
   intents:

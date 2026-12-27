@@ -1,5 +1,14 @@
 # @mokei/model-provider
 
+## 0.16.5
+
+### Patch Changes
+
+- The `cause` of a `ProviderError` from a failed request is now a plain error. It no longer holds
+  ky's error. Connection failure messages no longer include the URL query string. Errors read
+  from a payload have no `cause`. Anthropic's `streamEventError` now takes one argument.
+  A failed request whose error is not a `ProviderError` may now reject with a plain `Error` copy.
+
 ## 0.16.4
 
 ### Patch Changes
