@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { RetryExhaustedError, sleep } from '@sozai/async'
 import type { InvalidInputError } from '@sozai/json'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -11,7 +12,7 @@ import {
   SystemOneRateLimitError,
   SystemOneResponseError,
 } from '../src/errors.js'
-import { HTTPSystemOneBackend } from '../src/http.js'
+import { HTTPSystemOneBackend, type HTTPSystemOneBackendParams } from '../src/http.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -890,5 +891,158 @@ describe('HTTPSystemOneBackend headers', () => {
     await backend.predict({ state: 'hi', questions, model: 'english' })
     const req = (globalThis as Record<string, unknown>).__lastRequest as Request
     expect(req.headers.get('authorization')).toBe('Bearer secret')
+  })
+})
+
+describe('HTTPSystemOneBackend request error causes', () => {
+  const apiKey = 'sentinel-api-key'
+  const state = { note: 'sentinel-state' }
+  const url = 'http://localhost:8000'
+  const endpoint = `${url}/v1/systemone`
+  const queryURL = `${url}/base?token=sentinel-query`
+
+  async function failure(params: Partial<HTTPSystemOneBackendParams> = {}) {
+    const backend = new HTTPSystemOneBackend({ url, apiKey, ...params })
+    const error = await backend.predict({ state, questions }).catch((e: unknown) => e)
+    const text = inspect(error, { depth: 20, showHidden: true })
+    expect(text).not.toContain(apiKey)
+    expect(text).not.toContain(state.note)
+    expect(text).not.toContain('sentinel-query')
+    expect(text).not.toContain('sentinel-password')
+    return error
+  }
+
+  test.each([
+    'user:sentinel-password@localhost:8000',
+    'localhost:8000?token=sentinel-query',
+    '/api?token=sentinel-query',
+    'http:/user:sentinel-password@host',
+    'http:user:sentinel-password@host',
+    'http:\\\\user:sentinel-password@host',
+    'ftp://user:sentinel-password@host',
+    'http://user:pa sentinel-password@host',
+  ])('malformed base URL %s omits credentials and query strings', async (baseURL) => {
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      new Request(input)
+      throw new TypeError('fetch failed')
+    })
+    const fetcher: typeof fetch = async () => {
+      throw new Error(`Failed to fetch "${baseURL}"`)
+    }
+
+    for (const fetch of [undefined, fetcher]) {
+      const error = await failure({ url: baseURL, fetch })
+      expect(error).toBeInstanceOf(SystemOneConnectionError)
+      expect(error).toHaveProperty('cause', expect.any(Error))
+    }
+  })
+
+  test.each([
+    [401, SystemOneAuthError],
+    [422, SystemOneInputError],
+    [429, SystemOneRateLimitError],
+    [503, SystemOneConnectionError],
+  ] as const)('HTTP %i keeps only response metadata', async (status, ErrorClass) => {
+    const detail = [{ loc: ['body', 'state'], msg: 'Invalid state', input: state }]
+    stubJSON(status === 422 ? { detail } : { echo: state }, { status })
+
+    const error = await failure()
+    expect(error).toBeInstanceOf(ErrorClass)
+    expect(error).toHaveProperty('cause', expect.any(Error))
+    expect(error).toMatchObject({
+      cause: { name: 'HTTPError', status, statusText: '', url: endpoint },
+    })
+  })
+
+  test.each([
+    [url, endpoint],
+    [queryURL, `${url}/base`],
+  ])('network failure at %s keeps the system error code', async (base, expectedURL) => {
+    const fetcher: typeof fetch = async () => {
+      const cause = Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' })
+      throw new TypeError('fetch failed', { cause })
+    }
+
+    const error = await failure({ url: base, fetch: fetcher })
+    expect(error).toBeInstanceOf(SystemOneConnectionError)
+    expect(error).toMatchObject({
+      cause: {
+        name: 'NetworkError',
+        url: expectedURL,
+        cause: { name: 'TypeError', message: 'fetch failed', cause: { code: 'ECONNREFUSED' } },
+      },
+    })
+  })
+
+  test('a thrown object contributes no request data', async () => {
+    const error = await failure({
+      fetch: async () => {
+        throw { apiKey, state }
+      },
+    })
+    expect(error).toBeInstanceOf(SystemOneConnectionError)
+    expect(error).toMatchObject({ cause: { name: 'Error', message: 'Unknown request failure' } })
+    expect(error).not.toHaveProperty('cause.cause')
+  })
+
+  test('nested causes stop after three levels and omit URL details', async () => {
+    const nested = new Error(
+      `${queryURL} and https://user:sentinel-password@example.org/path#sentinel-state`,
+    )
+    nested.cause = nested
+    const fetcher: typeof fetch = async () => {
+      throw new Error('Request failed', { cause: nested })
+    }
+
+    const error = await failure({ fetch: fetcher })
+    expect(error).toBeInstanceOf(SystemOneConnectionError)
+    expect(error).toHaveProperty(
+      'cause.cause.cause.cause.message',
+      `${url}/base and https://example.org/path`,
+    )
+    expect(error).not.toHaveProperty('cause.cause.cause.cause.cause')
+  })
+
+  test('ky timeout keeps the request path', async () => {
+    const error = await failure({ fetch: hanging, timeout: 20 })
+    expect(error).toBeInstanceOf(SystemOneConnectionError)
+    expect(error).toMatchObject({ cause: { name: 'TimeoutError', url: endpoint } })
+  })
+
+  test('total timeout keeps the previous HTTP failure', async () => {
+    const fetcher = fetchInOrder([busy, hanging])
+    const error = await failure({
+      fetch: fetcher,
+      retry: { maxAttempts: 3, totalTimeoutMs: 100 },
+    })
+    expect(error).toBeInstanceOf(SystemOneConnectionError)
+    expect(error).toHaveProperty('cause', expect.any(RetryExhaustedError))
+    expect(error).toHaveProperty('cause.cause', expect.any(SystemOneConnectionError))
+    expect(error).toHaveProperty('cause.cause.status', 503)
+    expect(error).toHaveProperty('cause.cause.cause.status', 503)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  test('exhausted attempts keep the final HTTP failure', async () => {
+    const fetcher = fetchInOrder([busy, busy])
+    const error = await failure({ fetch: fetcher, retry: { maxAttempts: 2 } })
+    expect(error).toBeInstanceOf(SystemOneConnectionError)
+    expect(error).toMatchObject({ status: 503, cause: { name: 'HTTPError', status: 503 } })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  test('HTTP failure omits the query string', async () => {
+    stubJSON({ echo: state }, { status: 401 })
+    const error = await failure({ url: queryURL })
+    expect(error).toBeInstanceOf(SystemOneAuthError)
+    expect(error).toMatchObject({ cause: { name: 'HTTPError', status: 401, url: `${url}/base` } })
+  })
+
+  test('invalid request URL omits credentials', async () => {
+    const error = await failure({ url: 'http://user:sentinel-password@localhost:8000' })
+    expect(error).toBeInstanceOf(SystemOneConnectionError)
+    expect(error).toMatchObject({
+      cause: { name: 'TypeError', message: expect.stringContaining(endpoint) },
+    })
   })
 })
