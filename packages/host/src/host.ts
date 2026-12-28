@@ -27,12 +27,7 @@ import type {
 } from '@mokei/context-protocol'
 import { TransportClosedError } from '@mokei/context-rpc'
 import { ContextServer, type JSONValue } from '@mokei/context-server'
-import {
-  type ConnectionEvent,
-  HTTPTransport,
-  resolveClientCredentials,
-  SessionExpiredError,
-} from '@mokei/http-client'
+import { HTTPTransport, resolveClientCredentials, SessionExpiredError } from '@mokei/http-client'
 import { getMokeiLogger, MokeiEventEmitter } from '@mokei/logger'
 import { type SpanContext, SpanKind } from '@opentelemetry/api'
 import { Disposer } from '@sozai/async'
@@ -107,10 +102,6 @@ function isSessionExpiry(error: unknown): boolean {
   return (
     error instanceof SessionExpiredError || transportFailureOf(error)?.kind === 'session-expired'
   )
-}
-
-function connectionLossError(event: ConnectionEvent): Error {
-  return event.type === 'failed' ? event.error : new SessionExpiredError()
 }
 
 export class ContextHost extends Disposer {
@@ -653,7 +644,11 @@ export class ContextHost extends Disposer {
     if (httpTransport != null) {
       unsubscribes.push(
         httpTransport.connectionEvents.on('connection', (event) => {
-          this.#reportConnectionLoss(key, client, connectionLossError(event))
+          if (event.type === 'failed') {
+            this.#reportConnectionLoss(key, client, event.error)
+          } else if (event.type === 'session-expired') {
+            this.#reportConnectionLoss(key, client, new SessionExpiredError())
+          }
         }),
       )
     }
