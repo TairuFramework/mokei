@@ -299,6 +299,22 @@ describe('HTTP context reconnect', () => {
     expect(events.map((event) => event.name)).toEqual(['context:added'])
   })
 
+  test('a refused notification stream does not end the context', async () => {
+    const env = server()
+    const pending = Promise.withResolvers<Response>()
+    const get = vi.fn(() => pending.promise)
+    const { host, events } = await connect(env, {
+      fetchMiddleware: (next) => (url, init) => (init?.method === 'GET' ? get() : next(url, init)),
+    })
+    pending.resolve(new Response(null, { status: 403 }))
+    await pending.promise
+    const result = await host.callTool({ key: 'remote', name: 'write', arguments: {} })
+    expect(textOf(result)).toBe('ok s1')
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(env.sessions()).toBe(1)
+    expect(events.map((event) => event.name)).toEqual(['context:added'])
+  })
+
   test('idle stream loss reconnects', { timeout: 10_000 }, async () => {
     const env = server()
     env.always((request) => (request.httpMethod === 'GET' ? 'reject' : undefined))

@@ -201,7 +201,12 @@ export type DisposeHTTPTransportParams = {
   terminateSession?: boolean
 }
 
-export type ConnectionEvent = { type: 'failed'; error: NetworkError } | { type: 'session-expired' }
+type RefusalStatus = 400 | 401 | 403
+
+export type ConnectionEvent =
+  | { type: 'failed'; error: NetworkError }
+  | { type: 'session-expired' }
+  | { type: 'stream-refused'; status: RefusalStatus }
 
 function isSameURL(candidate: string, url: string): boolean {
   try {
@@ -233,6 +238,9 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
   #connectionEvents = new EventEmitter<{ connection: ConnectionEvent }>()
   #listenFailures = 0
   #getFailures = 0
+  #runtime: Runtime
+  #getRefused = false
+  #lastRefusedRetryAt: number | null = null
 
   #clearExchange(requestID: string | number): void {
     this.#pendingMethods.delete(requestID)
@@ -305,6 +313,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       if (!response.ok) {
         return false
       }
+      this.#retryRefusedStream()
       const tools = toolsOf(await readRefreshResponse(response, refreshID))
       if (!Array.isArray(tools)) {
         return false
@@ -393,10 +402,10 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     this.#protocolVersion = params.protocolVersionHeader ?? null
     this.#interactive = params.interactive ?? true
     this.#logger = params.logger ?? getMokeiLogger('http-client')
-    const runtime = params.runtime ?? createRuntime()
+    this.#runtime = params.runtime ?? createRuntime()
     const baseFetch = withRequestTimeout(
       withCredentialRedirectGuard(
-        (url, init) => this.#rawFetch(runtime.fetch, url, init),
+        (url, init) => this.#rawFetch(this.#runtime.fetch, url, init),
         Object.keys(this.#headers),
       ),
     )
@@ -674,6 +683,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       return
     }
 
+    this.#retryRefusedStream()
     const contentType = response.headers.get('Content-Type') ?? ''
 
     if (contentType.includes('application/json')) {
@@ -859,10 +869,29 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     }
   }
 
-  #openGETStream(): void {
-    if (this.#disposed) return
+  #refuseStream(status: RefusalStatus): void {
+    this.#getRefused = true
+    if (this.#lastRefusedRetryAt == null) {
+      this.#connectionEvents.fire('connection', { type: 'stream-refused', status })
+    }
+  }
 
-    this.#getStreamAbortController?.abort()
+  #retryRefusedStream(): void {
+    if (!this.#getRefused || this.#disposed || !this.#sessionID) return
+    const now = this.#runtime.monotonicNow()
+    if (this.#lastRefusedRetryAt != null && now - this.#lastRefusedRetryAt < MAX_GET_RECONNECT_MS) {
+      return
+    }
+
+    this.#lastRefusedRetryAt = now
+    this.#getRefused = false
+    this.#getStreamAbortController = null
+    this.#openGETStream()
+  }
+
+  #openGETStream(): void {
+    if (this.#disposed || this.#getStreamAbortController != null) return
+
     this.#getStreamAbortController = new AbortController()
 
     void this.#runGETStream(this.#getStreamAbortController.signal)
@@ -887,6 +916,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
         }
 
         const response = await this.#send({ method: 'GET', headers, signal }, true)
+        if (this.#disposed || signal.aborted) return
         this.#getFailures = 0
 
         if (response.status === 405 || response.status === 404) {
@@ -896,14 +926,30 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
           }
           return
         }
+        const { status } = response
+        if (status === 400 || status === 401 || status === 403) {
+          void response.body?.cancel().catch(() => {})
+          this.#refuseStream(status)
+          return
+        }
         if (!response.ok) {
           throw new Error(`GET stream HTTP ${response.status}`)
         }
 
+        if (
+          response.body &&
+          response.headers.get('Content-Type')?.toLowerCase().includes('text/event-stream')
+        ) {
+          this.#lastRefusedRetryAt = null
+        }
         attempt = 0
         await this.#handleSSEResponse(response)
       } catch (error) {
         if (this.#disposed || signal.aborted) {
+          return
+        }
+        if (error instanceof AuthRequiredError) {
+          this.#refuseStream(401)
           return
         }
         if (error instanceof NetworkError) {

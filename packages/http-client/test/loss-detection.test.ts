@@ -393,6 +393,136 @@ describe('connection loss detection', () => {
       return setup(fetch as never)
     }
 
+    const refused = (status: number) => new Response(null, { status })
+    const open = () =>
+      new Response(new ReadableStream(), {
+        headers: { 'Content-Type': 'text/event-stream' },
+      })
+
+    async function initialize(transport: HTTPTransport) {
+      await transport.write({ jsonrpc: '2.0', method: 'notifications/initialized' })
+      await vi.advanceTimersByTimeAsync(0)
+    }
+
+    test.each([400, 401, 403])('HTTP %i stops the stream and is reported once', async (status) => {
+      vi.useFakeTimers()
+      const get = vi.fn(async () => refused(status))
+      const { transport, events } = stream(get)
+      await initialize(transport)
+      await vi.advanceTimersByTimeAsync(300_000)
+      expect(get).toHaveBeenCalledTimes(1)
+      expect(events).toEqual([{ type: 'stream-refused', status }])
+      await transport.dispose()
+    })
+
+    test('AuthRequiredError stops the stream and is reported as 401', async () => {
+      vi.useFakeTimers()
+      const get = vi.fn(async () => {
+        throw new AuthRequiredError()
+      })
+      const { transport, events } = setup(reject, {
+        fetchMiddleware: () => async (_, init) =>
+          init?.method === 'GET'
+            ? get()
+            : new Response(null, { status: 202, headers: { 'Mcp-Session-Id': 'sess' } }),
+      })
+      await initialize(transport)
+      await vi.advanceTimersByTimeAsync(300_000)
+      expect(get).toHaveBeenCalledTimes(1)
+      expect(events).toEqual([{ type: 'stream-refused', status: 401 }])
+      await transport.dispose()
+    })
+
+    test('the next successful request opens the stream again', async () => {
+      vi.useFakeTimers()
+      const pending = Promise.withResolvers<Response>()
+      const get = vi.fn(async () => pending.promise).mockResolvedValueOnce(refused(401))
+      const { transport, send } = stream(get)
+      await initialize(transport)
+      await Promise.all([send(1), send(2)])
+      expect(get).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(30_000)
+      await send(3)
+      expect(get).toHaveBeenCalledTimes(2)
+      pending.resolve(open())
+      await vi.advanceTimersByTimeAsync(30_000)
+      await send(4)
+      expect(get).toHaveBeenCalledTimes(2)
+      await transport.dispose()
+    })
+
+    test('a stream that is refused every time is tried at most every 30 s', async () => {
+      vi.useFakeTimers()
+      const get = vi.fn(async () => refused(403))
+      const { transport, send, events } = stream(get)
+      await initialize(transport)
+      for (let id = 1; id <= 60; id++) {
+        await vi.advanceTimersByTimeAsync(1_000)
+        await send(id)
+        expect(get).toHaveBeenCalledTimes(id < 31 ? 2 : 3)
+      }
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(get.mock.calls.length).toBeLessThanOrEqual(4)
+      expect(events).toHaveLength(1)
+      await transport.dispose()
+    })
+
+    test('a second refusal is reported after a stream opened in between', async () => {
+      vi.useFakeTimers()
+      const get = vi
+        .fn(async () => refused(403))
+        .mockResolvedValueOnce(refused(400))
+        .mockResolvedValueOnce(
+          new Response('', { headers: { 'Content-Type': 'text/event-stream' } }),
+        )
+      const { transport, send, events } = stream(get)
+      await initialize(transport)
+      await send(1)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(events).toEqual([
+        { type: 'stream-refused', status: 400 },
+        { type: 'stream-refused', status: 403 },
+      ])
+      await transport.dispose()
+    })
+
+    test('an invalid stream response does not reset refusal reporting', async () => {
+      vi.useFakeTimers()
+      const get = vi
+        .fn(async () => refused(403))
+        .mockResolvedValueOnce(refused(401))
+        .mockResolvedValueOnce(new Response('not an event stream'))
+      const { transport, send, events } = stream(get)
+      await initialize(transport)
+      await send(1)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(get).toHaveBeenCalledTimes(3)
+      expect(events).toEqual([{ type: 'stream-refused', status: 401 }])
+      await transport.dispose()
+    })
+
+    test('a refusal after disposal is ignored', async () => {
+      vi.useFakeTimers()
+      const pending = Promise.withResolvers<Response>()
+      const { transport, events } = stream(() => pending.promise)
+      await initialize(transport)
+      await transport.dispose()
+      pending.resolve(refused(401))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(events).toEqual([])
+    })
+
+    test('HTTP 500 still reconnects', async () => {
+      vi.useFakeTimers()
+      const get = vi.fn(async () => open()).mockResolvedValueOnce(refused(500))
+      const { transport, events } = stream(get)
+      await initialize(transport)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(events).toEqual([])
+      await transport.dispose()
+    })
+
     test('reports after two consecutive network failures', async () => {
       vi.useFakeTimers()
       const get = vi.fn<FetchLike>(reject)
