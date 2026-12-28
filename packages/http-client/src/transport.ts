@@ -240,6 +240,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
   #getFailures = 0
   #runtime: Runtime
   #getRefused = false
+  #refusalReported = false
   #lastRefusedRetryAt: number | null = null
 
   #clearExchange(requestID: string | number): void {
@@ -683,7 +684,10 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       return
     }
 
-    this.#retryRefusedStream()
+    const method = 'method' in message ? message.method : undefined
+    if (method !== 'initialize' && method !== 'notifications/initialized') {
+      this.#retryRefusedStream()
+    }
     const contentType = response.headers.get('Content-Type') ?? ''
 
     if (contentType.includes('application/json')) {
@@ -742,7 +746,9 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       }
     }
 
-    if ('method' in message && message.method === 'notifications/initialized' && this.#sessionID) {
+    if (method === 'notifications/initialized' && this.#sessionID) {
+      this.#refusalReported = false
+      this.#lastRefusedRetryAt = null
       this.#openGETStream()
     }
   }
@@ -871,7 +877,8 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
 
   #refuseStream(status: RefusalStatus): void {
     this.#getRefused = true
-    if (this.#lastRefusedRetryAt == null) {
+    if (!this.#refusalReported) {
+      this.#refusalReported = true
       this.#connectionEvents.fire('connection', { type: 'stream-refused', status })
     }
   }
@@ -884,13 +891,14 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     }
 
     this.#lastRefusedRetryAt = now
-    this.#getRefused = false
-    this.#getStreamAbortController = null
     this.#openGETStream()
   }
 
   #openGETStream(): void {
-    if (this.#disposed || this.#getStreamAbortController != null) return
+    if (this.#disposed) return
+
+    this.#getRefused = false
+    this.#getStreamAbortController?.abort()
 
     this.#getStreamAbortController = new AbortController()
 
@@ -940,7 +948,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
           response.body &&
           response.headers.get('Content-Type')?.toLowerCase().includes('text/event-stream')
         ) {
-          this.#lastRefusedRetryAt = null
+          this.#refusalReported = false
         }
         attempt = 0
         await this.#handleSSEResponse(response)

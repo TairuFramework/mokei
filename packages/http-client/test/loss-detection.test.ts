@@ -3,12 +3,17 @@ import { createRuntime } from '@sozai/runtime'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { AuthRequiredError, NetworkError } from '../src/errors.js'
-import { type FetchLike, type FetchMiddleware, HTTPTransport } from '../src/transport.js'
+import { createOAuthMiddleware } from '../src/oauth/middleware.js'
+import { createMemoryTokenStore } from '../src/oauth/store.js'
+import {
+  type ConnectionEvent,
+  type FetchLike,
+  type FetchMiddleware,
+  HTTPTransport,
+} from '../src/transport.js'
 
 const URL_MCP = 'https://example.test/mcp'
 
-type Connection =
-  { type: 'failed'; error: { name: string; url: string } } | { type: 'session-expired' }
 type Frame = { id?: unknown; error?: { code: number; message: string; data?: unknown } }
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -29,9 +34,9 @@ function setup(
     runtime: createRuntime({ fetch: fetch as typeof globalThis.fetch }),
     ...extra,
   })
-  const events: Array<Connection> = []
+  const events: Array<ConnectionEvent> = []
   transport.connectionEvents.on('connection', (event) => {
-    events.push(event as Connection)
+    events.push(event)
   })
   const send = (id: number, method = 'tools/list') =>
     transport.write({ jsonrpc: '2.0', id, method } as never)
@@ -403,6 +408,228 @@ describe('connection loss detection', () => {
       await transport.write({ jsonrpc: '2.0', method: 'notifications/initialized' })
       await vi.advanceTimersByTimeAsync(0)
     }
+
+    function sessions(...responses: Array<Response>) {
+      const gets: Array<string | null> = []
+      const signals: Array<AbortSignal | null | undefined> = []
+      const client = setup(async (_, init) => {
+        if (init?.method === 'GET') {
+          gets.push(new Headers(init.headers).get('Mcp-Session-Id'))
+          signals.push(init.signal)
+          return responses.shift() ?? open()
+        }
+        const { method, id } = JSON.parse(String(init?.body ?? '{}'))
+        if (method === 'initialize') {
+          return json({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-11-25' } }, 200, {
+            'Mcp-Session-Id': `s${id}`,
+          })
+        }
+        return new Response(null, { status: 202 })
+      })
+      async function handshake(id: number) {
+        const before = gets.slice()
+        await client.send(id, 'initialize')
+        await client.frame()
+        expect(gets).toEqual(before)
+        await initialize(client.transport)
+      }
+      return { ...client, gets, signals, handshake }
+    }
+
+    test.each([404, 405])('a new handshake opens a stream after GET %i', async (status) => {
+      vi.useFakeTimers()
+      const { transport, gets, handshake } = sessions(refused(status))
+      await handshake(1)
+      await handshake(2)
+      expect(gets).toEqual(['s1', 's2'])
+      await transport.dispose()
+    })
+
+    test('a new handshake aborts and replaces an open stream', async () => {
+      vi.useFakeTimers()
+      const { transport, gets, signals, handshake } = sessions()
+      await handshake(1)
+      expect(signals[0]?.aborted).toBe(false)
+      await handshake(2)
+      expect(signals[0]?.aborted).toBe(true)
+      expect(gets).toEqual(['s1', 's2'])
+      expect(signals[1]?.aborted).toBe(false)
+      await transport.dispose()
+    })
+
+    test.each([false, true])(
+      'a new handshake resets refusal state after retry = %s',
+      async (retry) => {
+        vi.useFakeTimers()
+        const { transport, gets, handshake, send, events } = sessions(
+          refused(401),
+          ...(retry ? [refused(401)] : []),
+          refused(403),
+        )
+        await handshake(1)
+        if (retry) await send(3)
+        await vi.advanceTimersByTimeAsync(1_000)
+        await handshake(2)
+        const expected = retry ? ['s1', 's1', 's2'] : ['s1', 's2']
+        expect(gets).toEqual(expected)
+        expect(events).toEqual([
+          { type: 'stream-refused', status: 401 },
+          { type: 'stream-refused', status: 403 },
+        ])
+        await send(4)
+        expect(gets).toEqual([...expected, 's2'])
+        await transport.dispose()
+      },
+    )
+
+    test('brief openings reset reporting but preserve the 30 second retry interval', async () => {
+      vi.useFakeTimers()
+      let count = 0
+      const { transport, send, events } = stream(async () =>
+        ++count % 2 === 1
+          ? refused(403)
+          : new Response('', { headers: { 'Content-Type': 'text/event-stream' } }),
+      )
+      await initialize(transport)
+      for (let id = 1; id <= 60; id++) {
+        await vi.advanceTimersByTimeAsync(1_000)
+        await send(id)
+      }
+      expect(count).toBe(5)
+      expect(events).toEqual(
+        Array.from({ length: 3 }, () => ({ type: 'stream-refused', status: 403 })),
+      )
+      await transport.dispose()
+    })
+
+    test('the next success retries immediately after a long stream ends and reconnect is refused', async () => {
+      vi.useFakeTimers()
+      const body = new TransformStream()
+      const get = vi
+        .fn(async () => refused(401))
+        .mockResolvedValueOnce(refused(401))
+        .mockResolvedValueOnce(
+          new Response(body.readable, { headers: { 'Content-Type': 'text/event-stream' } }),
+        )
+      const { transport, send } = stream(get)
+      await initialize(transport)
+      await send(1)
+      await vi.advanceTimersByTimeAsync(31_000)
+      await body.writable.close()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(get).toHaveBeenCalledTimes(3)
+      await send(2)
+      expect(get).toHaveBeenCalledTimes(4)
+      await transport.dispose()
+    })
+
+    test('a failed POST does not restart a refused stream', async () => {
+      vi.useFakeTimers()
+      const get = vi.fn(async () => refused(401))
+      const { transport, send, frame } = setup(async (_, init) => {
+        if (init?.method === 'GET') return get()
+        if (JSON.parse(String(init?.body ?? '{}')).method === 'notifications/initialized')
+          return new Response(null, { status: 202, headers: { 'Mcp-Session-Id': 'sess' } })
+        return new Response(null, { status: 500 })
+      })
+      await initialize(transport)
+      await send(1)
+      expect(transportFailureOf((await frame()).error)).toMatchObject({ kind: 'http', status: 500 })
+      expect(get).toHaveBeenCalledTimes(1)
+      await transport.dispose()
+    })
+
+    test('a successful tool annotation refresh restarts a refused stream', async () => {
+      vi.useFakeTimers()
+      const get = vi.fn(async () => open()).mockResolvedValueOnce(refused(401))
+      const posts: Array<string> = []
+      const { transport } = setup(async (_, init) => {
+        if (init?.method === 'GET') return get()
+        const { method, id } = JSON.parse(String(init?.body ?? '{}'))
+        posts.push(method)
+        if (method === 'tools/call') {
+          return json(
+            {
+              jsonrpc: '2.0',
+              id,
+              error: {
+                code: -32020,
+                message: 'Bad Request',
+                data: { mismatch: { header: 'Mcp-Param-Region', body: 'region' } },
+              },
+            },
+            400,
+          )
+        }
+        if (method === 'tools/list') return json({ jsonrpc: '2.0', id, result: { tools: [] } })
+        return new Response(null, { status: 202, headers: { 'Mcp-Session-Id': 'sess' } })
+      })
+      await initialize(transport)
+      await transport.write({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'search', arguments: {} },
+      })
+      expect(posts).toEqual(['notifications/initialized', 'tools/call', 'tools/list'])
+      expect(get).toHaveBeenCalledTimes(2)
+      await transport.dispose()
+    })
+
+    test('OAuth sign-in on a request restores the stream with the new token', async () => {
+      const issuer = 'https://as.example.test'
+      const authorize = vi.fn(async ({ state }: { state: string }) => ({
+        state,
+        code: 'good',
+        redirectURI: 'http://127.0.0.1:5555/cb',
+      }))
+      const fetchMiddleware = createOAuthMiddleware({
+        clientID: 'c',
+        resource: URL_MCP,
+        scopes: ['read'],
+        handler: { authorize },
+        store: createMemoryTokenStore(),
+      })
+      const tokens: Array<string | null> = []
+      const { transport, events, send, frame } = setup(
+        async (url, init) => {
+          if (url.includes('oauth-protected-resource'))
+            return json({ resource: URL_MCP, authorization_servers: [issuer] })
+          if (url.endsWith('oauth-authorization-server'))
+            return json({
+              issuer,
+              authorization_endpoint: `${issuer}/authorize`,
+              token_endpoint: `${issuer}/token`,
+              code_challenge_methods_supported: ['S256'],
+            })
+          if (url === `${issuer}/token`)
+            return json({ access_token: 'fresh', token_type: 'Bearer', expires_in: 3600 })
+          const token = new Headers(init?.headers).get('Authorization')
+          if (init?.method === 'GET') tokens.push(token)
+          if (JSON.parse(String(init?.body ?? '{}')).method === 'notifications/initialized') {
+            return new Response(null, { status: 202, headers: { 'Mcp-Session-Id': 'sess' } })
+          }
+          if (!token)
+            return new Response(null, {
+              status: 401,
+              headers: {
+                'WWW-Authenticate':
+                  'Bearer resource_metadata="https://example.test/.well-known/oauth-protected-resource/mcp"',
+              },
+            })
+          return init?.method === 'GET' ? open() : ok(1)
+        },
+        { fetchMiddleware },
+      )
+      await transport.write({ jsonrpc: '2.0', method: 'notifications/initialized' })
+      await vi.waitFor(() => expect(events).toEqual([{ type: 'stream-refused', status: 401 }]))
+      expect(authorize).not.toHaveBeenCalled()
+      await send(1)
+      expect(await frame()).toMatchObject({ id: 1, result: {} })
+      expect(authorize).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(tokens).toEqual([null, 'Bearer fresh']))
+      await transport.dispose()
+    })
 
     test.each([400, 401, 403])('HTTP %i stops the stream and is reported once', async (status) => {
       vi.useFakeTimers()

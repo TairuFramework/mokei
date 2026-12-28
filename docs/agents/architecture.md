@@ -288,7 +288,10 @@ A `ReconnectController` per registration arms only when `setup()` commits tools 
 registration. Loss is classified only from the `TRANSPORT_FAILURE` brand (read with
 `transportFailureOf`, exported from `@mokei/context-client` and re-exported by
 `@mokei/http-client`), `TransportClosedError` and transport or stdio events, never from message
-text. `HTTPTransport` fires `connectionEvents` (`failed`, `session-expired`) and
+text. `HTTPTransport` fires `connectionEvents` for `failed`, `session-expired` and `stream-refused`.
+Only the first two indicate connection loss. After a refusal, a successful non-handshake POST
+retries the notification GET at most once every 30 seconds. A new handshake resets this limit
+and replaces the stream after `notifications/initialized`.
 `dispose({ terminateSession })` sends the session `DELETE` by default; the host passes
 `{ terminateSession: false }` only when the loss is a session expiry, since the server already
 dropped the session. Every async step

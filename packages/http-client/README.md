@@ -107,6 +107,13 @@ skips the session-terminating `DELETE`, for a connection already lost. Reconnect
 non-interactive mode: they never call the OAuth `authorize` handler, and a server that wants a
 sign-in surfaces `AuthRequiredError`.
 
+A refused notification GET fires `{ type: 'stream-refused', status }` once for HTTP 400, 401
+or 403 (including `AuthRequiredError` as 401). The connection stays live. The next successful
+non-handshake POST, including a tool annotation refresh, retries the GET. These retries are
+at least 30 seconds apart even if the stream opens briefly. Opening a stream allows another
+refusal event. A new handshake resets both limits and replaces the stream after
+`notifications/initialized`.
+
 ## OAuth
 
 `createOAuthMiddleware({ clientID, scopes, resource, handler, store })` gives `HTTPTransport` an
