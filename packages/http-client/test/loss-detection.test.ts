@@ -765,6 +765,40 @@ describe('connection loss detection', () => {
       await transport.dispose()
     })
 
+    test('a new handshake starts counting network failures again', async () => {
+      vi.useFakeTimers()
+      const { transport, events } = stream(reject)
+      await initialize(transport)
+      await initialize(transport)
+      expect(events).toEqual([])
+      await vi.advanceTimersByTimeAsync(1_100)
+      expect(events).toHaveLength(1)
+      await transport.dispose()
+    })
+
+    test('a late 404 of the old session keeps the new session', async () => {
+      vi.useFakeTimers()
+      const late = Promise.withResolvers<Response>()
+      const { transport, send, frame, events } = setup(async (_, init) => {
+        if (init?.method === 'GET') return late.promise
+        const { method, id } = JSON.parse(String(init?.body ?? '{}'))
+        if (method !== 'initialize') return new Response(null, { status: 202 })
+        return json({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-11-25' } }, 200, {
+          'Mcp-Session-Id': `s${id}`,
+        })
+      })
+      await send(1, 'initialize')
+      await frame()
+      await initialize(transport)
+      await send(2, 'initialize')
+      await frame()
+      late.resolve(refused(404))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(transport.sessionID).toBe('s2')
+      expect(events).toEqual([])
+      await transport.dispose()
+    })
+
     test('405 emits nothing', async () => {
       vi.useFakeTimers()
       const get = vi.fn<FetchLike>(async () => new Response('', { status: 405 }))

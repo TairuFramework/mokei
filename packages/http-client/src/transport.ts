@@ -749,6 +749,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     if (method === 'notifications/initialized' && this.#sessionID) {
       this.#refusalReported = false
       this.#lastRefusedRetryAt = null
+      this.#getFailures = 0
       this.#openGETStream()
     }
   }
@@ -916,8 +917,9 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
         if (this.#protocolVersion != null) {
           headers['MCP-Protocol-Version'] = this.#protocolVersion
         }
-        if (this.#sessionID) {
-          headers['Mcp-Session-Id'] = this.#sessionID
+        const sessionID = this.#sessionID
+        if (sessionID) {
+          headers['Mcp-Session-Id'] = sessionID
         }
         if (this.#lastEventID) {
           headers['Last-Event-ID'] = this.#lastEventID
@@ -928,7 +930,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
         this.#getFailures = 0
 
         if (response.status === 405 || response.status === 404) {
-          if (response.status === 404 && this.#sessionID != null) {
+          if (response.status === 404 && sessionID != null && sessionID === this.#sessionID) {
             this.#sessionID = null
             this.#connectionEvents.fire('connection', { type: 'session-expired' })
           }
