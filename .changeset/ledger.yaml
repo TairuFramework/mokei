@@ -613,6 +613,10 @@
   dir: packages/host
   intents:
     - report-listener-errors
+"@mokei/host@0.17.2":
+  dir: packages/host
+  intents:
+    - refused-notification-stream
 "@mokei/http-client@0.11.0":
   dir: packages/http-client
   intents:
@@ -671,6 +675,10 @@
   intents:
     - checked-http-messages
     - unreadable-stored-tokens
+"@mokei/http-client@0.17.2":
+  dir: packages/http-client
+  intents:
+    - refused-notification-stream
 "@mokei/http-server@0.11.0":
   dir: packages/http-server
   intents:

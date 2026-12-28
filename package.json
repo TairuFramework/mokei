@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "^2.1.2",
-    "@kigu/dev": "^0.4.4",
+    "@kigu/dev": "^0.4.5",
     "typedoc": "catalog:",
     "typedoc-plugin-markdown": "catalog:"
   },
