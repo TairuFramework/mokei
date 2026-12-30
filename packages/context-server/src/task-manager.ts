@@ -21,7 +21,6 @@ import {
   type JSONValue,
   type TaskOwner,
   type TaskRecord,
-  TaskRecordUnreadableError,
   type TaskStore,
   TaskStoreConflictError,
 } from './task-store.js'
@@ -332,7 +331,7 @@ class ManagedTasks implements TaskManager {
       record = await this.#store.get(taskID)
     } catch (error) {
       const isHidden =
-        error instanceof TaskRecordUnreadableError &&
+        TaskErrors.isDirect(error, 'TASK_RECORD_UNREADABLE') &&
         !matchesOwner(this.#running.get(taskID)?.owner, owner)
       throw isHidden ? taskNotFound() : error
     }
@@ -700,7 +699,7 @@ class ManagedTasks implements TaskManager {
         abort,
       )
     } catch (error) {
-      if (error instanceof TaskRecordUnreadableError) abort()
+      if (TaskErrors.isDirect(error, 'TASK_RECORD_UNREADABLE')) abort()
       throw error
     }
     if (updated === undefined) throw taskNotFound()

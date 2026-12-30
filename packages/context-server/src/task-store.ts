@@ -5,6 +5,9 @@ import type {
   InputResponse,
   TaskStatus,
 } from '@mokei/context-protocol'
+import { CodedError } from '@sozai/error'
+
+import { TaskErrors } from './error-registry.js'
 
 export type JSONValue =
   null | boolean | number | string | Array<JSONValue> | { [key: string]: JSONValue }
@@ -59,9 +62,14 @@ export class TaskStoreConflictError extends Error {
 
 export type TaskRecordUnreadableErrorParams = { taskID: string; cause?: unknown }
 
-export class TaskRecordUnreadableError extends Error {
+export class TaskRecordUnreadableError extends CodedError {
   constructor(params: TaskRecordUnreadableErrorParams) {
-    super(`Stored task cannot be read: ${params.taskID}`, { cause: params.cause })
+    super(
+      TaskErrors.params('TASK_RECORD_UNREADABLE', {
+        message: `Stored task cannot be read: ${params.taskID}`,
+        cause: params.cause,
+      }),
+    )
     this.name = 'TaskRecordUnreadableError'
   }
 }

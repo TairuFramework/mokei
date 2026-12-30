@@ -1899,6 +1899,9 @@ importers:
       '@sozai/codec':
         specifier: 'catalog:'
         version: 0.5.1
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.1
       '@sozai/event':
         specifier: 'catalog:'
         version: 0.1.8(@logtape/logtape@2.4.3)

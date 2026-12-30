@@ -1,9 +1,10 @@
 import type { ContextClient } from '@mokei/context-client'
-import { type TaskRecord, TaskRecordUnreadableError, type TaskStore } from '@mokei/context-server'
+import { TaskErrors, type TaskRecord, type TaskStore } from '@mokei/context-server'
 import { isTerminalRunState } from '@mokei/flow-client'
 
+import { RunErrors } from './error-registry.js'
 import { isTaskNotFound } from './run-helpers.js'
-import { RunRecordUnreadableError, type RunStore } from './run-store.js'
+import type { RunRecordUnreadableError, RunStore } from './run-store.js'
 import type { FlowRunSnapshot } from './types.js'
 
 export const FLOW_RUN_META = 'dev.mokei/flow-run'
@@ -13,7 +14,7 @@ export async function isUnreadableTask(taskStore: TaskStore, taskID: string): Pr
     await taskStore.get(taskID)
     return false
   } catch (error) {
-    return error instanceof TaskRecordUnreadableError
+    return TaskErrors.isDirect(error, 'TASK_RECORD_UNREADABLE')
   }
 }
 
@@ -26,7 +27,7 @@ export async function findTaskHold(store: RunStore, runID: string): Promise<Task
     if (isTerminalRunState(run.state)) return 'finished'
     return run.cancelRequested ? 'cancelling' : undefined
   } catch (error) {
-    if (error instanceof RunRecordUnreadableError) return 'unreadable'
+    if (RunErrors.isDirect(error, 'RUN_RECORD_UNREADABLE')) return 'unreadable'
     throw error
   }
 }

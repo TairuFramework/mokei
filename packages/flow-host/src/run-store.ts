@@ -1,3 +1,6 @@
+import { CodedError } from '@sozai/error'
+
+import { RunErrors } from './error-registry.js'
 import type { RunRecord, RunState } from './types.js'
 
 export type { RunRecord } from './types.js'
@@ -39,9 +42,14 @@ export class RunStoreConflictError extends Error {
 
 export type RunRecordUnreadableErrorParams = { runID: string; cause?: unknown }
 
-export class RunRecordUnreadableError extends Error {
+export class RunRecordUnreadableError extends CodedError {
   constructor(params: RunRecordUnreadableErrorParams) {
-    super(`Stored run cannot be read: ${params.runID}`, { cause: params.cause })
+    super(
+      RunErrors.params('RUN_RECORD_UNREADABLE', {
+        message: `Stored run cannot be read: ${params.runID}`,
+        cause: params.cause,
+      }),
+    )
     this.name = 'RunRecordUnreadableError'
   }
 }
