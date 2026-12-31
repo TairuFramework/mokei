@@ -506,6 +506,9 @@ describe('decideKind', () => {
   })
 
   test('exposes invalid decision state metadata', () => {
-    expect(new InvalidDecisionStateError().code).toBe('invalid_state')
+    expect(new InvalidDecisionStateError()).toMatchObject({
+      code: 'MK02',
+      reason: 'INVALID_DECISION_STATE',
+    })
   })
 })
