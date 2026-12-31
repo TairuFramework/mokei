@@ -226,6 +226,43 @@ type ServerTypes = {
 
 let nextConnectionID = 0
 
+type DispatchRequestParams<Request = ClientRequest> = {
+  request: Request
+  protocol: ProtocolDefinition
+  client: ServerClient
+  signal: AbortSignal
+  mrtr: MRTRContext
+  meta: Record<string, JSONValue>
+  auth: RequestAuth | undefined
+}
+
+type DispatchExtensionParams = DispatchRequestParams
+
+type CallToolParams = DispatchRequestParams<CallToolRequest>
+
+type GetPromptParams = {
+  request: GetPromptRequest
+  client: ServerClient
+  signal: AbortSignal
+  mrtr: MRTRContext
+  meta: Record<string, JSONValue>
+  auth: RequestAuth | undefined
+}
+
+type ListenParams = {
+  request: SubscriptionsListenRequest
+  protocol: ProtocolDefinition
+  signal: AbortSignal
+  auth: RequestAuth | undefined
+}
+
+type OpenStreamParams = {
+  request: ClientRequest
+  protocol: ProtocolDefinition
+  signal: AbortSignal
+  options: ExtensionStreamOptions | undefined
+}
+
 export class ContextServer extends ContextRPC<ServerTypes> {
   #cache?: CacheHints
   #capabilities: ServerCapabilities = {}
@@ -670,7 +707,15 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     const handlerMeta = (meta ?? {}) as Record<string, JSONValue>
     const auth = this.#authFor(request)
     const result = await withRequestMeta(meta, () => {
-      return this.#dispatchRequest(liftedRequest, protocol, client, signal, mrtr, handlerMeta, auth)
+      return this.#dispatchRequest({
+        request: liftedRequest,
+        protocol,
+        client,
+        signal,
+        mrtr,
+        meta: handlerMeta,
+        auth,
+      })
     })
     if (isHeldResponse(result)) {
       return result
@@ -729,7 +774,12 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     result: Record<string, unknown>,
   ): ServerResult {
     const body = protocol.requiresCacheHints
-      ? applyCacheHints(request.method, result, this.#cacheFor(request), this.#extensionMethods)
+      ? applyCacheHints({
+          method: request.method,
+          result,
+          hints: this.#cacheFor(request),
+          extraMethods: this.#extensionMethods,
+        })
       : result
     return protocol.wrapResult(body, { serverInfo: this.#serverInfo }) as ServerResult
   }
@@ -768,15 +818,17 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     return toRequestAuth(this.#resolveAuth(id)) ?? this.#auth
   }
 
-  async #dispatchRequest(
-    request: ClientRequest,
-    protocol: ProtocolDefinition,
-    client: ServerClient,
-    signal: AbortSignal,
-    mrtr: MRTRContext,
-    meta: Record<string, JSONValue>,
-    auth: RequestAuth | undefined,
-  ): Promise<ServerResult | InputRequiredResult | CreateTaskResult | HeldResponse<ServerResult>> {
+  async #dispatchRequest({
+    request,
+    protocol,
+    client,
+    signal,
+    mrtr,
+    meta,
+    auth,
+  }: DispatchRequestParams): Promise<
+    ServerResult | InputRequiredResult | CreateTaskResult | HeldResponse<ServerResult>
+  > {
     if (auth != null) {
       const required = this.requiredScopes(request)
       const missing = missingScopes(required, auth.scopes)
@@ -790,7 +842,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         })
       }
     }
-    const handled = await this.#dispatchExtension(
+    const handled = await this.#dispatchExtension({
       request,
       protocol,
       client,
@@ -798,7 +850,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
       mrtr,
       meta,
       auth,
-    )
+    })
     if (handled !== NOT_HANDLED) {
       return handled as ServerResult
     }
@@ -828,7 +880,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         this.#clientLoggingLevel = request.params.level
         return {}
       case 'prompts/get':
-        return await this.#getPrompt(request, client, signal, mrtr, meta, auth)
+        return await this.#getPrompt({ request, client, signal, mrtr, meta, auth })
       case 'prompts/list':
         return { prompts: this.#promptsList, ...this.#cache }
       case 'resources/list':
@@ -880,7 +932,12 @@ export class ContextServer extends ContextRPC<ServerTypes> {
           if (this.#tasks == null) break
           requireExtension(TASKS, mrtr.clientCapabilities)
         }
-        return this.#listen(request as SubscriptionsListenRequest, protocol, signal, auth)
+        return this.#listen({
+          request: request as SubscriptionsListenRequest,
+          protocol,
+          signal,
+          auth,
+        })
       case 'tasks/get':
         if (this.#tasks == null) break
         return {
@@ -900,7 +957,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         await this.#tasks.cancel(request.params.taskId, toTaskOwner(auth))
         return { resultType: 'complete' }
       case 'tools/call':
-        return await this.#callTool(request, protocol, client, signal, mrtr, meta, auth)
+        return await this.#callTool({ request, protocol, client, signal, mrtr, meta, auth })
       case 'tools/list':
         return { tools: this.#toolsList, ...this.#cache }
       default:
@@ -909,15 +966,15 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     throw new RPCError({ code: METHOD_NOT_FOUND, message: `Unsupported method: ${request.method}` })
   }
 
-  async #dispatchExtension(
-    request: ClientRequest,
-    protocol: ProtocolDefinition,
-    client: ServerClient,
-    signal: AbortSignal,
-    mrtr: MRTRContext,
-    meta: Record<string, JSONValue>,
-    auth: RequestAuth | undefined,
-  ): Promise<unknown> {
+  async #dispatchExtension({
+    request,
+    protocol,
+    client,
+    signal,
+    mrtr,
+    meta,
+    auth,
+  }: DispatchExtensionParams): Promise<unknown> {
     const extension = this.#extensionFor(request)
     const handler = extension == null ? undefined : this.#handlerFor(extension, request.method)
     if (extension != null && handler != null) {
@@ -933,7 +990,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
         if (opened != null) {
           throw new TypeError(`${request.method} already opened its stream`)
         }
-        opened = this.#openStream(request, protocol, signal, options)
+        opened = this.#openStream({ request, protocol, signal, options })
         return opened.stream
       }
       let result: unknown
@@ -981,15 +1038,15 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     return typeof handler === 'function' ? handler : undefined
   }
 
-  async #callTool(
-    request: CallToolRequest,
-    protocol: ProtocolDefinition,
-    client: ServerClient,
-    signal: AbortSignal,
-    mrtr: MRTRContext,
-    meta: Record<string, JSONValue>,
-    auth: RequestAuth | undefined,
-  ): Promise<CallToolResult | InputRequiredResult | CreateTaskResult> {
+  async #callTool({
+    request,
+    protocol,
+    client,
+    signal,
+    mrtr,
+    meta,
+    auth,
+  }: CallToolParams): Promise<CallToolResult | InputRequiredResult | CreateTaskResult> {
     const name = request.params.name
     const tool = Object.hasOwn(this.#tools, name) ? this.#tools[name] : undefined
     if (tool == null) {
@@ -1053,14 +1110,14 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     return settled.result
   }
 
-  async #getPrompt(
-    request: GetPromptRequest,
-    client: ServerClient,
-    signal: AbortSignal,
-    mrtr: MRTRContext,
-    meta: Record<string, JSONValue>,
-    auth: RequestAuth | undefined,
-  ): Promise<GetPromptResult | InputRequiredResult> {
+  async #getPrompt({
+    request,
+    client,
+    signal,
+    mrtr,
+    meta,
+    auth,
+  }: GetPromptParams): Promise<GetPromptResult | InputRequiredResult> {
     const name = request.params.name
     const handler = Object.hasOwn(this.#promptHandlers, name)
       ? this.#promptHandlers[name]
@@ -1088,12 +1145,12 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     return served as SubscriptionFilter
   }
 
-  async #listen(
-    request: SubscriptionsListenRequest,
-    protocol: ProtocolDefinition,
-    signal: AbortSignal,
-    auth: RequestAuth | undefined,
-  ): Promise<HeldResponse<ServerResult>> {
+  async #listen({
+    request,
+    protocol,
+    signal,
+    auth,
+  }: ListenParams): Promise<HeldResponse<ServerResult>> {
     const hub = this.#subscriptionHub as SubscriptionHub
     const id = request.id
     const filter = this.#servedFilter(request.params.notifications)
@@ -1160,12 +1217,7 @@ export class ContextServer extends ContextRPC<ServerTypes> {
     }
   }
 
-  #openStream(
-    request: ClientRequest,
-    protocol: ProtocolDefinition,
-    signal: AbortSignal,
-    options: ExtensionStreamOptions | undefined,
-  ): OpenedExtensionStream {
+  #openStream({ request, protocol, signal, options }: OpenStreamParams): OpenedExtensionStream {
     return openExtensionStream({
       id: (request as { id: RequestID }).id,
       method: request.method,

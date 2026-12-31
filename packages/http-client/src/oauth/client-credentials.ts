@@ -68,15 +68,17 @@ function validateResource(resource: string): string {
   return resource
 }
 
-function requireListed(
-  as: AuthServerMetadata,
+type RequireListedParams = {
+  as: AuthServerMetadata
   field:
     | 'grant_types_supported'
     | 'token_endpoint_auth_methods_supported'
-    | 'token_endpoint_auth_signing_alg_values_supported',
-  value: string,
-  missing: string,
-): void {
+    | 'token_endpoint_auth_signing_alg_values_supported'
+  value: string
+  missing: string
+}
+
+function requireListed({ as, field, value, missing }: RequireListedParams): void {
   const list = as[field]
   if (list === undefined) return
   if (!Array.isArray(list) || !list.every((entry) => typeof entry === 'string')) {
@@ -86,24 +88,24 @@ function requireListed(
 }
 
 function requireCompatible(as: AuthServerMetadata, alg: string): void {
-  requireListed(
+  requireListed({
     as,
-    'grant_types_supported',
-    'client_credentials',
-    'AS metadata does not list grant client_credentials',
-  )
-  requireListed(
+    field: 'grant_types_supported',
+    value: 'client_credentials',
+    missing: 'AS metadata does not list grant client_credentials',
+  })
+  requireListed({
     as,
-    'token_endpoint_auth_methods_supported',
-    'private_key_jwt',
-    'AS metadata does not list auth method private_key_jwt',
-  )
-  requireListed(
+    field: 'token_endpoint_auth_methods_supported',
+    value: 'private_key_jwt',
+    missing: 'AS metadata does not list auth method private_key_jwt',
+  })
+  requireListed({
     as,
-    'token_endpoint_auth_signing_alg_values_supported',
-    alg,
-    `AS metadata does not list signing alg ${alg}`,
-  )
+    field: 'token_endpoint_auth_signing_alg_values_supported',
+    value: alg,
+    missing: `AS metadata does not list signing alg ${alg}`,
+  })
 }
 
 async function reasonOnAbort<T>(
@@ -116,6 +118,13 @@ async function reasonOnAbort<T>(
     if (signal?.aborted) throw signal.reason
     throw error
   }
+}
+
+type ObtainParams = {
+  key: string
+  staleAccessToken: string | undefined
+  run: () => Promise<StoredTokens>
+  signal: AbortSignal | undefined
 }
 
 export function createClientCredentialsMiddleware(
@@ -139,12 +148,7 @@ export function createClientCredentialsMiddleware(
     }
   }
 
-  function obtain(
-    key: string,
-    staleAccessToken: string | undefined,
-    run: () => Promise<StoredTokens>,
-    signal: AbortSignal | undefined,
-  ): Promise<StoredTokens> {
+  function obtain({ key, staleAccessToken, run, signal }: ObtainParams): Promise<StoredTokens> {
     const wait = () => obtainPinned(key, staleAccessToken, run)
     return signal == null ? wait() : untilAborted(wait, signal)
   }
@@ -237,15 +241,15 @@ export function createClientCredentialsMiddleware(
         const { tokenEndpoint, accessToken } = tokens
         const scopes = tokens.requestedScopes ?? config.scopes ?? []
         try {
-          tokens = await obtain(
+          tokens = await obtain({
             key,
-            accessToken,
-            () =>
+            staleAccessToken: accessToken,
+            run: () =>
               reasonOnAbort(signal, () =>
                 grantAndStore({ next: oauthNext, key, resource, tokenEndpoint, scopes, signal }),
               ),
             signal,
-          )
+          })
         } catch {}
       }
 
@@ -258,10 +262,10 @@ export function createClientCredentialsMiddleware(
 
       const wwwAuthenticate = response.headers.get('WWW-Authenticate')
       const scopes = config.scopes ?? splitScopes(parseBearerChallenge(wwwAuthenticate)?.scope)
-      tokens = await obtain(
+      tokens = await obtain({
         key,
-        tokens?.accessToken,
-        () =>
+        staleAccessToken: tokens?.accessToken,
+        run: () =>
           reasonOnAbort(signal, async () => {
             const { as } = await discover({
               resource,
@@ -282,7 +286,7 @@ export function createClientCredentialsMiddleware(
             })
           }),
         signal,
-      )
+      })
       return next(url, attach(init))
     }
   }

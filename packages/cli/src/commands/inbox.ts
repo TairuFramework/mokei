@@ -108,12 +108,19 @@ async function parseAnswerValue(value: string): Promise<Record<string, unknown>>
   return content
 }
 
-async function answerInputWithValue(
-  control: FlowControl,
-  item: InboxItem,
-  content: Record<string, unknown>,
-  json: boolean | undefined,
-): Promise<void> {
+type AnswerInputWithValueParams = {
+  control: FlowControl
+  item: InboxItem
+  content: Record<string, unknown>
+  json: boolean | undefined
+}
+
+async function answerInputWithValue({
+  control,
+  item,
+  content,
+  json,
+}: AnswerInputWithValueParams): Promise<void> {
   if (!(await submitAnswer(control, item.id, content))) {
     process.exitCode = 1
     return
@@ -155,7 +162,7 @@ async function runAnswer(id: string, options: AnswerOptions): Promise<void> {
       if (item.kind === 'approval') {
         await answerApproval(control, item, options)
       } else if (content != null) {
-        await answerInputWithValue(control, item, content, options.json)
+        await answerInputWithValue({ control, item, content, json: options.json })
       } else {
         await answerInputInteractively(control, item, options.json)
       }

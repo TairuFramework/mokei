@@ -85,13 +85,16 @@ function resultValue(
   validator?: Validator<unknown>,
 ): JSONValue {
   if (result.isError === true)
-    throw new ToolNodeError('tool_error', `Tool ${catalogued.id} returned an error`)
+    throw new ToolNodeError({
+      code: 'tool_error',
+      message: `Tool ${catalogued.id} returned an error`,
+    })
   if (catalogued.outputSchema !== undefined) {
     if (result.structuredContent === undefined || validator?.(result.structuredContent).issues) {
-      throw new ToolNodeError(
-        'tool_invalid_output',
-        `Tool ${catalogued.id} returned invalid output`,
-      )
+      throw new ToolNodeError({
+        code: 'tool_invalid_output',
+        message: `Tool ${catalogued.id} returned invalid output`,
+      })
     }
     return result.structuredContent as JSONValue
   }
@@ -110,21 +113,42 @@ function resultValue(
 function dispatchError(error: unknown): ToolNodeError {
   if (error instanceof ToolNodeError) return error
   if (error instanceof StructuredContentValidationError)
-    return new ToolNodeError('tool_invalid_output', error.message, false, error)
+    return new ToolNodeError({ code: 'tool_invalid_output', message: error.message, cause: error })
   if (error instanceof RPCError) {
     return error.code === INTERNAL_ERROR
-      ? new ToolNodeError('tool_call_failed', error.message, true, error)
-      : new ToolNodeError('tool_rejected', error.message, false, error)
+      ? new ToolNodeError({
+          code: 'tool_call_failed',
+          message: error.message,
+          retryable: true,
+          cause: error,
+        })
+      : new ToolNodeError({ code: 'tool_rejected', message: error.message, cause: error })
   }
   if (isRecord(error) && error.code === 'tool_unavailable') {
-    return new ToolNodeError('tool_unavailable', 'Tool unavailable', false, error)
+    return new ToolNodeError({
+      code: 'tool_unavailable',
+      message: 'Tool unavailable',
+      cause: error,
+    })
   }
-  return new ToolNodeError('tool_call_failed', 'Tool call failed', true, error)
+  return new ToolNodeError({
+    code: 'tool_call_failed',
+    message: 'Tool call failed',
+    retryable: true,
+    cause: error,
+  })
 }
 
 function next(node: ToolNode, ctx: ExecuteContext) {
   if (node.next !== undefined) return node.next
   return node.cases?.find((item) => ctx.evaluate(item.when))?.to ?? node.default ?? ''
+}
+
+type ReportParams = {
+  code: string
+  path: Array<string | number>
+  message: string
+  hint: string
 }
 
 export function toolKind(params: {
@@ -136,25 +160,25 @@ export function toolKind(params: {
   const catalogued = new Map(params.catalogue.map((entry) => [entry.id, entry]))
   function check(node: ToolNode, ctx: CheckContext): Array<FlowIssue> {
     const issues: Array<FlowIssue> = []
-    const report = (code: string, path: Array<string | number>, message: string, hint: string) => {
+    const report = ({ code, path, message, hint }: ReportParams) => {
       issues.push(ctx.issue({ code, path: ['nodes', ctx.nodeID, ...path], message, hint }))
     }
     const entry = catalogued.get(node.tool)
     if (entry === undefined) {
-      report(
-        'unknown_tool',
-        ['tool'],
-        `Unknown tool ${node.tool}.`,
-        `Available tools: ${[...catalogued.keys()].join(', ') || '(none)'}.`,
-      )
+      report({
+        code: 'unknown_tool',
+        path: ['tool'],
+        message: `Unknown tool ${node.tool}.`,
+        hint: `Available tools: ${[...catalogued.keys()].join(', ') || '(none)'}.`,
+      })
     } else {
       if (entry.outputSchema?.properties && Object.hasOwn(entry.outputSchema.properties, 'error')) {
-        report(
-          'tool_output_reserved_field',
-          ['tool'],
-          'Tool output schema declares reserved error field.',
-          'Remove the top-level error property from the tool output schema.',
-        )
+        report({
+          code: 'tool_output_reserved_field',
+          path: ['tool'],
+          message: 'Tool output schema declares reserved error field.',
+          hint: 'Remove the top-level error property from the tool output schema.',
+        })
       }
       const constantArgs = Object.entries(node.args).filter(([, value]) => isConstant(value))
       const values = Object.fromEntries(
@@ -168,32 +192,32 @@ export function toolKind(params: {
       try {
         validate = validatorFor(schema)
       } catch (error) {
-        report(
-          'tool_invalid_schema',
-          ['tool'],
-          `Tool ${node.tool} input schema does not compile: ${(error as Error).message}`,
-          'Fix the tool input schema on the sibling server.',
-        )
+        report({
+          code: 'tool_invalid_schema',
+          path: ['tool'],
+          message: `Tool ${node.tool} input schema does not compile: ${(error as Error).message}`,
+          hint: 'Fix the tool input schema on the sibling server.',
+        })
       }
       if (validate?.(values).issues) {
-        report(
-          'tool_invalid_args',
-          ['args'],
-          'Constant arguments do not match the tool input schema.',
-          'Use values that match the tool input schema.',
-        )
+        report({
+          code: 'tool_invalid_args',
+          path: ['args'],
+          message: 'Constant arguments do not match the tool input schema.',
+          hint: 'Use values that match the tool input schema.',
+        })
       }
     }
     const hasNext = node.next !== undefined
     const hasCases = node.cases !== undefined
     const hasDefault = node.default !== undefined
     if (hasNext === (hasCases && hasDefault) || hasCases !== hasDefault) {
-      report(
-        'tool_invalid_targets',
-        [],
-        'Tool node requires next or cases with default.',
-        'Supply exactly one of next, or cases together with default.',
-      )
+      report({
+        code: 'tool_invalid_targets',
+        path: [],
+        message: 'Tool node requires next or cases with default.',
+        hint: 'Supply exactly one of next, or cases together with default.',
+      })
     }
     return issues
   }
@@ -201,7 +225,10 @@ export function toolKind(params: {
   function finish(node: ToolNode, ctx: ExecuteContext, result: CallToolResult) {
     const entry = catalogued.get(node.tool)
     if (entry === undefined)
-      throw new ToolNodeError('tool_unavailable', `Tool unavailable: ${node.tool}`)
+      throw new ToolNodeError({
+        code: 'tool_unavailable',
+        message: `Tool unavailable: ${node.tool}`,
+      })
     ctx.setResult(
       resultValue(
         result,
@@ -234,11 +261,20 @@ export function toolKind(params: {
       )
       const entry = params.caller.listTools().find((tool) => tool.id === node.tool)
       if (entry === undefined)
-        throw new ToolNodeError('tool_unavailable', `Tool unavailable: ${node.tool}`)
+        throw new ToolNodeError({
+          code: 'tool_unavailable',
+          message: `Tool unavailable: ${node.tool}`,
+        })
       if (validatorFor(entry.inputSchema)(args).issues)
-        throw new ToolNodeError('tool_invalid_args', `Invalid arguments for ${node.tool}`)
+        throw new ToolNodeError({
+          code: 'tool_invalid_args',
+          message: `Invalid arguments for ${node.tool}`,
+        })
       if (!params.approved?.has(node.tool))
-        throw new ToolNodeError('tool_not_approved', `Tool not approved: ${node.tool}`)
+        throw new ToolNodeError({
+          code: 'tool_not_approved',
+          message: `Tool not approved: ${node.tool}`,
+        })
       try {
         const outcome = await params.caller.callTool({
           id: node.tool,
@@ -266,13 +302,17 @@ export function toolKind(params: {
     },
     resume(node, ctx, event) {
       if (event.type === 'timeout')
-        throw new ToolNodeError('tool_call_failed', 'Tool task timed out', true)
+        throw new ToolNodeError({
+          code: 'tool_call_failed',
+          message: 'Tool task timed out',
+          retryable: true,
+        })
       if (event.type === 'decline') throw new FlowNodeFailure({ code: 'invalid_suspend' })
       const value = event.value as ToolResumeValue
       if (value.ok) return finish(node, ctx, value.result)
       throw value.status === 'cancelled'
-        ? new ToolNodeError('tool_task_cancelled', 'Tool task cancelled')
-        : new ToolNodeError('tool_task_failed', 'Tool task failed')
+        ? new ToolNodeError({ code: 'tool_task_cancelled', message: 'Tool task cancelled' })
+        : new ToolNodeError({ code: 'tool_task_failed', message: 'Tool task failed' })
     },
   }
 }

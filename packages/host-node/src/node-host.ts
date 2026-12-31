@@ -119,6 +119,14 @@ export type AddLocalContextParams = SpawnContextServerParams & {
   reconnect?: boolean | LocalReconnectOptions
 }
 
+type CreateReconnectParams<T extends ContextTypes> = {
+  key: string
+  registration: HostedContext
+  reconnect: true | LocalReconnectOptions
+  initial: SpawnContextServerParams
+  spawn: (params: SpawnContextServerParams) => Promise<HostedContext<T>>
+}
+
 export class NodeContextHost extends ContextHost {
   #pendingKeys = new Set<string>()
 
@@ -207,7 +215,13 @@ export class NodeContextHost extends ContextHost {
           reconnect:
             reconnect == null || reconnect === false
               ? undefined
-              : this.#createReconnect(key, registration, reconnect, spawnParams, spawn),
+              : this.#createReconnect({
+                  key,
+                  registration,
+                  reconnect,
+                  initial: spawnParams,
+                  spawn,
+                }),
         })
       } catch (error) {
         await context.disposer.dispose()
@@ -220,13 +234,13 @@ export class NodeContextHost extends ContextHost {
     }
   }
 
-  #createReconnect<T extends ContextTypes>(
-    key: string,
-    registration: HostedContext,
-    reconnect: true | LocalReconnectOptions,
-    initial: SpawnContextServerParams,
-    spawn: (params: SpawnContextServerParams) => Promise<HostedContext<T>>,
-  ): { options: ReconnectOptions; factory: ContextFactory } {
+  #createReconnect<T extends ContextTypes>({
+    key,
+    registration,
+    reconnect,
+    initial,
+    spawn,
+  }: CreateReconnectParams<T>): { options: ReconnectOptions; factory: ContextFactory } {
     const { respawn, ...options } = reconnect === true ? {} : reconnect
     let previous = initial
     let decision: {

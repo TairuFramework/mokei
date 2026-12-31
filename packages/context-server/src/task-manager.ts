@@ -199,6 +199,13 @@ function equalJSON(left: unknown, right: unknown): boolean {
 
 const WITHDRAW_BACKOFF_MS = { initial: 10, max: 1_000 }
 
+type RequestInputParams = {
+  taskID: string
+  controller: AbortController
+  incoming: Record<string, InputRequest>
+  signal?: AbortSignal
+}
+
 class ManagedTasks implements TaskManager {
   #store: TaskStore
   #ttlMs: number | null
@@ -402,7 +409,12 @@ class ManagedTasks implements TaskManager {
         await this.#activeMutation(taskID, controller, () => ({ resumeData }))
       },
       requestInput: (requests, options) => {
-        return this.#requestInput(taskID, controller, requests, options)
+        return this.#requestInput({
+          taskID,
+          controller,
+          incoming: requests,
+          signal: options?.signal,
+        })
       },
       awaitInput: (options) => this.#awaitInput(taskID, controller, options),
       cancel: (reason) => this.#cancelFromHandle(taskID, controller, reason),
@@ -491,16 +503,15 @@ class ManagedTasks implements TaskManager {
     return updated
   }
 
-  async #requestInput(
-    taskID: string,
-    controller: AbortController,
-    incoming: Record<string, InputRequest>,
-    options?: { signal?: AbortSignal },
-  ): Promise<Record<string, InputResponse>> {
+  async #requestInput({
+    taskID,
+    controller,
+    incoming,
+    signal,
+  }: RequestInputParams): Promise<Record<string, InputResponse>> {
     const requests = JSON.parse(JSON.stringify(incoming)) as Record<string, InputRequest>
     const keys = Object.keys(requests)
     if (keys.length === 0) throw new Error('Input requests must not be empty')
-    const signal = options?.signal
     let id = 0
     await this.#activeMutation(taskID, controller, (record) => {
       const same = record.inputs.find((entry) => equalJSON(entry.requests, requests))
@@ -557,7 +568,12 @@ class ManagedTasks implements TaskManager {
     const record = await this.#store.get(taskID)
     const open = record === undefined ? undefined : openInput(record)
     if (open === undefined) throw new Error('No input is outstanding')
-    return this.#requestInput(taskID, controller, open.requests, options)
+    return this.#requestInput({
+      taskID,
+      controller,
+      incoming: open.requests,
+      signal: options?.signal,
+    })
   }
 
   #waitForOutcome(

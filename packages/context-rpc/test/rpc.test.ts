@@ -86,7 +86,7 @@ describe('ContextRPC transport lifecycle', () => {
       events.push('write')
     })
 
-    rpc._registerStreamExchange('tools/call', {}, undefined, { onRequestID }).catch(() => {})
+    rpc._registerStreamExchange({ method: 'tools/call', params: {}, onRequestID }).catch(() => {})
 
     const frame = writeSpy.mock.calls[0]?.[0] as AnyMessage
     expect(onRequestID).toHaveBeenCalledOnce()
@@ -204,7 +204,7 @@ describe('ContextRPC transport lifecycle', () => {
     const rpc = makeRPC(transports.client)
     rpc._handle()
 
-    const pending = rpc._registerStreamExchange('tools/call', {})
+    const pending = rpc._registerStreamExchange({ method: 'tools/call', params: {} })
     await transports.server.write({ jsonrpc: '2.0', id: 0, result: { done: true } } as AnyMessage)
     await expect(pending).resolves.toEqual({ done: true })
 
@@ -223,16 +223,16 @@ describe('ContextRPC transport lifecycle', () => {
 
     const settledA: Array<{ reason: string; error?: Error }> = []
     const settledB: Array<{ reason: string; error?: Error }> = []
-    const pendingA = rpc._registerStreamExchange(
-      'tools/call',
-      {},
-      { onSettle: (settle) => settledA.push(settle) },
-    )
-    const pendingB = rpc._registerStreamExchange(
-      'tools/call',
-      {},
-      { onSettle: (settle) => settledB.push(settle) },
-    )
+    const pendingA = rpc._registerStreamExchange({
+      method: 'tools/call',
+      params: {},
+      handlers: { onSettle: (settle) => settledA.push(settle) },
+    })
+    const pendingB = rpc._registerStreamExchange({
+      method: 'tools/call',
+      params: {},
+      handlers: { onSettle: (settle) => settledB.push(settle) },
+    })
     pendingA.catch(() => {})
     pendingB.catch(() => {})
 
@@ -256,7 +256,7 @@ describe('ContextRPC transport lifecycle', () => {
     const rpc = makeRPC(client)
     rpc._handle()
 
-    const pending = rpc._registerStreamExchange('tools/call', {})
+    const pending = rpc._registerStreamExchange({ method: 'tools/call', params: {} })
     pending.catch(() => {})
 
     await streamEvents.emit('closed', { requestID: 0 })
@@ -297,7 +297,7 @@ describe('ContextRPC transport lifecycle', () => {
     const rpc = makeRPC(transports.client)
     rpc._handle()
 
-    const pending = rpc._registerStreamExchange('tools/call', {})
+    const pending = rpc._registerStreamExchange({ method: 'tools/call', params: {} })
     await transports.server.write({ jsonrpc: '2.0', id: 0, result: { done: true } } as AnyMessage)
     await expect(pending).resolves.toEqual({ done: true })
 
@@ -656,15 +656,15 @@ describe('ContextRPC invalid inbound messages', () => {
     })
     rpc._handle()
 
-    const pending = rpc._registerStreamExchange(
-      'tools/list',
-      {},
-      {
+    const pending = rpc._registerStreamExchange({
+      method: 'tools/list',
+      params: {},
+      handlers: {
         onSettle: (settle) => {
           settles.push(settle)
         },
       },
-    )
+    })
     await transports.server.write({ jsonrpc: '2.0', id: 0, result: { tools: [] } } as AnyMessage)
 
     await expect(pending).rejects.toThrow('Invalid response')
@@ -1043,7 +1043,13 @@ describe('ContextRPC stream-notification correlator', () => {
     rpc._handle()
 
     const onProgress = vi.fn()
-    rpc._registerStreamExchange('subscriptions/listen', {}, { onProgress }).catch(() => {})
+    rpc
+      ._registerStreamExchange({
+        method: 'subscriptions/listen',
+        params: {},
+        handlers: { onProgress },
+      })
+      .catch(() => {})
 
     await transports.server.write({
       jsonrpc: '2.0',

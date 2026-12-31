@@ -248,7 +248,14 @@ describe('notifyBackendFor', () => {
 
   test('auto alerter shows plain notifications', () => {
     const a = detect('darwin', GUI, 'alerter', 'osascript')
-    expect(notifyBackendFor(plain, 'g', select(a, {}, 'darwin'), a)).toEqual({
+    expect(
+      notifyBackendFor({
+        request: plain,
+        group: 'g',
+        selection: select(a, {}, 'darwin'),
+        availability: a,
+      }),
+    ).toEqual({
       ok: true,
       name: 'alerter',
     })
@@ -257,20 +264,35 @@ describe('notifyBackendFor', () => {
   test('auto alerter falls back to osascript for an option-like value', () => {
     const a = detect('darwin', GUI, 'alerter', 'osascript')
     const s = select(a, {}, 'darwin')
-    expect(notifyBackendFor(dash, undefined, s, a)).toEqual({ ok: true, name: 'osascript' })
-    expect(notifyBackendFor(plain, '-g', s, a)).toEqual({ ok: true, name: 'osascript' })
+    expect(notifyBackendFor({ request: dash, selection: s, availability: a })).toEqual({
+      ok: true,
+      name: 'osascript',
+    })
+    expect(
+      notifyBackendFor({ request: plain, group: '-g', selection: s, availability: a }),
+    ).toEqual({ ok: true, name: 'osascript' })
   })
 
   test('forced alerter or no fallback refuses an option-like value', () => {
     const a = detect('darwin', GUI, 'alerter', 'osascript')
     expect(
-      notifyBackendFor(dash, undefined, select(a, { notify: 'alerter' }, 'darwin'), a),
+      notifyBackendFor({
+        request: dash,
+        selection: select(a, { notify: 'alerter' }, 'darwin'),
+        availability: a,
+      }),
     ).toMatchObject({
       ok: false,
       reason: expect.stringContaining('another notification backend'),
     })
     const only = detect('darwin', GUI, 'alerter')
-    expect(notifyBackendFor(dash, undefined, select(only, {}, 'darwin'), only)).toMatchObject({
+    expect(
+      notifyBackendFor({
+        request: dash,
+        selection: select(only, {}, 'darwin'),
+        availability: only,
+      }),
+    ).toMatchObject({
       ok: false,
       reason: expect.stringContaining('osascript fallback is unavailable'),
     })
@@ -278,13 +300,19 @@ describe('notifyBackendFor', () => {
 
   test('other backends and missing backends', () => {
     const linux = detect('linux', GUI, 'notify-send')
-    expect(notifyBackendFor(dash, undefined, select(linux, {}, 'linux'), linux)).toEqual({
+    expect(
+      notifyBackendFor({
+        request: dash,
+        selection: select(linux, {}, 'linux'),
+        availability: linux,
+      }),
+    ).toEqual({
       ok: true,
       name: 'notify-send',
     })
     const none = detect('linux', GUI)
     const s = select(none, {}, 'linux')
-    expect(notifyBackendFor(plain, undefined, s, none)).toEqual({
+    expect(notifyBackendFor({ request: plain, selection: s, availability: none })).toEqual({
       ok: false,
       reason: s.notifyProblem,
     })

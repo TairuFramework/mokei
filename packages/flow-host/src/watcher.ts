@@ -5,6 +5,14 @@ import { sleep } from '@sozai/async'
 
 import { isTaskNotFound } from './run-helpers.js'
 
+type LoopParams = {
+  runID: string
+  taskID: string
+  signal: AbortSignal
+  ready: () => void
+  rejectInitial: (error: unknown) => void
+}
+
 export function createWatchers(params: {
   withRun<T>(runID: string, work: () => T): T
   client: ContextClient
@@ -24,13 +32,7 @@ export function createWatchers(params: {
   >()
   let stopped = false
   let stopping: Promise<void> | undefined
-  async function loop(
-    runID: string,
-    taskID: string,
-    signal: AbortSignal,
-    ready: () => void,
-    rejectInitial: (error: unknown) => void,
-  ) {
+  async function loop({ runID, taskID, signal, ready, rejectInitial }: LoopParams) {
     let failures = 0
     let readSnapshot = false
     while (!signal.aborted) {
@@ -72,7 +74,13 @@ export function createWatchers(params: {
       const work = Promise.resolve()
         .then(() => {
           return params.withRun(runID, () => {
-            return loop(runID, taskID, controller.signal, initial.resolve, initial.reject)
+            return loop({
+              runID,
+              taskID,
+              signal: controller.signal,
+              ready: initial.resolve,
+              rejectInitial: initial.reject,
+            })
           })
         })
         .catch((error) => {

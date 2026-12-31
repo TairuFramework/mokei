@@ -108,14 +108,21 @@ export async function createDecisionFlowServer(
       },
       handler: (request) => {
         const input = request.input.input === undefined ? {} : request.input.input
-        return runFlow('run_flow', request.input.definition, input, request)
+        return runFlow({ name: 'run_flow', definition: request.input.definition, input, request })
       },
     },
   }
 
   type Request = HandlerRequest<{ input: Record<string, unknown> }>
 
-  async function runFlow(name: string, definition: unknown, input: unknown, request: Request) {
+  type RunFlowParams = {
+    name: string
+    definition: unknown
+    input: unknown
+    request: Request
+  }
+
+  async function runFlow({ name, definition, input, request }: RunFlowParams) {
     const depth = readFlowDepth(request.meta)
     if (depth === undefined || depth >= MAX_FLOW_DEPTH) return errorResult('Invalid flow depth')
     const checked = await checkFlow({
@@ -202,7 +209,7 @@ export async function createDecisionFlowServer(
     tools[name] = {
       description: flow.name,
       inputSchema: inputSchema as ToolDefinitions[string]['inputSchema'],
-      handler: (request) => runFlow(name, flow, request.input, request),
+      handler: (request) => runFlow({ name, definition: flow, input: request.input, request }),
     }
   }
 

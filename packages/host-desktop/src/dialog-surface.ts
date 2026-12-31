@@ -30,6 +30,21 @@ const DECLINE: ElicitResult = { action: 'decline' }
 
 type Step = { ask: AskRequest; backend: AskBackendName; field?: FieldPlan }
 
+type AskOnceParams = {
+  step: Step
+  ask: AskRequest
+  signal: AbortSignal
+  deadline: number
+  onOpen: (dialog: Promise<AskResult>) => void
+}
+
+type RunStepsParams = {
+  steps: Array<Step>
+  signal: AbortSignal
+  deadline: number
+  onOpen: (dialog: Promise<AskResult>) => void
+}
+
 type Content = NonNullable<ElicitResult['content']>
 
 export function isUrlMode(params: DesktopElicitRequest['params']): boolean {
@@ -176,13 +191,7 @@ export function createDialogSurface(options: DesktopElicitOptions) {
     return { ok: true, steps }
   }
 
-  function askOnce(
-    step: Step,
-    ask: AskRequest,
-    signal: AbortSignal,
-    deadline: number,
-    onOpen: (dialog: Promise<AskResult>) => void,
-  ): Promise<AskResult> {
+  function askOnce({ step, ask, signal, deadline, onOpen }: AskOnceParams): Promise<AskResult> {
     signal.throwIfAborted()
     const remaining = deadline - Date.now()
     if (remaining <= 0) {
@@ -197,18 +206,18 @@ export function createDialogSurface(options: DesktopElicitOptions) {
     return raceSignal(dialog, signal)
   }
 
-  async function runSteps(
-    steps: Array<Step>,
-    signal: AbortSignal,
-    deadline: number,
-    onOpen: (dialog: Promise<AskResult>) => void,
-  ): Promise<ElicitResult> {
+  async function runSteps({
+    steps,
+    signal,
+    deadline,
+    onOpen,
+  }: RunStepsParams): Promise<ElicitResult> {
     const content: Content = {}
     for (const step of steps) {
       let ask = step.ask
       let answered = false
       for (let attempt = 0; attempt < MAX_ATTEMPTS && !answered; attempt++) {
-        const result = await askOnce(step, ask, signal, deadline, onOpen)
+        const result = await askOnce({ step, ask, signal, deadline, onOpen })
         if (result.status === 'declined') {
           return DECLINE
         }
@@ -261,8 +270,13 @@ export function createDialogSurface(options: DesktopElicitOptions) {
       const release = await queue.acquire(stop)
       let lastDialog: Promise<AskResult> | undefined
       try {
-        return await runSteps(planned.steps, stop, deadline, (dialog) => {
-          lastDialog = dialog
+        return await runSteps({
+          steps: planned.steps,
+          signal: stop,
+          deadline,
+          onOpen: (dialog) => {
+            lastDialog = dialog
+          },
         })
       } finally {
         if (lastDialog == null) {

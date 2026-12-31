@@ -58,13 +58,15 @@ export type ReconnectEvents = {
   'tools:changed': { key: string }
 }
 
+export type ReconnectCommitParams = {
+  parts: HostedContextParts
+  tools: Array<Tool>
+  generation: number
+  attempt: number
+}
+
 export type ReconnectHooks = {
-  commit(
-    parts: HostedContextParts,
-    tools: Array<Tool>,
-    generation: number,
-    attempt: number,
-  ): { toolsChanged: boolean } | null
+  commit(params: ReconnectCommitParams): { toolsChanged: boolean } | null
   fail(error: Error): void
   quiesce(error: Error): void
   emit<N extends keyof ReconnectEvents>(name: N, payload: ReconnectEvents[N]): void
@@ -269,7 +271,7 @@ export class ReconnectController {
           this.#disposeCandidate(parts)
           return
         }
-        const committed = this.#hooks.commit(parts, tools, generation, attempt)
+        const committed = this.#hooks.commit({ parts, tools, generation, attempt })
         if (committed == null) {
           this.#disposeCandidate(parts)
           return

@@ -30,12 +30,19 @@ function escapeZenityListText(text: string): string {
   return escapeCompress(text).replace(/[&<>"']/g, (char) => MARKUP_ENTITIES[char] ?? char)
 }
 
-function radioListArgs(
-  request: AskRequest,
-  nativeTimeoutSeconds: number,
-  labels: Array<string>,
-  selected: string,
-): Array<string> {
+type RadioListArgsParams = {
+  request: AskRequest
+  nativeTimeoutSeconds: number
+  labels: Array<string>
+  selected: string
+}
+
+function radioListArgs({
+  request,
+  nativeTimeoutSeconds,
+  labels,
+  selected,
+}: RadioListArgsParams): Array<string> {
   return [
     '--list',
     '--radiolist',
@@ -69,17 +76,17 @@ export function buildZenityArgs(request: AskRequest, nativeTimeoutSeconds: numbe
         String(nativeTimeoutSeconds),
       ]
     case 'confirm':
-      return radioListArgs(
+      return radioListArgs({
         request,
         nativeTimeoutSeconds,
-        ['Yes', 'No'],
-        request.default === 'no' ? 'No' : 'Yes',
-      )
+        labels: ['Yes', 'No'],
+        selected: request.default === 'no' ? 'No' : 'Yes',
+      })
     case 'choice': {
       const choices = requireChoices(request)
       const labels = choices.map((choice) => choice.label)
       const selected = getDefaultChoiceLabel(choices, request.default)
-      return radioListArgs(request, nativeTimeoutSeconds, labels, selected)
+      return radioListArgs({ request, nativeTimeoutSeconds, labels, selected })
     }
   }
 }

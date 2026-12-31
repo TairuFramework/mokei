@@ -110,13 +110,21 @@ function installHint(
   return `Desktop ${capability === 'dialog' ? 'dialogs are' : 'notifications are'} not supported on ${platform}. ${GUI_SESSION_NOTE}`
 }
 
-function select<Name extends BackendName>(
-  capability: Capability,
-  order: Array<Name>,
-  forced: Name | undefined,
-  availability: Availability,
-  platform: NodeJS.Platform,
-): { chosen?: { name: Name; forced: boolean }; problem?: string } {
+type SelectParams<Name extends BackendName> = {
+  capability: Capability
+  order: Array<Name>
+  forced: Name | undefined
+  availability: Availability
+  platform: NodeJS.Platform
+}
+
+function select<Name extends BackendName>({
+  capability,
+  order,
+  forced,
+  availability,
+  platform,
+}: SelectParams<Name>): { chosen?: { name: Name; forced: boolean }; problem?: string } {
   if (forced != null) {
     if (availability.available.has(forced)) {
       return { chosen: { name: forced, forced: true } }
@@ -140,8 +148,20 @@ export function selectBackends(
     platform === 'darwin' ? ['alerter', 'osascript'] : platform === 'linux' ? ['zenity'] : []
   const notifyOrder: Array<NotifyBackendName> =
     platform === 'darwin' ? ['alerter', 'osascript'] : platform === 'linux' ? ['notify-send'] : []
-  const ask = select('dialog', askOrder, forced.ask, availability, platform)
-  const notify = select('notify', notifyOrder, forced.notify, availability, platform)
+  const ask = select({
+    capability: 'dialog',
+    order: askOrder,
+    forced: forced.ask,
+    availability,
+    platform,
+  })
+  const notify = select({
+    capability: 'notify',
+    order: notifyOrder,
+    forced: forced.notify,
+    availability,
+    platform,
+  })
   return {
     ask: ask.chosen,
     notify: notify.chosen,
@@ -181,12 +201,19 @@ export function askBackendFor(
   }
 }
 
-export function notifyBackendFor(
-  request: NotifyRequest,
-  group: string | undefined,
-  selection: BackendSelection,
-  availability: Availability,
-): { ok: true; name: NotifyBackendName } | { ok: false; reason: string } {
+export type NotifyBackendForParams = {
+  request: NotifyRequest
+  group?: string
+  selection: BackendSelection
+  availability: Availability
+}
+
+export function notifyBackendFor({
+  request,
+  group,
+  selection,
+  availability,
+}: NotifyBackendForParams): { ok: true; name: NotifyBackendName } | { ok: false; reason: string } {
   const notify = selection.notify
   if (notify == null) {
     return { ok: false, reason: selection.notifyProblem ?? 'No notification backend is available' }

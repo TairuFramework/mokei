@@ -56,7 +56,7 @@ export function createRunTracing(): RunTracing {
     const active = open.get(runID)
     if (active === undefined) return
     open.delete(runID)
-    if (active.failed) endSpanError(active.span, 'failed')
+    if (active.failed) endSpanError({ span: active.span, errorType: 'failed' })
     else active.span.end()
     if (terminal) {
       recordDuration((performance.now() - active.startedAt) / 1000, {

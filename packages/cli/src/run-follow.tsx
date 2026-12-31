@@ -138,12 +138,19 @@ async function followInteractive(
   }
 }
 
-async function followChanges(
-  control: FlowControl,
-  runID: string,
-  json: boolean,
-  signal: AbortSignal,
-): Promise<RunStatus> {
+type FollowChangesParams = {
+  control: FlowControl
+  runID: string
+  json: boolean
+  signal: AbortSignal
+}
+
+async function followChanges({
+  control,
+  runID,
+  json,
+  signal,
+}: FollowChangesParams): Promise<RunStatus> {
   let last: RunStatus | undefined
   for (;;) {
     const { status, timedOut } = await waitForRun(control, runID, {
@@ -166,5 +173,5 @@ export async function followRun(
 ): Promise<RunStatus> {
   return options.interactive && !options.json
     ? await followInteractive(control, runID, options.signal)
-    : await followChanges(control, runID, options.json, options.signal)
+    : await followChanges({ control, runID, json: options.json, signal: options.signal })
 }

@@ -119,11 +119,11 @@ describe('openStream', () => {
   test('openStream yields routed notifications then resolves result', async () => {
     const { handler, opened } = streamingHandler()
     const { client } = setup({ handler })
-    const { notifications, result } = openStream<{ resultType: string }>(
+    const { notifications, result } = openStream<{ resultType: string }>({
       client,
-      EVENTS_STREAM_METHOD,
-      STREAM_PARAMS,
-    )
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
+    })
     const collected = readAll(notifications)
     const { writer } = await opened
     await writer.write(heartbeat('a'))
@@ -143,8 +143,16 @@ describe('openStream', () => {
       return stream.response
     }
     const { client } = setup({ handler })
-    const one = openStream(client, EVENTS_STREAM_METHOD, { ...STREAM_PARAMS, name: 'one' })
-    const two = openStream(client, EVENTS_STREAM_METHOD, { ...STREAM_PARAMS, name: 'two' })
+    const one = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: { ...STREAM_PARAMS, name: 'one' },
+    })
+    const two = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: { ...STREAM_PARAMS, name: 'two' },
+    })
     const collectedOne = readAll(one.notifications)
     const collectedTwo = readAll(two.notifications)
     await both.promise
@@ -162,7 +170,11 @@ describe('openStream', () => {
   test('cancel sends notifications/cancelled and the server signal aborts', async () => {
     const { handler, opened } = streamingHandler()
     const { client, sent } = setup({ handler })
-    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS)
+    const { notifications, result } = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
+    })
     const reader = notifications.getReader()
     const { writer, request } = await opened
     await writer.write(heartbeat('a'))
@@ -190,7 +202,10 @@ describe('openStream', () => {
     const { handler, opened } = streamingHandler()
     const { client } = setup({ handler })
     const controller = new AbortController()
-    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, {
+    const { notifications, result } = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
       signal: controller.signal,
     })
     const { request } = await opened
@@ -208,7 +223,11 @@ describe('openStream', () => {
         throw new RPCError({ code: -32023, message: 'No such event' })
       },
     })
-    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS)
+    const { notifications, result } = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
+    })
     await expect(result).rejects.toMatchObject({ code: -32023 })
     await expect(notifications.getReader().read()).rejects.toMatchObject({ code: -32023 })
   })
@@ -216,7 +235,10 @@ describe('openStream', () => {
   test('overflowing maxBufferedNotifications errors notifications and cancels', async () => {
     const { handler, opened } = streamingHandler()
     const { client, sent } = setup({ handler })
-    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, {
+    const { notifications, result } = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
       maxBufferedNotifications: 3,
     })
     const { writer, request } = await opened
@@ -237,7 +259,10 @@ describe('openStream', () => {
   test('a consumer reading as it goes never overflows', async () => {
     const { handler, opened } = streamingHandler()
     const { client } = setup({ handler })
-    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, {
+    const { notifications, result } = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
       maxBufferedNotifications: 1,
     })
     const reader = notifications.getReader()
@@ -267,7 +292,10 @@ describe('openStream', () => {
     })
     cleanup.push(() => client.dispose())
     const controller = new AbortController()
-    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, {
+    const { notifications, result } = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
       signal: controller.signal,
     })
     const reason = new Error('stop')
@@ -287,7 +315,11 @@ describe('openStream', () => {
   test('a close without a terminal closes notifications and rejects result', async () => {
     const { handler, opened } = streamingHandler()
     const { client, server } = setup({ handler })
-    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS)
+    const { notifications, result } = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
+    })
     const reader = notifications.getReader()
     const { writer } = await opened
     await writer.write(heartbeat('a'))
@@ -303,7 +335,12 @@ describe('openStream', () => {
     (maxBufferedNotifications) => {
       const { client, sent } = setup()
       expect(() =>
-        openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS, { maxBufferedNotifications }),
+        openStream({
+          client,
+          method: EVENTS_STREAM_METHOD,
+          params: STREAM_PARAMS,
+          maxBufferedNotifications,
+        }),
       ).toThrow(TypeError)
       expect(sent.some((m) => (m as { method?: string }).method === EVENTS_STREAM_METHOD)).toBe(
         false,
@@ -315,7 +352,11 @@ describe('openStream', () => {
     const { handler, opened } = streamingHandler()
     const { client } = setup({ handler, requestTimeout: 50 })
     await client.discover()
-    const { notifications, result } = openStream(client, EVENTS_STREAM_METHOD, STREAM_PARAMS)
+    const { notifications, result } = openStream({
+      client,
+      method: EVENTS_STREAM_METHOD,
+      params: STREAM_PARAMS,
+    })
     const collected = readAll(notifications)
     const { writer } = await opened
     await new Promise((resolve) => setTimeout(resolve, 150))

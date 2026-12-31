@@ -58,7 +58,11 @@ describe('tracer and span helpers', () => {
   })
 
   test('endSpanError sets error.type, status and ends', () => {
-    endSpanError(trace.getTracer('t').startSpan('e'), 'boom', 'it broke')
+    endSpanError({
+      span: trace.getTracer('t').startSpan('e'),
+      errorType: 'boom',
+      message: 'it broke',
+    })
     const [span] = exporter.getFinishedSpans()
     expect(span?.status).toEqual({ code: SpanStatusCode.ERROR, message: 'it broke' })
     expect(span?.attributes['error.type']).toBe('boom')

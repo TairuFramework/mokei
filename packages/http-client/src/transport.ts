@@ -201,6 +201,13 @@ export type DisposeHTTPTransportParams = {
   terminateSession?: boolean
 }
 
+type FailRequestParams = {
+  requestID: string | number | null
+  code: number
+  errorMessage: string
+  failure?: TransportFailure
+}
+
 type RefusalStatus = 400 | 401 | 403
 
 export type ConnectionEvent =
@@ -458,12 +465,7 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     return this.#streamEvents
   }
 
-  #failRequest(
-    requestID: string | number | null,
-    code: number,
-    errorMessage: string,
-    failure?: TransportFailure,
-  ): void {
+  #failRequest({ requestID, code, errorMessage, failure }: FailRequestParams): void {
     if (requestID == null) {
       this.#logger.warn('Outgoing frame without a tracked exchange failed', { error: errorMessage })
       return
@@ -521,7 +523,11 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     const trackedID = requestID != null && 'method' in message ? requestID : null
 
     if (this.#disposed) {
-      this.#failRequest(trackedID, INTERNAL_ERROR_CODE, 'Transport is disposed')
+      this.#failRequest({
+        requestID: trackedID,
+        code: INTERNAL_ERROR_CODE,
+        errorMessage: 'Transport is disposed',
+      })
       return
     }
 
@@ -571,11 +577,11 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
             if (requestID != null) {
               this.#pendingMethods.delete(requestID)
             }
-            this.#failRequest(
+            this.#failRequest({
               requestID,
-              INTERNAL_ERROR_CODE,
-              `Failed to encode request headers: ${error instanceof Error ? error.message : String(error)}`,
-            )
+              code: INTERNAL_ERROR_CODE,
+              errorMessage: `Failed to encode request headers: ${error instanceof Error ? error.message : String(error)}`,
+            })
             return
           }
         }
@@ -628,7 +634,12 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
         error instanceof RequestTimeoutError || controller.signal.aborted
           ? `Request timed out after ${this.#timeout}ms`
           : `Request failed: ${error instanceof Error ? error.message : String(error)}`
-      this.#failRequest(trackedID, INTERNAL_ERROR_CODE, reason, failure)
+      this.#failRequest({
+        requestID: trackedID,
+        code: INTERNAL_ERROR_CODE,
+        errorMessage: reason,
+        failure,
+      })
       return
     }
 
@@ -641,8 +652,13 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
     if (response.status === 404 && this.#sessionID != null) {
       this.#sessionID = null
       this.#releaseController(trackedID, controller)
-      this.#failRequest(trackedID, SESSION_EXPIRED_CODE, SESSION_EXPIRED_MESSAGE, {
-        kind: 'session-expired',
+      this.#failRequest({
+        requestID: trackedID,
+        code: SESSION_EXPIRED_CODE,
+        errorMessage: SESSION_EXPIRED_MESSAGE,
+        failure: {
+          kind: 'session-expired',
+        },
       })
       this.#connectionEvents.fire('connection', { type: 'session-expired' })
       return
@@ -677,9 +693,14 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
         } catch {}
         return
       }
-      this.#failRequest(trackedID, INTERNAL_ERROR_CODE, `HTTP ${response.status}: ${errorText}`, {
-        kind: 'http',
-        status: response.status,
+      this.#failRequest({
+        requestID: trackedID,
+        code: INTERNAL_ERROR_CODE,
+        errorMessage: `HTTP ${response.status}: ${errorText}`,
+        failure: {
+          kind: 'http',
+          status: response.status,
+        },
       })
       return
     }
@@ -702,13 +723,22 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
           return
         }
         if (cause instanceof Error && cause.name === 'AbortError') {
-          this.#failRequest(trackedID, INTERNAL_ERROR_CODE, 'Request was aborted')
+          this.#failRequest({
+            requestID: trackedID,
+            code: INTERNAL_ERROR_CODE,
+            errorMessage: 'Request was aborted',
+          })
           return
         }
         const error = new NetworkError({ url: this.#url, cause })
         this.#connectionEvents.fire('connection', { type: 'failed', error })
-        this.#failRequest(trackedID, INTERNAL_ERROR_CODE, `Request failed: ${error.message}`, {
-          kind: 'network',
+        this.#failRequest({
+          requestID: trackedID,
+          code: INTERNAL_ERROR_CODE,
+          errorMessage: `Request failed: ${error.message}`,
+          failure: {
+            kind: 'network',
+          },
         })
         return
       }
@@ -719,11 +749,11 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       const isDelivered = isExpected && this.#deliver(received)
       this.#releaseController(trackedID, controller)
       if (!isDelivered || (trackedID != null && !isReply)) {
-        this.#failRequest(
-          trackedID,
-          INTERNAL_ERROR_CODE,
-          received === undefined ? 'Invalid JSON in response' : INVALID_MESSAGE,
-        )
+        this.#failRequest({
+          requestID: trackedID,
+          code: INTERNAL_ERROR_CODE,
+          errorMessage: received === undefined ? 'Invalid JSON in response' : INVALID_MESSAGE,
+        })
       }
     } else if (contentType.includes('text/event-stream')) {
       void this.#handleSSEResponse(response, trackedID)
@@ -742,7 +772,11 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       this.#releaseController(trackedID, controller)
       if (trackedID != null && response.status !== 202) {
         void response.body?.cancel().catch(() => {})
-        this.#failRequest(trackedID, INTERNAL_ERROR_CODE, 'No message in response')
+        this.#failRequest({
+          requestID: trackedID,
+          code: INTERNAL_ERROR_CODE,
+          errorMessage: 'No message in response',
+        })
       }
     }
 
@@ -821,7 +855,11 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
       error ? { requestID: trackedID, error } : { requestID: trackedID },
     )
     if (invalidSeen) {
-      this.#failRequest(trackedID, INTERNAL_ERROR_CODE, INVALID_MESSAGE)
+      this.#failRequest({
+        requestID: trackedID,
+        code: INTERNAL_ERROR_CODE,
+        errorMessage: INVALID_MESSAGE,
+      })
     }
   }
 
@@ -858,7 +896,11 @@ export class HTTPTransport extends Transport<ServerMessage, ClientMessage> {
             invalidSeen = true
           }
           if (!this.#deliver(message) && isReply) {
-            this.#failRequest(trackedID, INTERNAL_ERROR_CODE, INVALID_MESSAGE)
+            this.#failRequest({
+              requestID: trackedID,
+              code: INTERNAL_ERROR_CODE,
+              errorMessage: INVALID_MESSAGE,
+            })
           }
         }
       }

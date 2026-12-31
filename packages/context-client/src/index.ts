@@ -5,13 +5,16 @@ export type {
   ClientEvents,
   ClientTasks,
   ListenContribution,
+  ListPagedParams,
   PagedResult,
+  RequireClientExtensionParams,
 } from './client.js'
 export { ContextClient, DEFAULT_LIST_MAX_PAGES } from './client.js'
 export {
   type ClientTracing,
   createExchangeTracer,
   type ExchangeSpan,
+  type StartIncomingParams,
   type TerminationReason,
   type TraceParentFrom,
 } from './client-tracing.js'
@@ -76,6 +79,7 @@ export {
 export {
   AGENT_COUNT_BUCKETS,
   AGENT_DURATION_BUCKETS,
+  type EndSpanErrorParams,
   endSpanError,
   errorTypeOf,
   GEN_AI_DURATION_BUCKETS,
@@ -87,7 +91,12 @@ export {
   TOKEN_BUCKETS,
   WORKFLOW_DURATION_BUCKETS,
 } from './semconv.js'
-export { type OpenedStream, type OpenStreamOptions, openStream } from './stream.js'
+export {
+  type OpenedStream,
+  type OpenStreamOptions,
+  type OpenStreamParams,
+  openStream,
+} from './stream.js'
 export {
   type ListenHandle,
   type ListenHandlers,

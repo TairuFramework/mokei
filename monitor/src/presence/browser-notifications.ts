@@ -6,12 +6,19 @@ export async function requestNotificationPermission(): Promise<void> {
   if (typeof Notification !== 'undefined') await Notification.requestPermission()
 }
 
-export function showBrowserNotification(
-  itemID: string,
-  title: string,
-  message: string,
-  open: () => void,
-): Notification | undefined {
+export type ShowBrowserNotificationParams = {
+  itemID: string
+  title: string
+  message: string
+  open: () => void
+}
+
+export function showBrowserNotification({
+  itemID,
+  title,
+  message,
+  open,
+}: ShowBrowserNotificationParams): Notification | undefined {
   if (!canNotify()) return
   try {
     const notification = new Notification(title, { body: message, tag: itemID })

@@ -101,7 +101,7 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
   ) {
     return tracing.withRun(runID, () => {
       return queue.run(runID, async () => {
-        const result = await transition(store, runID, compute)
+        const result = await transition({ store, runID, compute })
         if (result.stateChanged) emit('run:state', runSnapshot(result.record))
         terminal(result.record)
         return result.record
@@ -139,21 +139,25 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
                 (request) => request.method !== 'elicitation/create',
               )?.method
             : undefined
-        const result = await transition(store, runID, (current) => {
-          if (timestamp < (lastApplied.get(runID) ?? Number.NEGATIVE_INFINITY)) return undefined
-          accepted = true
-          const mapped =
-            unsupported === undefined
-              ? mapTaskSnapshot(task)
-              : {
-                  state: 'failed' as const,
-                  error: { type: 'UnsupportedInput', message: unsupported },
-                }
-          return mapped.state === current.state &&
-            equalValue(mapped.result, current.result) &&
-            equalValue(mapped.error, current.error)
-            ? undefined
-            : mapped
+        const result = await transition({
+          store,
+          runID,
+          compute: (current) => {
+            if (timestamp < (lastApplied.get(runID) ?? Number.NEGATIVE_INFINITY)) return undefined
+            accepted = true
+            const mapped =
+              unsupported === undefined
+                ? mapTaskSnapshot(task)
+                : {
+                    state: 'failed' as const,
+                    error: { type: 'UnsupportedInput', message: unsupported },
+                  }
+            return mapped.state === current.state &&
+              equalValue(mapped.result, current.result) &&
+              equalValue(mapped.error, current.error)
+              ? undefined
+              : mapped
+          },
         })
         if (accepted) lastApplied.set(runID, timestamp)
         if (result.stateChanged) emit('run:state', runSnapshot(result.record))
@@ -217,8 +221,12 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
     return tracing.withRun(runID, () => {
       return queue.run(runID, async () => {
         if (approvalID !== undefined) inbox.requireOpen(approvalID)
-        const claimed = await transition(store, runID, (record) => {
-          return record.state === 'awaiting_approval' ? { state: 'working' } : undefined
+        const claimed = await transition({
+          store,
+          runID,
+          compute: (record) => {
+            return record.state === 'awaiting_approval' ? { state: 'working' } : undefined
+          },
         })
         if (!claimed.changed && approvalID !== undefined)
           throw new InboxItemNotFoundError({ itemID: approvalID })
@@ -237,10 +245,14 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
     await tracing.withRun(runID, () => {
       return queue.run(runID, async () => {
         inbox.requireOpen(id)
-        const result = await transition(store, runID, () => {
-          return outcome === 'declined'
-            ? { state: 'denied', error: { type: 'FlowDenied', message: reason ?? 'Flow denied' } }
-            : { state: 'cancelled' }
+        const result = await transition({
+          store,
+          runID,
+          compute: () => {
+            return outcome === 'declined'
+              ? { state: 'denied', error: { type: 'FlowDenied', message: reason ?? 'Flow denied' } }
+              : { state: 'cancelled' }
+          },
         })
         if (!result.changed) throw new InboxItemNotFoundError({ itemID: id })
         if (result.stateChanged) emit('run:state', runSnapshot(result.record))
@@ -299,12 +311,16 @@ export async function createFlowHost(params: FlowHostParams): Promise<FlowHost> 
   }
   function requestCancel(runID: string): Promise<RunRecord> {
     return queue.run(runID, async () => {
-      const result = await transition(store, runID, (current) => {
-        if (current.state === 'awaiting_approval' || unlinked.has(runID)) {
-          return { state: 'cancelled' }
-        }
-        if (current.taskID === undefined) return { cancelRequested: true }
-        return undefined
+      const result = await transition({
+        store,
+        runID,
+        compute: (current) => {
+          if (current.state === 'awaiting_approval' || unlinked.has(runID)) {
+            return { state: 'cancelled' }
+          }
+          if (current.taskID === undefined) return { cancelRequested: true }
+          return undefined
+        },
       })
       if (result.stateChanged) {
         emit('run:state', runSnapshot(result.record))

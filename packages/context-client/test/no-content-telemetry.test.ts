@@ -47,7 +47,7 @@ describe("payloads: 'never'", () => {
 
   test('endSpanError drops the message', () => {
     const span = trace.getTracer('test').startSpan('s')
-    endSpanError(span, 'boom', SECRET, 'never')
+    endSpanError({ span, errorType: 'boom', message: SECRET, capture: 'never' })
     const [finished] = exporter.getFinishedSpans()
     expect(finished?.status.message).toBeFalsy()
     expect(finished?.attributes['error.type']).toBe('boom')

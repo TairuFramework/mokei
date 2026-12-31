@@ -203,7 +203,7 @@ export function createDesktopTools(options: DesktopToolsOptions): DesktopTools {
           sound: sound as boolean | undefined,
         }
         const { availability, selection } = detect()
-        const chosen = notifyBackendFor(request, undefined, selection, availability)
+        const chosen = notifyBackendFor({ request, selection, availability })
         if (!chosen.ok) {
           return errorResult(chosen.reason)
         }

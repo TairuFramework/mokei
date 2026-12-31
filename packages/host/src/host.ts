@@ -52,7 +52,11 @@ import {
   type ReconnectOptions,
   resolveReconnectOptions,
 } from './reconnect.js'
-import { ContextSubscriptions, type ResourceSubscriptions } from './subscriptions.js'
+import {
+  ContextSubscriptions,
+  type OwnsContextParams,
+  type ResourceSubscriptions,
+} from './subscriptions.js'
 import {
   type ContextTool,
   getContextToolID,
@@ -98,6 +102,37 @@ type RegisterParams = {
   reconnect?: { options: ReconnectOptions; factory: ContextFactory }
 }
 
+type CreateControllerParams = {
+  key: string
+  registration: HostedContext
+  state: RegistrationState
+  reconnect: { options: ReconnectOptions; factory: ContextFactory }
+}
+
+type WireContextSubscriptionsParams = {
+  key: string
+  client: ContextClient
+  transport?: ContextTransport
+  httpTransport?: HTTPTransport
+  url?: string
+  reconnect?: { link?: SpanContext; attempt: number }
+}
+
+type CurrentToolsAfterReconnectParams = {
+  key: string
+  registration: HostedContext
+  controller: ReconnectController | undefined
+  options: { signal?: AbortSignal; timeout?: number }
+}
+
+type GatedParams<R> = {
+  key: string
+  registration: HostedContext
+  controller: ReconnectController
+  options: { signal?: AbortSignal; timeout?: number }
+  request: { send: GatedSend<R>; toolName?: string }
+}
+
 function isSessionExpiry(error: unknown): boolean {
   return (
     error instanceof SessionExpiredError || transportFailureOf(error)?.kind === 'session-expired'
@@ -119,9 +154,7 @@ export class ContextHost extends Disposer {
   #elicitOverride: { handler: HostElicitOverride } | undefined
   #subscriptions = new ContextSubscriptions({
     isRegistered: (key, registration) => this.#contexts[key] === registration,
-    owns: (key, registration, client, generation) => {
-      return this.#owns(key, registration, client, generation)
-    },
+    owns: (params) => this.#owns(params),
     stateOf: (registration) => this.#stateOf(registration),
     onLost: (event) => {
       this.#events.fire('resource:subscription-lost', event)
@@ -246,25 +279,30 @@ export class ContextHost extends Disposer {
       httpTransport: params.httpTransport,
     }
     if (params.reconnect != null) {
-      state.controller = this.#createController(key, context, state, params.reconnect)
+      state.controller = this.#createController({
+        key,
+        registration: context,
+        state,
+        reconnect: params.reconnect,
+      })
     }
     this.#contexts[key] = context
     this.#registrations.set(context, state)
-    state.spanContext = this.#wireContextSubscriptions(
+    state.spanContext = this.#wireContextSubscriptions({
       key,
-      context.client,
-      params.transport,
-      params.httpTransport,
-      params.url,
-    )
+      client: context.client,
+      transport: params.transport,
+      httpTransport: params.httpTransport,
+      url: params.url,
+    })
   }
 
-  #createController(
-    key: string,
-    registration: HostedContext,
-    state: RegistrationState,
-    reconnect: { options: ReconnectOptions; factory: ContextFactory },
-  ): ReconnectController {
+  #createController({
+    key,
+    registration,
+    state,
+    reconnect,
+  }: CreateControllerParams): ReconnectController {
     let lostSpanContext: SpanContext | undefined
     return new ReconnectController({
       key,
@@ -283,7 +321,7 @@ export class ContextHost extends Disposer {
           }
           void registration.disposer.dispose().catch(() => {})
         },
-        commit: (parts, tools, generation, attempt) => {
+        commit: ({ parts, tools, generation, attempt }) => {
           if (this.#contexts[key] !== registration) {
             return null
           }
@@ -294,16 +332,22 @@ export class ContextHost extends Disposer {
           registration.tools = merged
           state.httpTransport = parts.transport
           parts.transport?.setInteractive(true)
-          state.spanContext = this.#wireContextSubscriptions(
+          state.spanContext = this.#wireContextSubscriptions({
             key,
-            parts.client,
-            state.transport,
-            parts.transport,
-            state.url,
-            { link: lostSpanContext, attempt },
-          )
+            client: parts.client,
+            transport: state.transport,
+            httpTransport: parts.transport,
+            url: state.url,
+            reconnect: { link: lostSpanContext, attempt },
+          })
           lostSpanContext = undefined
-          this.#subscriptions.restore(key, registration, state, parts.client, generation)
+          this.#subscriptions.restore({
+            key,
+            registration,
+            state,
+            client: parts.client,
+            generation,
+          })
           return { toolsChanged }
         },
         fail: (error) => {
@@ -336,12 +380,7 @@ export class ContextHost extends Disposer {
     return this.#registrations.get(registration)?.controller?.generation
   }
 
-  #owns(
-    key: string,
-    registration: HostedContext,
-    client: ContextClient,
-    generation: number | undefined,
-  ): boolean {
+  #owns({ key, registration, client, generation }: OwnsContextParams): boolean {
     return (
       this.#contexts[key] === registration &&
       registration.client === client &&
@@ -597,14 +636,14 @@ export class ContextHost extends Disposer {
     return context.client
   }
 
-  #wireContextSubscriptions(
-    key: string,
-    client: ContextClient,
-    transport: ContextTransport = 'direct',
-    httpTransport?: HTTPTransport,
-    url?: string,
-    reconnect?: { link?: SpanContext; attempt: number },
-  ): SpanContext {
+  #wireContextSubscriptions({
+    key,
+    client,
+    transport = 'direct',
+    httpTransport,
+    url,
+    reconnect,
+  }: WireContextSubscriptionsParams): SpanContext {
     const span = startContextSpan({
       key,
       client,
@@ -672,7 +711,7 @@ export class ContextHost extends Disposer {
         await client.listResources()
       }
     } catch {}
-    if (!this.#owns(key, registration, client, generation)) {
+    if (!this.#owns({ key, registration, client, generation })) {
       return
     }
     this.#events.fire(`${kind}:changed`, { key })
@@ -686,7 +725,7 @@ export class ContextHost extends Disposer {
     const client = registration.client
     const generation = this.#generationOf(registration)
     const { tools } = await client.listTools()
-    if (!this.#owns(key, registration, client, generation)) {
+    if (!this.#owns({ key, registration, client, generation })) {
       return
     }
     registration.tools = mergeContextTools(key, registration.tools, tools)
@@ -697,7 +736,12 @@ export class ContextHost extends Disposer {
     const registration = this.getContext(key)
     const controller = this.#registrations.get(registration)?.controller
     if (controller?.armed && controller.state === 'reconnecting') {
-      return await this.#currentToolsAfterReconnect(key, registration, controller, listOptions)
+      return await this.#currentToolsAfterReconnect({
+        key,
+        registration,
+        controller,
+        options: listOptions,
+      })
     }
     const client = registration.client
     const generation = controller?.generation
@@ -710,7 +754,12 @@ export class ContextHost extends Disposer {
         throw new Error(`Context ${key} was removed during setup`, { cause: err })
       }
       if (superseded()) {
-        return await this.#currentToolsAfterReconnect(key, registration, controller, listOptions)
+        return await this.#currentToolsAfterReconnect({
+          key,
+          registration,
+          controller,
+          options: listOptions,
+        })
       }
       throw err
     }
@@ -718,7 +767,12 @@ export class ContextHost extends Disposer {
       throw new Error(`Context ${key} was removed during setup`)
     }
     if (registration.client !== client || superseded()) {
-      return await this.#currentToolsAfterReconnect(key, registration, controller, listOptions)
+      return await this.#currentToolsAfterReconnect({
+        key,
+        registration,
+        controller,
+        options: listOptions,
+      })
     }
     const enabledTools = typeof enableTools === 'function' ? await enableTools(tools) : enableTools
     const contextTools = tools.map((tool: Tool) => {
@@ -730,19 +784,24 @@ export class ContextHost extends Disposer {
       throw new Error(`Context ${key} was removed during setup`)
     }
     if (registration.client !== client || superseded()) {
-      return await this.#currentToolsAfterReconnect(key, registration, controller, listOptions)
+      return await this.#currentToolsAfterReconnect({
+        key,
+        registration,
+        controller,
+        options: listOptions,
+      })
     }
     registration.tools = contextTools
     controller?.arm()
     return contextTools
   }
 
-  async #currentToolsAfterReconnect(
-    key: string,
-    registration: HostedContext,
-    controller: ReconnectController | undefined,
-    options: { signal?: AbortSignal; timeout?: number },
-  ): Promise<Array<ContextTool>> {
+  async #currentToolsAfterReconnect({
+    key,
+    registration,
+    controller,
+    options,
+  }: CurrentToolsAfterReconnectParams): Promise<Array<ContextTool>> {
     if (controller != null && controller.state === 'reconnecting') {
       const budget = Math.min(controller.gateTimeoutMs, options.timeout ?? Number.POSITIVE_INFINITY)
       try {
@@ -777,12 +836,12 @@ export class ContextHost extends Disposer {
 
   subscribeResource(params: ContextResourceSubscriptionParams): Promise<void> {
     const { key, uri, signal } = params
-    return this.#subscriptions.subscribe(key, this.getContext(key), uri, signal)
+    return this.#subscriptions.subscribe({ key, registration: this.getContext(key), uri, signal })
   }
 
   unsubscribeResource(params: ContextResourceSubscriptionParams): Promise<void> {
     const { key, uri, signal } = params
-    return this.#subscriptions.unsubscribe(key, this.getContext(key), uri, signal)
+    return this.#subscriptions.unsubscribe({ key, registration: this.getContext(key), uri, signal })
   }
 
   getPrompt<T extends ContextTypes = UnknownContextTypes>(
@@ -800,8 +859,12 @@ export class ContextHost extends Disposer {
     if (controller == null) {
       return send(registration.client, promptParams.timeout)
     }
-    return this.#gated(key, registration as unknown as HostedContext, controller, promptParams, {
-      send: send as unknown as GatedSend<GetPromptResult>,
+    return this.#gated({
+      key,
+      registration: registration as unknown as HostedContext,
+      controller,
+      options: promptParams,
+      request: { send: send as unknown as GatedSend<GetPromptResult> },
     })
   }
 
@@ -820,19 +883,19 @@ export class ContextHost extends Disposer {
     if (controller == null) {
       return send(registration.client, toolParams.timeout)
     }
-    return this.#gated(key, registration as unknown as HostedContext, controller, toolParams, {
-      send: send as unknown as GatedSend<CallToolResult>,
-      toolName: toolParams.name as string,
+    return this.#gated({
+      key,
+      registration: registration as unknown as HostedContext,
+      controller,
+      options: toolParams,
+      request: {
+        send: send as unknown as GatedSend<CallToolResult>,
+        toolName: toolParams.name as string,
+      },
     })
   }
 
-  #gated<R>(
-    key: string,
-    registration: HostedContext,
-    controller: ReconnectController,
-    options: { signal?: AbortSignal; timeout?: number },
-    request: { send: GatedSend<R>; toolName?: string },
-  ): Promise<R> {
+  #gated<R>({ key, registration, controller, options, request }: GatedParams<R>): Promise<R> {
     return runGated({
       key,
       registration,
@@ -909,7 +972,7 @@ export class ContextHost extends Disposer {
     try {
       const result = await localTool.execute({ input: args, meta: _meta ?? {}, signal })
       if (result.isError === true) {
-        endSpanError(span, 'tool_error')
+        endSpanError({ span, errorType: 'tool_error' })
       } else {
         if (recording) setContent('gen_ai.tool.call.result', result)
         span.end()
@@ -917,7 +980,7 @@ export class ContextHost extends Disposer {
       return result
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error)
-      endSpanError(span, errorTypeOf(error), errorMessage, capture)
+      endSpanError({ span, errorType: errorTypeOf(error), message: errorMessage, capture })
       return {
         content: [{ type: 'text' as const, text: errorMessage }],
         isError: true,

@@ -5,6 +5,14 @@ import type { MonitorPresence, MonitorTabState } from './monitor-presence.js'
 import { PRESENCE_REPLY_TIMEOUT_MS } from './monitor-presence.js'
 import type { InboxSurface, SurfaceDelivery } from './surfaces.js'
 
+type RequestParams = {
+  type: 'notify' | 'prompt'
+  tab: MonitorTabState
+  item: InboxItem
+  attemptID: string
+  signal: AbortSignal
+}
+
 export function createMonitorSurface(
   presence: MonitorPresence,
   params: { randomID?: () => string; now?: () => number } = {},
@@ -50,13 +58,13 @@ export function createMonitorSurface(
     return { close, closed }
   }
 
-  async function request(
-    type: 'notify' | 'prompt',
-    tab: MonitorTabState,
-    item: InboxItem,
-    attemptID: string,
-    signal: AbortSignal,
-  ): Promise<SurfaceDelivery | null> {
+  async function request({
+    type,
+    tab,
+    item,
+    attemptID,
+    signal,
+  }: RequestParams): Promise<SurfaceDelivery | null> {
     if (signal.aborted) return null
     const fields = { attemptID, deadline: now() + PRESENCE_REPLY_TIMEOUT_MS, itemID: item.id }
     const shown = await presence.request(
@@ -83,7 +91,7 @@ export function createMonitorSurface(
       if (tab == null) return null
       const attemptID = randomID()
       if (!(await verify(tab, attemptID, signal))) return null
-      return request('notify', tab, item, attemptID, signal)
+      return request({ type: 'notify', tab, item, attemptID, signal })
     },
     async prompt(item, { signal }) {
       if (signal.aborted) return null
@@ -101,11 +109,11 @@ export function createMonitorSurface(
       verification.abort()
       if (signal.aborted) return null
       if (attended != null) {
-        return request('prompt', attended, item, attemptID, signal)
+        return request({ type: 'prompt', tab: attended, item, attemptID, signal })
       }
       const tab = latestNotificationTab(presence.tabs().filter((tab) => !tried.has(tab.key)))
       if (tab == null || !(await verify(tab, attemptID, signal))) return null
-      return request('prompt', tab, item, attemptID, signal)
+      return request({ type: 'prompt', tab, item, attemptID, signal })
     },
   }
 }

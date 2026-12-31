@@ -87,6 +87,15 @@ type TabRecord = {
   listeners: Set<() => void>
 }
 
+type WaitForReplyParams = {
+  tab: TabRecord
+  pending: Map<string, (value: boolean) => void>
+  key: string
+  message: MonitorPresenceReceive
+  signal: AbortSignal
+  onTimeout?: () => void
+}
+
 export function createMonitorPresence(
   params: { now?: () => number; randomID?: () => string } = {},
 ): MonitorPresence {
@@ -106,14 +115,14 @@ export function createMonitorPresence(
     if (close) tab.channel.close()
   }
 
-  function waitForReply(
-    tab: TabRecord,
-    pending: Map<string, (value: boolean) => void>,
-    key: string,
-    message: MonitorPresenceReceive,
-    signal: AbortSignal,
-    onTimeout?: () => void,
-  ): Promise<boolean> {
+  function waitForReply({
+    tab,
+    pending,
+    key,
+    message,
+    signal,
+    onTimeout,
+  }: WaitForReplyParams): Promise<boolean> {
     if (signal.aborted) return Promise.resolve(false)
     return new Promise<boolean>((resolve) => {
       const finish = (value: boolean) => {
@@ -141,9 +150,16 @@ export function createMonitorPresence(
     const tab = tabs.get(tabKey)
     if (tab == null) return Promise.resolve(false)
     const nonce = randomID()
-    return waitForReply(tab, tab.pings, nonce, { type: 'ping', nonce }, signal, () => {
-      tab.state.visible = false
-      tab.state.canNotify = false
+    return waitForReply({
+      tab,
+      pending: tab.pings,
+      key: nonce,
+      message: { type: 'ping', nonce },
+      signal,
+      onTimeout: () => {
+        tab.state.visible = false
+        tab.state.canNotify = false
+      },
     })
   }
 
@@ -219,7 +235,7 @@ export function createMonitorPresence(
       const tab = tabs.get(tabKey)
       return tab == null
         ? Promise.resolve(false)
-        : waitForReply(tab, tab.attempts, message.attemptID, message, signal)
+        : waitForReply({ tab, pending: tab.attempts, key: message.attemptID, message, signal })
     },
     withdraw(tabKey, attemptID) {
       tabs.get(tabKey)?.channel.send({ type: 'withdraw', attemptID })

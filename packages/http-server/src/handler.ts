@@ -237,6 +237,13 @@ const DEFAULT_LOCALHOST_ORIGINS = [
   'https://[::1]',
 ]
 
+type HandleListenParams = {
+  request: Request
+  body: Record<string, unknown>
+  requestID: string | number | null
+  auth?: AuthInfo
+}
+
 export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
   const {
     createServer,
@@ -495,7 +502,7 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
       if (requestID != null && listenTeardowns.size >= maxSubscriptionExchanges) {
         return tooManySubscriptionExchanges()
       }
-      return await handleListen(request, body, requestID, auth)
+      return await handleListen({ request, body, requestID, auth })
     }
 
     if (requestID != null && statelessTeardowns.size >= maxStatelessExchanges) {
@@ -547,12 +554,12 @@ export function createHTTPHandler(params: HTTPHandlerParams): HTTPHandler {
     })
   }
 
-  async function handleListen(
-    request: Request,
-    body: Record<string, unknown>,
-    requestID: string | number | null,
-    auth?: AuthInfo,
-  ): Promise<Response> {
+  async function handleListen({
+    request,
+    body,
+    requestID,
+    auth,
+  }: HandleListenParams): Promise<Response> {
     const suppliedHub = subscriptionHub as SubscriptionHub
     const hub: SubscriptionHub = {
       acceptTaskIDs: (taskIDs, auth) => suppliedHub.acceptTaskIDs(taskIDs, auth),

@@ -121,7 +121,7 @@ export function startContextSpan(params: StartContextSpanParams): ContextSpan {
       })
     if (httpTransport?.sessionID != null)
       span.setAttribute('mcp.session.id', httpTransport.sessionID)
-    if (reason === 'lost') endSpanError(span, 'context.lost')
+    if (reason === 'lost') endSpanError({ span, errorType: 'context.lost' })
     else span.end()
   }
   const onInitialized = ({ serverInfo }: InitializeResult): void => {

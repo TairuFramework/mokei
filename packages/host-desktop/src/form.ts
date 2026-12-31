@@ -42,13 +42,15 @@ function defaultFor(field: ElicitFormField): string | undefined {
   return String(value)
 }
 
-function planField(
-  field: ElicitFormField,
-  schema: PrimitiveSchemaDefinition,
-  intro: Array<string>,
-  appName: string,
-  validator: ElicitValidator,
-): FieldPlan {
+type PlanFieldParams = {
+  field: ElicitFormField
+  schema: PrimitiveSchemaDefinition
+  intro: Array<string>
+  appName: string
+  validator: ElicitValidator
+}
+
+function planField({ field, schema, intro, appName, validator }: PlanFieldParams): FieldPlan {
   const { name, required } = field
   const text = [...intro, field.title ?? name, field.description].filter(isNonEmpty).join('\n')
   const kind = field.kind === 'boolean' ? 'confirm' : field.kind === 'choice' ? 'choice' : 'text'
@@ -117,7 +119,7 @@ export function planForm(
         reason: `property "${name}" cannot be validated: ${elicitMessageOf(error)}`,
       }
     }
-    fields.push(planField(field, schema, intro, options.appName, validator))
+    fields.push(planField({ field, schema, intro, appName: options.appName, validator }))
   }
   return { ok: true, fields }
 }

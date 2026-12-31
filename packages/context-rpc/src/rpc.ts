@@ -120,6 +120,19 @@ export type RPCParams<T extends RPCTypes> = {
   validateMessageIn: Validator<T['MessageIn']>
 }
 
+type StartExchangeParams = {
+  id: RequestID
+  controller: ExchangeController
+  method: string
+  params: unknown
+}
+
+export type RegisterStreamExchangeParams = {
+  method: string
+  params: unknown
+  handlers?: StreamHandlers
+} & RequestOptions
+
 export class ContextRPC<T extends RPCTypes> extends Disposer {
   #closed = false
   #disposing = false
@@ -521,12 +534,7 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
     await this._write({ jsonrpc: '2.0', method: `notifications/${event}`, params })
   }
 
-  #startExchange(
-    id: RequestID,
-    controller: ExchangeController,
-    method: string,
-    params: unknown,
-  ): Promise<unknown> {
+  #startExchange({ id, controller, method, params }: StartExchangeParams): Promise<unknown> {
     controller.signal.addEventListener('abort', () => {
       if (!this.#exchanges.has(id)) {
         return
@@ -592,23 +600,24 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
       this.#linkSignal(controller, options.signal)
     }
 
-    return this.#startExchange(id, controller, method as string, params) as Promise<
+    return this.#startExchange({ id, controller, method: method as string, params }) as Promise<
       T['SendRequests'][Method]['Result']
     >
   }
 
   /** @internal */
-  _registerStreamExchange(
-    method: string,
-    params: unknown,
-    handlers?: StreamHandlers,
-    options?: RequestOptions,
-  ): Promise<unknown> {
-    if (options?.signal?.aborted) {
-      return Promise.reject(options.signal.reason as Error)
+  _registerStreamExchange({
+    method,
+    params,
+    handlers,
+    signal,
+    onRequestID,
+  }: RegisterStreamExchangeParams): Promise<unknown> {
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason as Error)
     }
     const id = this._getNextRequestID()
-    options?.onRequestID?.(id)
+    onRequestID?.(id)
     const controller = Object.assign(new AbortController(), defer())
     this.#exchanges.registerStream(id, controller, {
       ...handlers,
@@ -617,9 +626,9 @@ export class ContextRPC<T extends RPCTypes> extends Disposer {
         handlers?.onSettle?.(settle)
       },
     })
-    if (options?.signal != null) {
-      this.#linkSignal(controller, options.signal)
+    if (signal != null) {
+      this.#linkSignal(controller, signal)
     }
-    return this.#startExchange(id, controller, method, params)
+    return this.#startExchange({ id, controller, method, params })
   }
 }

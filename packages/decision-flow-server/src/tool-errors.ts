@@ -9,11 +9,18 @@ export type ToolErrorCode =
   | 'tool_task_failed'
   | 'tool_task_cancelled'
 
+export type ToolNodeErrorParams = {
+  code: ToolErrorCode
+  message: string
+  retryable?: boolean
+  cause?: unknown
+}
+
 export class ToolNodeError extends Error {
   #code: ToolErrorCode
   #retryable: boolean
 
-  constructor(code: ToolErrorCode, message: string, retryable = false, cause?: unknown) {
+  constructor({ code, message, retryable = false, cause }: ToolNodeErrorParams) {
     super(message, { cause })
     this.name = 'ToolNodeError'
     this.#code = code

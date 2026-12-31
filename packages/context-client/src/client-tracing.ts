@@ -37,19 +37,45 @@ export type ExchangeSpan = {
   failRPC(error: { code: number; message?: string }): void
 }
 
+export type StartIncomingParams = {
+  method: string
+  params: unknown
+  id: RequestID
+  meta?: Record<string, unknown>
+}
+
+type StartParams = {
+  method: string
+  params: unknown
+  direction: 'client' | 'server'
+  parent: Context
+  links: Array<Link>
+  id?: RequestID
+  contextTraceID?: string
+  traceAttributes?: Record<string, string>
+  round?: number
+}
+
+type FinishParams = {
+  errorType?: string
+  message?: string
+  statusCode?: string
+  inputRequired?: boolean
+}
+
 export function createExchangeTracer(getBinding: () => ClientTracing | undefined) {
   const open = new Set<ExchangeSpan>()
-  function start(
-    method: string,
-    params: unknown,
-    direction: 'client' | 'server',
-    parent: Context,
-    links: Array<Link>,
-    id?: RequestID,
-    contextTraceID?: string,
-    traceAttributes?: Record<string, string>,
-    round?: number,
-  ): ExchangeSpan {
+  function start({
+    method,
+    params,
+    direction,
+    parent,
+    links,
+    id,
+    contextTraceID,
+    traceAttributes,
+    round,
+  }: StartParams): ExchangeSpan {
     const binding = getBinding()
     const span = getMokeiTracer('context-client').startSpan(
       requestSpanName(method, params),
@@ -79,12 +105,7 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
     )
     let settled = false
     const startedAt = performance.now()
-    function finish(
-      errorType?: string,
-      message?: string,
-      statusCode?: string,
-      inputRequired = false,
-    ) {
+    function finish({ errorType, message, statusCode, inputRequired = false }: FinishParams) {
       settled = true
       open.delete(exchange)
       if (mcpMetricsEnabled())
@@ -113,7 +134,13 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
         }),
       )
       if (errorType === undefined) span.end()
-      else endSpanError(span, errorType, message, resolveContentCapture(binding?.payloads))
+      else
+        endSpanError({
+          span,
+          errorType,
+          message,
+          capture: resolveContentCapture(binding?.payloads),
+        })
     }
     const exchange: ExchangeSpan = {
       span,
@@ -138,15 +165,13 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
           )
         }
         const outcome = responseOutcome({ result }, direction)
-        finish(
-          outcome.error ? outcome.errorType : undefined,
-          undefined,
-          undefined,
-          isInputRequiredResult(result),
-        )
+        finish({
+          errorType: outcome.error ? outcome.errorType : undefined,
+          inputRequired: isInputRequiredResult(result),
+        })
       },
       fail(errorType, message) {
-        if (!settled) finish(errorType, message)
+        if (!settled) finish({ errorType, message })
       },
       failRPC(error) {
         if (settled) return
@@ -155,8 +180,13 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
           direction,
           resolveContentCapture(binding?.payloads),
         )
-        if (outcome.error) finish(outcome.errorType, outcome.message, outcome.statusCode)
-        else finish(undefined, undefined, outcome.statusCode)
+        if (outcome.error)
+          finish({
+            errorType: outcome.errorType,
+            message: outcome.message,
+            statusCode: outcome.statusCode,
+          })
+        else finish({ statusCode: outcome.statusCode })
       },
     }
     open.add(exchange)
@@ -188,17 +218,16 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
           contextTraceID = bound.traceId
         }
       }
-      return start(
+      return start({
         method,
         params,
-        'client',
+        direction: 'client',
         parent,
         links,
-        undefined,
         contextTraceID,
-        options?.traceAttributes,
-        options?.round,
-      )
+        traceAttributes: options?.traceAttributes,
+        round: options?.round,
+      })
     },
     recordLocalFailure(params: {
       method: string
@@ -229,42 +258,37 @@ export function createExchangeTracer(getBinding: () => ClientTracing | undefined
         },
         context.active(),
       )
-      endSpanError(
+      endSpanError({
         span,
-        params.errorType ?? errorTypeOf(params.error),
-        params.error instanceof Error ? params.error.message : String(params.error),
-        resolveContentCapture(getBinding()?.payloads),
-      )
+        errorType: params.errorType ?? errorTypeOf(params.error),
+        message: params.error instanceof Error ? params.error.message : String(params.error),
+        capture: resolveContentCapture(getBinding()?.payloads),
+      })
     },
-    startIncoming(
-      method: string,
-      params: unknown,
-      id: RequestID,
-      meta?: Record<string, unknown>,
-    ): ExchangeSpan {
+    startIncoming({ method, params, id, meta }: StartIncomingParams): ExchangeSpan {
       const binding = getBinding()
       const bound = binding?.contextSpan
       const contextParent = bound === undefined ? ROOT_CONTEXT : trace.setSpan(ROOT_CONTEXT, bound)
       const remote = meta === undefined ? undefined : extractW3CTraceContext(meta)
       const remoteContext = remote === undefined ? undefined : trace.getSpanContext(remote)
       if (binding?.parentFrom === 'meta' && remote !== undefined && remoteContext !== undefined) {
-        return start(
+        return start({
           method,
           params,
-          'server',
-          remote,
-          bound === undefined ? [] : [{ context: bound.spanContext() }],
+          direction: 'server',
+          parent: remote,
+          links: bound === undefined ? [] : [{ context: bound.spanContext() }],
           id,
-        )
+        })
       }
-      return start(
+      return start({
         method,
         params,
-        'server',
-        contextParent,
-        remoteContext === undefined ? [] : [{ context: remoteContext }],
+        direction: 'server',
+        parent: contextParent,
+        links: remoteContext === undefined ? [] : [{ context: remoteContext }],
         id,
-      )
+      })
     },
     settleAll(reason: TerminationReason): void {
       for (const exchange of open) exchange.fail(`context.${reason}`)
