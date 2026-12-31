@@ -68,6 +68,22 @@ type AgentRunState<T extends ProviderTypes> = {
   activeTool?: AgentToolState
 }
 
+type StreamToolApprovalParams<T extends ProviderTypes> = {
+  toolCall: FunctionToolCall<unknown>
+  strategy: ToolApprovalStrategy
+  context: ToolApprovalContext
+  emitEvent: (event: AgentEvent<T>) => AgentEvent<T>
+  signal: AbortSignal
+}
+
+type ExecuteAgentToolCallParams<T extends ProviderTypes> = {
+  toolCall: FunctionToolCall<unknown>
+  emitEvent: (event: AgentEvent<T>) => AgentEvent<T>
+  run: AgentRunState<T>
+  traceAttributes: Record<string, string>
+  meta?: Record<string, JSONValue>
+}
+
 export type AgentSessionEvents<T extends ProviderTypes = ProviderTypes> = {
   event: AgentEvent<T>
 }
@@ -530,13 +546,13 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
         const toolMessages: Array<ClientToolMessage> = []
 
         for (const toolCall of toolCalls) {
-          const approval = this.#streamToolApproval(
+          const approval = this.#streamToolApproval({
             toolCall,
-            toolApproval,
-            { iteration, history: eventHistory, tool: this.#findTool(toolCall.name) },
+            strategy: toolApproval,
+            context: { iteration, history: eventHistory, tool: this.#findTool(toolCall.name) },
             emitEvent,
-            combinedSignal,
-          )
+            signal: combinedSignal,
+          })
           let approvalStep = await approval.next()
           while (!approvalStep.done) {
             yield approvalStep.value
@@ -588,7 +604,13 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
             executedToolCalls++
             const execution = context
               .with(agentContext, () => {
-                return this.#executeToolCall(toolCall, emitEvent, run, toolTraceAttributes, meta)
+                return this.#executeToolCall({
+                  toolCall,
+                  emitEvent,
+                  run,
+                  traceAttributes: toolTraceAttributes,
+                  meta,
+                })
               })
               .finally(() => {
                 settled = true
@@ -698,7 +720,12 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
       if (errorType === undefined) {
         agentSpan.end()
       } else {
-        endSpanError(agentSpan, errorType, outcome?.message, session.payloadCapture)
+        endSpanError({
+          span: agentSpan,
+          errorType,
+          message: outcome?.message,
+          capture: session.payloadCapture,
+        })
       }
       if (genAIMetricsEnabled()) {
         const attributes =
@@ -723,13 +750,13 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
     }
   }
 
-  async *#streamToolApproval(
-    toolCall: FunctionToolCall<unknown>,
-    strategy: ToolApprovalStrategy,
-    context: ToolApprovalContext,
-    emitEvent: (event: AgentEvent<T>) => AgentEvent<T>,
-    signal: AbortSignal,
-  ): AsyncGenerator<
+  async *#streamToolApproval({
+    toolCall,
+    strategy,
+    context,
+    emitEvent,
+    signal,
+  }: StreamToolApprovalParams<T>): AsyncGenerator<
     AgentEvent<T>,
     { approved: boolean; reason?: string; meta?: Record<string, JSONValue> }
   > {
@@ -778,13 +805,13 @@ export class AgentSession<T extends ProviderTypes = ProviderTypes> extends Dispo
     if (this.signal.aborted && this.#toolCallsInFlight === 0) this.#removeElicitation?.()
   }
 
-  async #executeToolCall(
-    toolCall: FunctionToolCall<unknown>,
-    emitEvent: (event: AgentEvent<T>) => AgentEvent<T>,
-    run: AgentRunState<T>,
-    traceAttributes: Record<string, string>,
-    meta?: Record<string, JSONValue>,
-  ): Promise<{ result?: CallToolResult; error?: Error }> {
+  async #executeToolCall({
+    toolCall,
+    emitEvent,
+    run,
+    traceAttributes,
+    meta,
+  }: ExecuteAgentToolCallParams<T>): Promise<{ result?: CallToolResult; error?: Error }> {
     const { signal } = run
     const startTime = performance.now()
     let endTime: number | undefined

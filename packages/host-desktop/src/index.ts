@@ -23,6 +23,7 @@ export {
   type DetectOptions,
   detectAvailability,
   type ForcedBackends,
+  type NotifyBackendForParams,
   notifyBackendFor,
   selectBackends,
 } from './detect.js'

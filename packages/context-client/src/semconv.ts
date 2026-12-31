@@ -52,12 +52,14 @@ export function resolveContentCapture(payloads: PayloadCapture | undefined): Pay
   return value?.toLowerCase() === 'true' ? 'on' : 'off'
 }
 
-export function endSpanError(
-  span: Span,
-  errorType: string,
-  message?: string,
-  capture?: PayloadCapture,
-): void {
+export type EndSpanErrorParams = {
+  span: Span
+  errorType: string
+  message?: string
+  capture?: PayloadCapture
+}
+
+export function endSpanError({ span, errorType, message, capture }: EndSpanErrorParams): void {
   span.setAttribute('error.type', errorType)
   span.setStatus({ code: SpanStatusCode.ERROR, message: capture === 'never' ? undefined : message })
   span.end()

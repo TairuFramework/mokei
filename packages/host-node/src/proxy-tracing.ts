@@ -47,6 +47,14 @@ function proxiedServerName(method: string, result: unknown): string | undefined 
   return isRecord(serverInfo) && typeof serverInfo.name === 'string' ? serverInfo.name : undefined
 }
 
+type FinishParams = {
+  key: string
+  errorType?: string
+  message?: string
+  statusCode?: string
+  inputRequired?: boolean
+}
+
 export function createProxyTracing(params: {
   contextID: string
   command: string
@@ -89,13 +97,13 @@ export function createProxyTracing(params: {
   const startedAt = performance.now()
   let protocolVersion: string | undefined
   let ended = false
-  function finish(
-    key: string,
-    errorType?: string,
-    message?: string,
-    statusCode?: string,
+  function finish({
+    key,
+    errorType,
+    message,
+    statusCode,
     inputRequired = false,
-  ): void {
+  }: FinishParams): void {
     const entry = open.get(key)
     if (entry === undefined) return
     open.delete(key)
@@ -119,7 +127,7 @@ export function createProxyTracing(params: {
     entry.span.setAttributes(settleAttributes({ method: entry.method, inputRequired }))
     if (statusCode !== undefined) entry.span.setAttribute('rpc.response.status_code', statusCode)
     if (errorType === undefined) entry.span.end()
-    else endSpanError(entry.span, errorType, message, capture)
+    else endSpanError({ span: entry.span, errorType, message, capture })
   }
   return {
     observe(from, message) {
@@ -190,7 +198,7 @@ export function createProxyTracing(params: {
             isRecord(message.params) &&
             isID(message.params.requestId)
           ) {
-            finish(requestKey(from, message.params.requestId), 'cancelled')
+            finish({ key: requestKey(from, message.params.requestId), errorType: 'cancelled' })
           }
         }
       } else if (isID(message.id) && ('result' in message || 'error' in message)) {
@@ -236,21 +244,25 @@ export function createProxyTracing(params: {
           )
         }
         const outcome = responseOutcome({ result: message.result, error: rpcError }, side, capture)
-        if (outcome.error) finish(key, outcome.errorType, outcome.message, outcome.statusCode)
-        else
-          finish(
+        if (outcome.error)
+          finish({
             key,
-            undefined,
-            undefined,
-            outcome.statusCode,
-            isInputRequiredResult(message.result),
-          )
+            errorType: outcome.errorType,
+            message: outcome.message,
+            statusCode: outcome.statusCode,
+          })
+        else
+          finish({
+            key,
+            statusCode: outcome.statusCode,
+            inputRequired: isInputRequiredResult(message.result),
+          })
       }
     },
     end(reason) {
       if (ended) return
       ended = true
-      for (const key of open.keys()) finish(key, `context.${reason}`)
+      for (const key of open.keys()) finish({ key, errorType: `context.${reason}` })
       if (mcpMetricsEnabled())
         recordMCPSession({
           durationS: (performance.now() - startedAt) / 1000,
@@ -260,7 +272,7 @@ export function createProxyTracing(params: {
             ...(reason === 'lost' ? { 'error.type': 'context.lost' } : {}),
           }),
         })
-      if (reason === 'lost') endSpanError(contextSpan, 'context.lost')
+      if (reason === 'lost') endSpanError({ span: contextSpan, errorType: 'context.lost' })
       else contextSpan.end()
     },
   }

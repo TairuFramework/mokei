@@ -6,12 +6,19 @@ import type { RunStore } from './run-store.js'
 import { RunStoreConflictError } from './run-store.js'
 import type { RunRecord } from './types.js'
 
-export async function transition(
-  store: RunStore,
-  runID: string,
-  compute: (record: RunRecord) => Partial<RunRecord> | undefined,
-  options?: { now?: () => number },
-): Promise<{ record: RunRecord; changed: boolean; stateChanged: boolean }> {
+export type TransitionParams = {
+  store: RunStore
+  runID: string
+  compute: (record: RunRecord) => Partial<RunRecord> | undefined
+  now?: () => number
+}
+
+export async function transition({
+  store,
+  runID,
+  compute,
+  now,
+}: TransitionParams): Promise<{ record: RunRecord; changed: boolean; stateChanged: boolean }> {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const current = await store.get(runID)
     if (current == null) throw new RunNotFoundError({ runID })
@@ -22,7 +29,7 @@ export async function transition(
     try {
       const record = await store.update(
         runID,
-        { ...patch, updatedAt: (options?.now ?? Date.now)() },
+        { ...patch, updatedAt: (now ?? Date.now)() },
         { revision: current.revision },
       )
       return { record, changed: true, stateChanged: record.state !== current.state }

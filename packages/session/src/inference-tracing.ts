@@ -141,7 +141,7 @@ export function traceStreamChat<TPart, TCall>(
     if (failure === undefined) {
       span.end()
     } else {
-      endSpanError(span, failure.type, failure.message, capture)
+      endSpanError({ span, errorType: failure.type, message: failure.message, capture })
     }
     if (!metricsEnabled || options.metrics === false) return
     const attributes = { ...baseAttributes }

@@ -58,7 +58,7 @@ export function createDesktopNotifier(options: DesktopElicitOptions = {}): Deskt
     callOptions.signal?.throwIfAborted()
     const request = { title: appName, message }
     const { availability, selection } = detect()
-    const chosen = notifyBackendFor(request, callOptions.group, selection, availability)
+    const chosen = notifyBackendFor({ request, group: callOptions.group, selection, availability })
     if (!chosen.ok) throw new Error(chosen.reason)
     const name = chosen.name
     let backend = backends.get(name)

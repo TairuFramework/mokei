@@ -47,6 +47,13 @@ function resolveLocalRef(root: unknown, ref: string): unknown {
   return node
 }
 
+type WalkParams = {
+  schema: unknown
+  path: Array<string>
+  refStack: Set<string>
+  inArray: boolean
+}
+
 export function collectHeaderAnnotations(inputSchema: unknown): CollectResult {
   const annotations: Array<HeaderAnnotation> = []
   const errors: Array<string> = []
@@ -55,12 +62,7 @@ export function collectHeaderAnnotations(inputSchema: unknown): CollectResult {
   const pending = new Map<string, string>()
   const root = inputSchema
 
-  const walk = (
-    schema: unknown,
-    path: Array<string>,
-    refStack: Set<string>,
-    inArray: boolean,
-  ): void => {
+  const walk = ({ schema, path, refStack, inArray }: WalkParams): void => {
     if (schema == null || typeof schema !== 'object') {
       return
     }
@@ -116,7 +118,7 @@ export function collectHeaderAnnotations(inputSchema: unknown): CollectResult {
         if (target === undefined) {
           errors.push(`Unresolved $ref "${ref}" at ${here}`)
         } else {
-          walk(target, path, new Set(refStack).add(ref), inArray)
+          walk({ schema: target, path, refStack: new Set(refStack).add(ref), inArray })
         }
       }
     }
@@ -125,7 +127,7 @@ export function collectHeaderAnnotations(inputSchema: unknown): CollectResult {
       const branches = node[key]
       if (Array.isArray(branches)) {
         for (const branch of branches) {
-          walk(branch, path, refStack, inArray)
+          walk({ schema: branch, path, refStack, inArray })
         }
       }
     }
@@ -134,10 +136,10 @@ export function collectHeaderAnnotations(inputSchema: unknown): CollectResult {
       const sub = node[key]
       if (Array.isArray(sub)) {
         for (const entry of sub) {
-          walk(entry, path, refStack, true)
+          walk({ schema: entry, path, refStack, inArray: true })
         }
       } else if (sub != null && typeof sub === 'object') {
-        walk(sub, path, refStack, true)
+        walk({ schema: sub, path, refStack, inArray: true })
       }
     }
 
@@ -151,11 +153,11 @@ export function collectHeaderAnnotations(inputSchema: unknown): CollectResult {
       }
       const child = rawChild as Record<string, unknown>
       const childPath = [...path, key]
-      walk(child, childPath, refStack, inArray)
+      walk({ schema: child, path: childPath, refStack, inArray })
     }
   }
 
-  walk(inputSchema, [], new Set<string>(), false)
+  walk({ schema: inputSchema, path: [], refStack: new Set<string>(), inArray: false })
   for (const [at, headerName] of pending) {
     errors.push(`x-mcp-header "${headerName}" at ${at} must annotate boolean/integer/string`)
   }

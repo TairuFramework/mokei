@@ -237,62 +237,81 @@ function serialiseAuthorize<T>(handler: AuthorizationHandler, run: () => Promise
   return result
 }
 
+type SingleFlightParams = {
+  key: string
+  staleAccessToken: string | undefined
+  run: () => Promise<StoredTokens>
+  accept?: (current: StoredTokens) => boolean
+}
+
+type RefreshAndStoreParams = {
+  next: FetchLike
+  key: string
+  resource: string
+  staleAccessToken: string
+  signal?: AbortSignal
+}
+
 export function createOAuthMiddleware(config: OAuthClientConfig): FetchMiddleware {
   const now = config.now ?? (() => Math.floor(Date.now() / 1000))
   const runtime = config.runtime ?? createRuntime()
   const skew = config.clockSkewSeconds ?? DEFAULT_CLOCK_SKEW_SECONDS
   const store = config.store ?? createMemoryTokenStore()
 
-  function singleFlight(
-    key: string,
-    staleAccessToken: string | undefined,
-    run: () => Promise<StoredTokens>,
-    accept?: (current: StoredTokens) => boolean,
-  ): Promise<StoredTokens> {
+  function singleFlight({
+    key,
+    staleAccessToken,
+    run,
+    accept,
+  }: SingleFlightParams): Promise<StoredTokens> {
     return withSingleFlight({ store, key, staleAccessToken, run, accept })
   }
 
-  function refreshAndStore(
-    next: FetchLike,
-    key: string,
-    resource: string,
-    staleAccessToken: string,
-    signal?: AbortSignal,
-  ): Promise<StoredTokens> {
-    return singleFlight(key, staleAccessToken, async () => {
-      let failure: { error: unknown } | undefined
-      const result = await store.update(key, async (current) => {
-        if (current != null && current.accessToken !== staleAccessToken) return current
-        if (!isRefreshable(current)) {
-          failure = { error: new Error('OAuth refresh: no refresh token stored') }
-          return current
-        }
-        const { tokenEndpoint, refreshToken, issuer, requestedScopes } = current
-        try {
-          const refreshed = await exchangeRefresh({
-            fetchUnwrapped: next,
-            tokenEndpoint,
-            clientID: config.clientID,
-            resource,
-            refreshToken,
-            scopes: requestedScopes ?? config.scopes,
-            now,
-            signal,
-          })
-          return {
-            ...refreshed,
-            tokenEndpoint,
-            issuer,
-            ...(requestedScopes == null ? {} : { requestedScopes }),
+  function refreshAndStore({
+    next,
+    key,
+    resource,
+    staleAccessToken,
+    signal,
+  }: RefreshAndStoreParams): Promise<StoredTokens> {
+    return singleFlight({
+      key,
+      staleAccessToken,
+      run: async () => {
+        let failure: { error: unknown } | undefined
+        const result = await store.update(key, async (current) => {
+          if (current != null && current.accessToken !== staleAccessToken) return current
+          if (!isRefreshable(current)) {
+            failure = { error: new Error('OAuth refresh: no refresh token stored') }
+            return current
           }
-        } catch (error) {
-          failure = { error }
-          return isInvalidGrant(error) ? undefined : current
-        }
-      })
-      if (failure != null) throw failure.error
-      if (result == null) throw new Error('OAuth refresh: token record was removed')
-      return result
+          const { tokenEndpoint, refreshToken, issuer, requestedScopes } = current
+          try {
+            const refreshed = await exchangeRefresh({
+              fetchUnwrapped: next,
+              tokenEndpoint,
+              clientID: config.clientID,
+              resource,
+              refreshToken,
+              scopes: requestedScopes ?? config.scopes,
+              now,
+              signal,
+            })
+            return {
+              ...refreshed,
+              tokenEndpoint,
+              issuer,
+              ...(requestedScopes == null ? {} : { requestedScopes }),
+            }
+          } catch (error) {
+            failure = { error }
+            return isInvalidGrant(error) ? undefined : current
+          }
+        })
+        if (failure != null) throw failure.error
+        if (result == null) throw new Error('OAuth refresh: token record was removed')
+        return result
+      },
     })
   }
 
@@ -401,7 +420,13 @@ export function createOAuthMiddleware(config: OAuthClientConfig): FetchMiddlewar
 
       if (isRefreshable(tokens) && nearExpiry(tokens, now, skew)) {
         try {
-          tokens = await refreshAndStore(oauthNext, key, resource, tokens.accessToken, signal)
+          tokens = await refreshAndStore({
+            next: oauthNext,
+            key,
+            resource,
+            staleAccessToken: tokens.accessToken,
+            signal,
+          })
         } catch (error) {
           if (isInvalidGrant(error)) tokens = undefined
         }
@@ -418,7 +443,13 @@ export function createOAuthMiddleware(config: OAuthClientConfig): FetchMiddlewar
 
       if (isRefreshable(tokens)) {
         try {
-          tokens = await refreshAndStore(oauthNext, key, resource, tokens.accessToken, signal)
+          tokens = await refreshAndStore({
+            next: oauthNext,
+            key,
+            resource,
+            staleAccessToken: tokens.accessToken,
+            signal,
+          })
           return next(url, attach(init))
         } catch {}
       }
@@ -453,18 +484,22 @@ export function createOAuthMiddleware(config: OAuthClientConfig): FetchMiddlewar
         tokens?.requestedScopes,
         splitScopes(parseBearerChallenge(wwwAuthenticate)?.scope),
       )
-      const authorized = await singleFlight(key, stale, () => {
-        return serialiseAuthorize(config.handler, () => {
-          return authorize({
-            next: oauthNext,
-            key,
-            resource,
-            staleAccessToken: stale,
-            wwwAuthenticate,
-            scopes,
-            signal,
+      const authorized = await singleFlight({
+        key,
+        staleAccessToken: stale,
+        run: () => {
+          return serialiseAuthorize(config.handler, () => {
+            return authorize({
+              next: oauthNext,
+              key,
+              resource,
+              staleAccessToken: stale,
+              wwwAuthenticate,
+              scopes,
+              signal,
+            })
           })
-        })
+        },
       })
       tokens = authorized
       return next(url, attach(init))
@@ -495,14 +530,14 @@ export function createOAuthMiddleware(config: OAuthClientConfig): FetchMiddlewar
               signal,
             })
           })
-        let elevated = await singleFlight(key, stale, run(stale), accept)
+        let elevated = await singleFlight({ key, staleAccessToken: stale, run: run(stale), accept })
         if (!accept(elevated)) {
-          elevated = await singleFlight(
+          elevated = await singleFlight({
             key,
-            elevated.accessToken,
-            run(elevated.accessToken),
+            staleAccessToken: elevated.accessToken,
+            run: run(elevated.accessToken),
             accept,
-          )
+          })
         }
         tokens = elevated
         return next(url, attach(init))

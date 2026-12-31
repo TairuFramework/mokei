@@ -52,12 +52,19 @@ function eventsUnsupported(client: ContextClient): Error | null {
   )
 }
 
-function spawnEventsContext(
-  command: string,
-  args: Array<string>,
-  protocolVersion: ProtocolVersion | 'auto',
-  onExit?: (error: Error | null) => void,
-): Promise<HostedContext> {
+type SpawnEventsContextParams = {
+  command: string
+  args: Array<string>
+  protocolVersion: ProtocolVersion | 'auto'
+  onExit?: (error: Error | null) => void
+}
+
+function spawnEventsContext({
+  command,
+  args,
+  protocolVersion,
+  onExit,
+}: SpawnEventsContextParams): Promise<HostedContext> {
   return spawnHostedContext({ command, args, protocolVersion, extensions: [EVENTS], onExit })
 }
 
@@ -123,7 +130,7 @@ async function runList(command: string, args: Array<string>, options: ListOption
   process.stdout.on('error', onStdoutError)
   try {
     const protocolVersion = parseProtocolOption(options.protocol)
-    hosted = await spawnEventsContext(command, args, protocolVersion)
+    hosted = await spawnEventsContext({ command, args, protocolVersion })
     const events = createEventsClient(hosted.client)
     let types: Array<EventType>
     try {
@@ -140,13 +147,21 @@ async function runList(command: string, args: Array<string>, options: ListOption
   }
 }
 
-async function watchEvents(
-  command: string,
-  args: Array<string>,
-  protocolVersion: ProtocolVersion | 'auto',
-  params: WatchParams,
-  signal: AbortSignal,
-): Promise<0 | 1> {
+type WatchEventsParams = {
+  command: string
+  args: Array<string>
+  protocolVersion: ProtocolVersion | 'auto'
+  watchParams: WatchParams
+  signal: AbortSignal
+}
+
+async function watchEvents({
+  command,
+  args,
+  protocolVersion,
+  watchParams,
+  signal,
+}: WatchEventsParams): Promise<0 | 1> {
   const stop = new AbortController()
   let ending: Ending | undefined
   const end = (value: Ending) => {
@@ -158,20 +173,27 @@ async function watchEvents(
   const onStdoutError = () => end({ exitCode: 0 })
   process.stdout.on('error', onStdoutError)
 
-  let cursor: string | null = params.cursor ?? null
+  let cursor: string | null = watchParams.cursor ?? null
   let hosted: HostedContext | undefined
   try {
-    hosted = await spawnEventsContext(command, args, protocolVersion, (error) => {
-      if (isInterruptExit(error)) {
-        end({ exitCode: 0 })
-        return
-      }
-      const reason = error == null ? '' : `: ${error.message}`
-      end({ exitCode: 1, error: { message: `The server process exited${reason}` } })
+    hosted = await spawnEventsContext({
+      command,
+      args,
+      protocolVersion,
+      onExit: (error) => {
+        if (isInterruptExit(error)) {
+          end({ exitCode: 0 })
+          return
+        }
+        const reason = error == null ? '' : `: ${error.message}`
+        end({ exitCode: 1, error: { message: `The server process exited${reason}` } })
+      },
     })
     if (ending == null) {
       const client = hosted.client
-      const reader = createEventsClient(client).watch(params, { signal: stop.signal }).getReader()
+      const reader = createEventsClient(client)
+        .watch(watchParams, { signal: stop.signal })
+        .getReader()
       const stopped = whenAborted(stop.signal).then(() => null)
       const stoppedWithGrace = stopped.then(() => {
         return new Promise<false>((resolve) => {
@@ -267,7 +289,7 @@ function createWatchCommand(): Command {
         return
       }
       process.exitCode = await withCommandSignal((signal) => {
-        return watchEvents(command, args, protocolVersion, params, signal)
+        return watchEvents({ command, args, protocolVersion, watchParams: params, signal })
       })
     })
 }

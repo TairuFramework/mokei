@@ -151,8 +151,15 @@ describe('server extension hook', () => {
   })
 
   test('applyCacheHints caches extra methods', () => {
-    expect(applyCacheHints('x/y', {}, undefined)).toEqual({})
-    expect(applyCacheHints('x/y', {}, { ttlMs: 5 }, new Set(['x/y']))).toEqual({
+    expect(applyCacheHints({ method: 'x/y', result: {}, hints: undefined })).toEqual({})
+    expect(
+      applyCacheHints({
+        method: 'x/y',
+        result: {},
+        hints: { ttlMs: 5 },
+        extraMethods: new Set(['x/y']),
+      }),
+    ).toEqual({
       ttlMs: 5,
       cacheScope: 'private',
     })

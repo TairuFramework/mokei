@@ -54,16 +54,23 @@ export async function buildChat(provider: string, opts: ChatOptions): Promise<Bu
   const host = await ProxyHost.forDaemon()
   const timeoutMs = opts.timeoutMs
 
-  function build<T extends ProviderTypes>(
-    session: NodeSession<T>,
-    providerInstance: ModelProvider<T>,
-    providerKey: string,
-    initialModel: string | undefined = opts.model,
-  ): BuiltChat {
+  type BuildParams<T extends ProviderTypes> = {
+    session: NodeSession<T>
+    provider: ModelProvider<T>
+    providerKey: string
+    initialModel?: string
+  }
+
+  function build<T extends ProviderTypes>({
+    session,
+    provider,
+    providerKey,
+    initialModel = opts.model,
+  }: BuildParams<T>): BuiltChat {
     return {
       element: createElement<ChatAppProps<T>>(ChatApp, {
         session,
-        provider: providerInstance,
+        provider,
         providerKey,
         initialModel,
         timeout: timeoutMs,
@@ -76,14 +83,14 @@ export async function buildChat(provider: string, opts: ChatOptions): Promise<Bu
     case 'ollama': {
       const p = new OllamaProvider({ client: { baseURL: opts.apiURL, timeout: false } })
       const session = new NodeSession<OllamaTypes>({ contextHost: host, providers: { ollama: p } })
-      return build(session, p, 'ollama')
+      return build({ session, provider: p, providerKey: 'ollama' })
     }
     case 'openai': {
       const p = new OpenAIProvider({
         client: { apiKey, baseURL: opts.apiURL, timeout: false },
       })
       const session = new NodeSession<OpenAITypes>({ contextHost: host, providers: { openai: p } })
-      return build(session, p, 'openai')
+      return build({ session, provider: p, providerKey: 'openai' })
     }
     case 'anthropic': {
       const p = new AnthropicProvider({
@@ -93,14 +100,14 @@ export async function buildChat(provider: string, opts: ChatOptions): Promise<Bu
         contextHost: host,
         providers: { anthropic: p },
       })
-      return build(session, p, 'anthropic')
+      return build({ session, provider: p, providerKey: 'anthropic' })
     }
     case 'llama': {
       const path = (opts.model as string).trim()
       const name = llamaModelName(path)
       const p = new LlamaProvider({ models: { [name]: { path } } })
       const session = new NodeSession<LlamaTypes>({ contextHost: host, providers: { llama: p } })
-      return build(session, p, 'llama', name)
+      return build({ session, provider: p, providerKey: 'llama', initialModel: name })
     }
     default:
       throw new Error(`unknown provider: ${provider}`)

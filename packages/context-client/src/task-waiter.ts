@@ -31,18 +31,20 @@ export type WaitForTaskParams = {
   elicit?: ElicitHandler
 }
 
+export type FulfilInputRequestParams = {
+  key: string
+  request: InputRequest
+  signal: AbortSignal
+  elicit?: ElicitHandler
+}
+
 export type TaskWaiterParams = {
   request: (
     method: 'tasks/get' | 'tasks/update' | 'tasks/cancel',
     params: { taskId: string; inputResponses?: Record<string, InputResponse> },
   ) => Promise<unknown>
   openListen: OpenListen
-  fulfil: (
-    key: string,
-    request: InputRequest,
-    signal: AbortSignal,
-    elicit?: ElicitHandler,
-  ) => Promise<InputResponse>
+  fulfil: (params: FulfilInputRequestParams) => Promise<InputResponse>
   validate: (result: CallToolResult, toolName: string) => CallToolResult
   delay?: (ms: number, signal: AbortSignal) => Promise<void>
   now?: () => number
@@ -68,6 +70,13 @@ type TaskEntry = {
   deadline?: number
   inputError?: Error
   controller: AbortController
+}
+
+type StretchParams = {
+  entry: TaskEntry
+  pollIntervalMs: number | undefined
+  signal: AbortSignal | undefined
+  run: (signal: AbortSignal) => Promise<void>
 }
 
 export class TaskWaiter {
@@ -138,18 +147,18 @@ export class TaskWaiter {
           throw entry.inputError
         }
         const subscribed = accepted && entry.active
-        const elapsed = await this.#stretch(
+        const elapsed = await this.#stretch({
           entry,
-          snapshot.pollIntervalMs,
-          params.signal,
-          subscribed
+          pollIntervalMs: snapshot.pollIntervalMs,
+          signal: params.signal,
+          run: subscribed
             ? (signal) => this.#waitForChange(entry, seen, signal)
             : (signal) =>
                 (this.#params.delay ?? sleep)(
                   Math.max(250, snapshot.pollIntervalMs ?? 1000),
                   signal,
                 ),
-        )
+        })
         seen = entry.version
         if (elapsed || !subscribed || entry.latest == null) {
           snapshot = await this.#get(entry, params.signal)
@@ -298,12 +307,7 @@ export class TaskWaiter {
     return true
   }
 
-  async #stretch(
-    entry: TaskEntry,
-    pollIntervalMs: number | undefined,
-    signal: AbortSignal | undefined,
-    run: (signal: AbortSignal) => Promise<void>,
-  ): Promise<boolean> {
+  async #stretch({ entry, pollIntervalMs, signal, run }: StretchParams): Promise<boolean> {
     const stretch = new AbortController()
     const runSignal = AbortSignal.any([signal ?? entry.controller.signal, stretch.signal])
     const work = run(runSignal).then(() => false)
@@ -382,7 +386,7 @@ export class TaskWaiter {
       entry.inFlight.set(key, own)
       const signal = AbortSignal.any([entry.controller.signal, own.signal])
       void this.#params
-        .fulfil(key, request, signal, entry.elicits[0])
+        .fulfil({ key, request, signal, elicit: entry.elicits[0] })
         .then(async (response) => {
           if (signal.aborted || !Object.hasOwn(entry.inputs, key)) return
           if (entry.inFlight.get(key) === own) entry.inFlight.delete(key)

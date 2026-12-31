@@ -19,21 +19,27 @@ export type OpenedStream<Result> = {
   result: Promise<Result>
 }
 
+export type OpenStreamParams<T extends ContextTypes = UnknownContextTypes> = {
+  client: ContextClient<T>
+  method: string
+  params: Record<string, unknown>
+} & OpenStreamOptions
+
 /** @internal */
-export function openStream<Result = unknown, T extends ContextTypes = UnknownContextTypes>(
-  client: ContextClient<T>,
-  method: string,
-  params: Record<string, unknown>,
-  options?: OpenStreamOptions,
-): OpenedStream<Result> {
-  const maxBuffered = options?.maxBufferedNotifications ?? DEFAULT_MAX_BUFFERED_NOTIFICATIONS
+export function openStream<Result = unknown, T extends ContextTypes = UnknownContextTypes>({
+  client,
+  method,
+  params,
+  signal,
+  maxBufferedNotifications,
+}: OpenStreamParams<T>): OpenedStream<Result> {
+  const maxBuffered = maxBufferedNotifications ?? DEFAULT_MAX_BUFFERED_NOTIFICATIONS
   if (!Number.isInteger(maxBuffered) || maxBuffered < 1) {
     throw new TypeError(
       `maxBufferedNotifications must be a positive integer, got ${String(maxBuffered)}`,
     )
   }
   const controller = new AbortController()
-  const signal = options?.signal
   const offAbort = onAbort(signal, () => controller.abort(signal?.reason))
 
   let sink: ReadableStreamDefaultController<ServerNotification> | undefined
@@ -62,11 +68,11 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
     { highWaterMark: 0 },
   )
 
-  const result = streamExchangeAccess(
+  const result = streamExchangeAccess({
     client,
     method,
     params,
-    {
+    handlers: {
       onNotification: (notification) => {
         if (finished || sink == null) return
         if (-(sink.desiredSize ?? 0) >= maxBuffered) {
@@ -84,8 +90,8 @@ export function openStream<Result = unknown, T extends ContextTypes = UnknownCon
         finish(reason === 'error' ? error : undefined)
       },
     },
-    controller.signal,
-  ).then(
+    signal: controller.signal,
+  }).then(
     (value) => {
       finish()
       return value as Result

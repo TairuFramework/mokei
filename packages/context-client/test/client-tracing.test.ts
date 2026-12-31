@@ -463,8 +463,13 @@ test('incoming exchanges parent to the context and link remote traceparent', () 
   const remote = tracer.startSpan('remote')
   const sc = remote.spanContext()
   const exchanges = createExchangeTracer(() => bound)
-  const exchange = exchanges.startIncoming('roots/list', {}, 'request-1', {
-    traceparent: `00-${sc.traceId}-${sc.spanId}-01`,
+  const exchange = exchanges.startIncoming({
+    method: 'roots/list',
+    params: {},
+    id: 'request-1',
+    meta: {
+      traceparent: `00-${sc.traceId}-${sc.spanId}-01`,
+    },
   })
   exchange.succeed({ roots: [] })
   exchange.fail('late')
@@ -482,7 +487,12 @@ test("parentFrom 'meta' parents incoming spans to the remote and links the conte
   const sc = remote.spanContext()
   const exchanges = createExchangeTracer(() => bound)
   exchanges
-    .startIncoming('roots/list', {}, 1, { traceparent: `00-${sc.traceId}-${sc.spanId}-01` })
+    .startIncoming({
+      method: 'roots/list',
+      params: {},
+      id: 1,
+      meta: { traceparent: `00-${sc.traceId}-${sc.spanId}-01` },
+    })
     .succeed({})
   const span = required(exporter.getFinishedSpans().find((s) => s.name === 'roots/list'))
   expect(span.parentSpanContext?.spanId).toBe(sc.spanId)
@@ -494,7 +504,7 @@ test("parentFrom 'meta' parents incoming spans to the remote and links the conte
 test("parentFrom 'meta' without traceparent falls back to the context parent", () => {
   const bound = { ...binding(), parentFrom: 'meta' as const }
   createExchangeTracer(() => bound)
-    .startIncoming('roots/list', {}, 1)
+    .startIncoming({ method: 'roots/list', params: {}, id: 1 })
     .succeed({})
   const span = required(exporter.getFinishedSpans().find((s) => s.name === 'roots/list'))
   expect(span.parentSpanContext?.spanId).toBe(bound.contextSpan?.spanContext().spanId)
@@ -894,7 +904,7 @@ test('incoming and outgoing request spans read the current session at start', ()
   exchanges.startOutgoing('tools/list', {}).succeed({})
   sessionID = 'negotiated-session'
   exchanges.startOutgoing('tools/list', {}).succeed({})
-  exchanges.startIncoming('roots/list', {}, 1).succeed({})
+  exchanges.startIncoming({ method: 'roots/list', params: {}, id: 1 }).succeed({})
   expect(exporter.getFinishedSpans().map((span) => span.attributes['mcp.session.id'])).toEqual([
     undefined,
     'negotiated-session',
@@ -936,8 +946,13 @@ test('outgoing context link is explicitly identified at span start even after re
   ])
   exchanges.startOutgoing('tools/list', {}).succeed({})
   exchanges
-    .startIncoming('roots/list', {}, 1, {
-      traceparent: `00-${first.spanContext().traceId}-${first.spanContext().spanId}-01`,
+    .startIncoming({
+      method: 'roots/list',
+      params: {},
+      id: 1,
+      meta: {
+        traceparent: `00-${first.spanContext().traceId}-${first.spanContext().spanId}-01`,
+      },
     })
     .succeed({})
   for (const span of exporter
@@ -1007,7 +1022,11 @@ test('no-op tracer computes no attributes', () => {
   expect(getProtocolVersion).not.toHaveBeenCalled()
 })
 test('incoming request answered with a protocol-level code ends UNSET with the status code', () => {
-  const exchange = createExchangeTracer(() => binding()).startIncoming('roots/list', {}, 1)
+  const exchange = createExchangeTracer(() => binding()).startIncoming({
+    method: 'roots/list',
+    params: {},
+    id: 1,
+  })
   exchange.failRPC({ code: -32601, message: 'nope' })
   const span = required(exporter.getFinishedSpans()[0])
   expect(span.status.code).toBe(SpanStatusCode.UNSET)
@@ -1015,7 +1034,11 @@ test('incoming request answered with a protocol-level code ends UNSET with the s
   expect(span.attributes['error.type']).toBeUndefined()
 })
 test('incoming request answered with an application code ends ERROR', () => {
-  const exchange = createExchangeTracer(() => binding()).startIncoming('roots/list', {}, 1)
+  const exchange = createExchangeTracer(() => binding()).startIncoming({
+    method: 'roots/list',
+    params: {},
+    id: 1,
+  })
   exchange.failRPC({ code: -32000, message: 'boom' })
   const span = required(exporter.getFinishedSpans()[0])
   expect(span.status).toMatchObject({ code: SpanStatusCode.ERROR, message: 'boom' })

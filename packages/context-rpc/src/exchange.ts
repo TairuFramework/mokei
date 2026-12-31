@@ -27,6 +27,13 @@ type PendingExchange = OnceExchange | StreamExchange
 
 type Outcome = { ok: true; value: unknown } | { ok: false; error: Error }
 
+type SettleParams = {
+  id: RequestID
+  exchange: PendingExchange
+  reason: SettleReason
+  outcome: Outcome
+}
+
 function toError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value))
 }
@@ -34,7 +41,7 @@ function toError(value: unknown): Error {
 export class ExchangeRegistry {
   #exchanges: Map<RequestID, PendingExchange> = new Map()
 
-  #settle(id: RequestID, exchange: PendingExchange, reason: SettleReason, outcome: Outcome): void {
+  #settle({ id, exchange, reason, outcome }: SettleParams): void {
     this.#exchanges.delete(id)
     if (outcome.ok) {
       exchange.controller.resolve(outcome.value)
@@ -68,13 +75,28 @@ export class ExchangeRegistry {
       return
     }
     if (isErrorResponse(response)) {
-      this.#settle(id, exchange, 'error', { ok: false, error: RPCError.fromResponse(response) })
+      this.#settle({
+        id,
+        exchange,
+        reason: 'error',
+        outcome: { ok: false, error: RPCError.fromResponse(response) },
+      })
     } else if ('result' in response) {
-      this.#settle(id, exchange, 'result', { ok: true, value: response.result })
+      this.#settle({
+        id,
+        exchange,
+        reason: 'result',
+        outcome: { ok: true, value: response.result },
+      })
     } else {
-      this.#settle(id, exchange, 'error', {
-        ok: false,
-        error: new RPCError({ code: INTERNAL_ERROR, message: 'Malformed response' }),
+      this.#settle({
+        id,
+        exchange,
+        reason: 'error',
+        outcome: {
+          ok: false,
+          error: new RPCError({ code: INTERNAL_ERROR, message: 'Malformed response' }),
+        },
       })
     }
   }
@@ -92,10 +114,15 @@ export class ExchangeRegistry {
         exchange.handlers.onInputRequest?.(frame.token, frame.value)
         break
       case 'result':
-        this.#settle(id, exchange, 'result', { ok: true, value: frame.value })
+        this.#settle({ id, exchange, reason: 'result', outcome: { ok: true, value: frame.value } })
         break
       case 'error':
-        this.#settle(id, exchange, 'error', { ok: false, error: toError(frame.error) })
+        this.#settle({
+          id,
+          exchange,
+          reason: 'error',
+          outcome: { ok: false, error: toError(frame.error) },
+        })
         break
     }
   }
@@ -105,7 +132,7 @@ export class ExchangeRegistry {
     if (exchange == null) {
       return
     }
-    this.#settle(id, exchange, 'cancel', { ok: false, error: reason })
+    this.#settle({ id, exchange, reason: 'cancel', outcome: { ok: false, error: reason } })
   }
 
   fail(id: RequestID, reason: Error): void {
@@ -113,19 +140,19 @@ export class ExchangeRegistry {
     if (exchange == null) {
       return
     }
-    this.#settle(id, exchange, 'error', { ok: false, error: reason })
+    this.#settle({ id, exchange, reason: 'error', outcome: { ok: false, error: reason } })
   }
 
   endAll(reason: Error): void {
     for (const [id, exchange] of Array.from(this.#exchanges.entries())) {
-      this.#settle(id, exchange, 'closed', { ok: false, error: reason })
+      this.#settle({ id, exchange, reason: 'closed', outcome: { ok: false, error: reason } })
     }
   }
 
   close(id: RequestID, reason: Error): void {
     const exchange = this.#exchanges.get(id)
     if (exchange?.kind === 'stream') {
-      this.#settle(id, exchange, 'closed', { ok: false, error: reason })
+      this.#settle({ id, exchange, reason: 'closed', outcome: { ok: false, error: reason } })
     }
   }
 }

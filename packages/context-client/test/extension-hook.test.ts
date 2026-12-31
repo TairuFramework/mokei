@@ -115,32 +115,38 @@ test('extensions option declares the extension per request', async () => {
 describe('requireClientExtension', () => {
   test('refuses an extension not enabled locally', async () => {
     const { client, received } = fake(pages)
-    await expect(requireClientExtension(client, TEST_EXT, 'skills/list')).rejects.toBeInstanceOf(
-      MethodNotInRevisionError,
-    )
+    await expect(
+      requireClientExtension({ client, definition: TEST_EXT, method: 'skills/list' }),
+    ).rejects.toBeInstanceOf(MethodNotInRevisionError)
     expect(methods(received)).toEqual(['server/discover'])
   })
 
   test('refuses when the server did not declare it', async () => {
     const { client, received } = fake(pages, { extensions: [TEST_EXT], declared: false })
-    await expect(requireClientExtension(client, TEST_EXT, 'skills/list')).rejects.toBeInstanceOf(
-      ExtensionNotDeclaredError,
-    )
+    await expect(
+      requireClientExtension({ client, definition: TEST_EXT, method: 'skills/list' }),
+    ).rejects.toBeInstanceOf(ExtensionNotDeclaredError)
     expect(methods(received)).not.toContain('skills/list')
   })
 
   test('returns server settings', async () => {
     const { client } = fake(pages, { extensions: [TEST_EXT] })
-    await expect(requireClientExtension(client, TEST_EXT, 'skills/list')).resolves.toEqual(
-      SERVER_SETTINGS,
-    )
+    await expect(
+      requireClientExtension({ client, definition: TEST_EXT, method: 'skills/list' }),
+    ).resolves.toEqual(SERVER_SETTINGS)
   })
 })
 
 describe('listPaged', () => {
   test('walks pages', async () => {
     const { client, received } = fake(pages, { extensions: [TEST_EXT] })
-    const result = await listPaged(client, 'skills/list', 'skills', sendSkillsList(client), {})
+    const result = await listPaged({
+      client,
+      method: 'skills/list',
+      key: 'skills',
+      send: sendSkillsList(client),
+      listParams: {},
+    })
     expect(result.skills).toEqual([entry('first'), entry('second')])
     expect(result.nextCursor).toBeUndefined()
     expect(received.filter((request) => request.method === 'skills/list')).toHaveLength(2)
@@ -148,8 +154,14 @@ describe('listPaged', () => {
 
   test('returns a single page when cursor is set', async () => {
     const { client, received } = fake(pages, { extensions: [TEST_EXT] })
-    const result = await listPaged(client, 'skills/list', 'skills', sendSkillsList(client), {
-      cursor: 'page-2',
+    const result = await listPaged({
+      client,
+      method: 'skills/list',
+      key: 'skills',
+      send: sendSkillsList(client),
+      listParams: {
+        cursor: 'page-2',
+      },
     })
     expect(result.skills).toEqual([entry('second')])
     expect(received.filter((request) => request.method === 'skills/list')).toHaveLength(1)
@@ -165,9 +177,9 @@ test('matches extensions by id', async () => {
   }
   expect(copy).not.toBe(TEST_EXT)
   const { client, received } = fake(pages, { extensions: [copy] })
-  await expect(requireClientExtension(client, TEST_EXT, 'skills/list')).resolves.toEqual(
-    SERVER_SETTINGS,
-  )
+  await expect(
+    requireClientExtension({ client, definition: TEST_EXT, method: 'skills/list' }),
+  ).resolves.toEqual(SERVER_SETTINGS)
   await client.request('skills/list', {})
   expect(methods(received)).toContain('skills/list')
 })

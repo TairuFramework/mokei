@@ -11,6 +11,7 @@ export {
   ContextRPC,
   type HeldResponse,
   isHeldResponse,
+  type RegisterStreamExchangeParams,
   type RequestOptions,
   type RPCParams,
   type RPCTypes,

@@ -79,7 +79,7 @@ test('failed call adds error.type and status code', async () => {
 
 test('incoming exchange records server operation duration', async () => {
   const exchanges = createExchangeTracer(() => ({ contextID: 'ctx' }))
-  exchanges.startIncoming('roots/list', {}, 'r1').succeed({ roots: [] })
+  exchanges.startIncoming({ method: 'roots/list', params: {}, id: 'r1' }).succeed({ roots: [] })
   const points = (await collect()).get('mcp.server.operation.duration') ?? []
   expect(points).toHaveLength(1)
   expect(points[0]?.attributes).toEqual({ 'mcp.method.name': 'roots/list' })

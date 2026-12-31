@@ -57,7 +57,7 @@ describe('TaskWaiter', () => {
       openListen: () => {
         throw new Error('unavailable')
       },
-      fulfil: async (key) => (key === 'ask' ? { roots: [] } : new Promise(() => {})),
+      fulfil: async ({ key }) => (key === 'ask' ? { roots: [] } : new Promise(() => {})),
       validate: vi.fn(),
       delay: async () => {},
     })
@@ -572,7 +572,7 @@ describe('TaskWaiter', () => {
         const { state, openListen } = subscribe()
         let reason: unknown
         const fulfil = vi.fn(
-          (_key: string, _request: unknown, signal: AbortSignal) =>
+          ({ signal }: { signal: AbortSignal }) =>
             new Promise<never>((_resolve, reject) => {
               signal.addEventListener('abort', () => {
                 reason = signal.reason
@@ -610,7 +610,7 @@ describe('TaskWaiter', () => {
     test('an accepted answer is not reported as withdrawn', async () => {
       const { state, openListen } = subscribe()
       const reasons: Array<unknown> = []
-      const fulfil = vi.fn(async (_key: string, _request: unknown, signal: AbortSignal) => {
+      const fulfil = vi.fn(async ({ signal }: { signal: AbortSignal }) => {
         signal.addEventListener('abort', () => reasons.push(signal.reason))
         return { roots: [] }
       })
@@ -671,7 +671,7 @@ describe('TaskWaiter', () => {
     test('reversed snapshot delivery leaves a withdrawn dialog closed', async () => {
       const { state, openListen } = subscribe()
       const signals: Array<AbortSignal> = []
-      const fulfil = vi.fn((_key: string, _request: unknown, signal: AbortSignal) => {
+      const fulfil = vi.fn(({ signal }: { signal: AbortSignal }) => {
         signals.push(signal)
         return new Promise<never>(() => {})
       })
@@ -807,7 +807,7 @@ describe('TaskWaiter', () => {
         const controller = new AbortController()
         let dispatchSignal: AbortSignal | undefined
         let finish: ((response: { roots: Array<never> }) => void) | undefined
-        const fulfil = vi.fn((_key: string, _request: unknown, signal: AbortSignal) => {
+        const fulfil = vi.fn(({ signal }: { signal: AbortSignal }) => {
           dispatchSignal = signal
           return new Promise<{ roots: Array<never> }>((resolve) => {
             finish = resolve

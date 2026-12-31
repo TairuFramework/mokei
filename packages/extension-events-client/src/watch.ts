@@ -245,16 +245,22 @@ function createDeadline(ms: number) {
   return deadline
 }
 
-export function watchEvents<T extends ContextTypes>(
-  client: ContextClient<T>,
-  events: Pick<EventsClient, 'listAllEvents' | 'poll'>,
-  params: WatchParams,
-  options?: { signal?: AbortSignal },
-): ReadableStream<WatchItem> {
+export type WatchEventsParams<T extends ContextTypes> = {
+  client: ContextClient<T>
+  events: Pick<EventsClient, 'listAllEvents' | 'poll'>
+  params: WatchParams
+  signal?: AbortSignal
+}
+
+export function watchEvents<T extends ContextTypes>({
+  client,
+  events,
+  params,
+  signal: external,
+}: WatchEventsParams<T>): ReadableStream<WatchItem> {
   const policy = retryPolicy(params.maxAttempts)
   assertRetryPolicy(policy)
   const stop = new AbortController()
-  const external = options?.signal
   let output: ReadableStreamDefaultController<WatchItem>
   let ended = false
   let waiter: (() => void) | null = null
@@ -308,7 +314,7 @@ export function watchEvents<T extends ContextTypes>(
   }
 
   const run = async () => {
-    const mode = await resolveMode(client, events, params, watcher)
+    const mode = await resolveMode({ client, events, params, watcher })
     if (mode === 'stream') {
       await runStream(client, params, watcher)
     } else {
@@ -389,12 +395,19 @@ async function listTypes(
   }
 }
 
-async function resolveMode(
-  client: Pick<ContextClient, 'closedSignal'>,
-  events: Pick<EventsClient, 'listAllEvents'>,
-  params: WatchParams,
-  watcher: Watcher,
-): Promise<'stream' | 'poll'> {
+type ResolveModeParams = {
+  client: Pick<ContextClient, 'closedSignal'>
+  events: Pick<EventsClient, 'listAllEvents'>
+  params: WatchParams
+  watcher: Watcher
+}
+
+async function resolveMode({
+  client,
+  events,
+  params,
+  watcher,
+}: ResolveModeParams): Promise<'stream' | 'poll'> {
   const types = await listTypes(client, events, watcher)
   const type = types.find((candidate) => candidate.name === params.name)
   if (type == null) {
@@ -437,7 +450,7 @@ async function runStream<T extends ContextTypes>(
   }
   for (;;) {
     await watcher.room()
-    const outcome = await streamSession(client, params, watcher, state)
+    const outcome = await streamSession({ client, params, watcher, state })
     if (outcome === 'reconnect') {
       state.attempt++
       await backoff(watcher, state.attempt, state.error)
@@ -445,12 +458,19 @@ async function runStream<T extends ContextTypes>(
   }
 }
 
-async function streamSession<T extends ContextTypes>(
-  client: ContextClient<T>,
-  params: WatchParams,
-  watcher: Watcher,
-  state: StreamState,
-): Promise<Session> {
+type StreamSessionParams<T extends ContextTypes> = {
+  client: ContextClient<T>
+  params: WatchParams
+  watcher: Watcher
+  state: StreamState
+}
+
+async function streamSession<T extends ContextTypes>({
+  client,
+  params,
+  watcher,
+  state,
+}: StreamSessionParams<T>): Promise<Session> {
   const request: StreamEventsParams = {
     name: params.name,
     arguments: params.arguments ?? {},
@@ -459,7 +479,10 @@ async function streamSession<T extends ContextTypes>(
   if (params.maxAgeMs != null) {
     request.maxAgeMs = params.maxAgeMs
   }
-  const { notifications } = openStream(client, EVENTS_STREAM_METHOD, request, {
+  const { notifications } = openStream({
+    client,
+    method: EVENTS_STREAM_METHOD,
+    params: request,
     signal: watcher.signal,
   })
   const reader = notifications.getReader()

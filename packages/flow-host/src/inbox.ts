@@ -18,6 +18,13 @@ type Entry = {
   validate?: ElicitContentValidator
 }
 
+type RespondParams = {
+  id: string
+  action: 'accept' | 'decline' | 'cancel'
+  content?: Record<string, unknown>
+  reason?: string
+}
+
 export function createInbox(params: {
   withRun<T>(runID: string, work: () => T): T
   client: ContextClient
@@ -119,12 +126,7 @@ export function createInbox(params: {
       }
     })
   }
-  async function respond(
-    id: string,
-    action: 'accept' | 'decline' | 'cancel',
-    content?: Record<string, unknown>,
-    reason?: string,
-  ) {
+  async function respond({ id, action, content, reason }: RespondParams) {
     const initial = requireOpen(id)
     return params.withRun(initial.item.runID, async () => {
       if (initial.item.kind === 'approval') {
@@ -195,9 +197,9 @@ export function createInbox(params: {
       if (entry === undefined) throw new InboxItemNotFoundError({ itemID: id })
       return entry.status === 'open' ? structuredClone(entry.item) : undefined
     },
-    answer: (id, content) => respond(id, 'accept', content),
-    decline: (id, reason) => respond(id, 'decline', undefined, reason),
-    cancel: (id) => respond(id, 'cancel'),
+    answer: (id, content) => respond({ id, action: 'accept', content }),
+    decline: (id, reason) => respond({ id, action: 'decline', reason }),
+    cancel: (id) => respond({ id, action: 'cancel' }),
   }
   return { api, add, requireOpen, settle, reconcile, cancelURLs, prune }
 }

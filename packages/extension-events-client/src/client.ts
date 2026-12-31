@@ -72,37 +72,52 @@ export function createEventsClient<T extends ContextTypes>(client: ContextClient
 
   const events: EventsClient = {
     async listEvents(params, options) {
-      await requireClientExtension(client, EVENTS, EVENTS_LIST_METHOD, options)
+      await requireClientExtension({
+        client,
+        definition: EVENTS,
+        method: EVENTS_LIST_METHOD,
+        ...options,
+      })
       return await requestList(params ?? {}, options)
     },
 
     async listAllEvents(options = {}) {
-      await requireClientExtension(client, EVENTS, EVENTS_LIST_METHOD, options)
-      const result = await listPaged(
+      await requireClientExtension({
         client,
-        EVENTS_LIST_METHOD,
-        'events',
-        (pageParams, pageOptions) => {
+        definition: EVENTS,
+        method: EVENTS_LIST_METHOD,
+        ...options,
+      })
+      const result = await listPaged({
+        client,
+        method: EVENTS_LIST_METHOD,
+        key: 'events',
+        send: (pageParams, pageOptions) => {
           return requestList(pageParams, pageOptions) as Promise<PagedResult>
         },
-        { ...options },
-      )
+        listParams: { ...options },
+      })
       return (result as ListEventsResult).events
     },
 
     async poll(params, options) {
-      await requireClientExtension(client, EVENTS, EVENTS_POLL_METHOD, options)
+      await requireClientExtension({
+        client,
+        definition: EVENTS,
+        method: EVENTS_POLL_METHOD,
+        ...options,
+      })
       const result = await client.request(EVENTS_POLL_METHOD, params, options)
       return checkResult<PollEventsResult>(validatePollResult, EVENTS_POLL_METHOD, result)
     },
 
     stream(params, options) {
-      const { notifications, result } = openStream(
+      const { notifications, result } = openStream({
         client,
-        EVENTS_STREAM_METHOD,
-        params as Record<string, unknown>,
-        options,
-      )
+        method: EVENTS_STREAM_METHOD,
+        params: params as Record<string, unknown>,
+        ...options,
+      })
       const reader = notifications.getReader()
       const frames = new ReadableStream<EventStreamFrame>({
         pull: async (controller) => {
@@ -125,7 +140,7 @@ export function createEventsClient<T extends ContextTypes>(client: ContextClient
     },
 
     watch(params, options) {
-      return watchEvents(client, events, params, options)
+      return watchEvents({ client, events, params, signal: options?.signal })
     },
 
     onListChanged(listener) {

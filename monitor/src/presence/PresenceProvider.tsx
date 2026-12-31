@@ -42,6 +42,13 @@ export function usePresence(): PresenceContextValue {
   }
 }
 
+type ShowToastParams = {
+  id: string
+  itemID: string
+  title: string
+  message: string
+}
+
 export function PresenceProvider({ children }: { children: ReactNode }) {
   const { client, control, epoch, on, restarted } = useFlow()
   const navigate = useNavigate()
@@ -78,7 +85,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     [navigate],
   )
   const showToast = useCallback(
-    (id: string, itemID: string, title: string, message: string) => {
+    ({ id, itemID, title, message }: ShowToastParams) => {
       notifications.show({
         id,
         title,
@@ -127,12 +134,12 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         }
       } else if (event.type === 'inbox:added' && document.visibilityState === 'visible') {
         const id = `inbox:${event.data.id}`
-        showToast(
+        showToast({
           id,
-          event.data.id,
-          'New inbox item',
-          event.data.kind === 'input' ? event.data.message : 'Approval requested',
-        )
+          itemID: event.data.id,
+          title: 'New inbox item',
+          message: event.data.kind === 'input' ? event.data.message : 'Approval requested',
+        })
         deliveries.current.set(id, { itemID: event.data.id, toast: id })
       }
     })
@@ -229,13 +236,18 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
               (message.type === 'prompt' && otherForm) ||
               (message.type === 'notify' && visible)
             ) {
-              showToast(message.attemptID, message.itemID, title, body)
+              showToast({ id: message.attemptID, itemID: message.itemID, title, message: body })
               delivery.toast = message.attemptID
               shown = true
             }
             if (!visible) {
-              delivery.notification = showBrowserNotification(message.itemID, title, body, () => {
-                void openItem(message.itemID).catch(noop)
+              delivery.notification = showBrowserNotification({
+                itemID: message.itemID,
+                title,
+                message: body,
+                open: () => {
+                  void openItem(message.itemID).catch(noop)
+                },
               })
               shown ||= delivery.notification != null
             }

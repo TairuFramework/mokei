@@ -40,25 +40,30 @@ export function createSkillsClient<T extends ContextTypes>(client: ContextClient
   return {
     async listSkills(params = {}) {
       const [, gateOptions] = splitRequestOptions(params)
-      await requireClientExtension(client, SKILLS, 'skills/list', gateOptions)
-      const result = await listPaged(
+      await requireClientExtension({
         client,
-        'skills/list',
-        'skills',
-        (pageParams, options) => {
+        definition: SKILLS,
+        method: 'skills/list',
+        ...gateOptions,
+      })
+      const result = await listPaged({
+        client,
+        method: 'skills/list',
+        key: 'skills',
+        send: (pageParams, options) => {
           return client.request(
             'skills/list',
             pageParams as ListSkillsRequest['params'],
             options,
           ) as Promise<PagedResult>
         },
-        params,
-      )
+        listParams: params,
+      })
       return result as ListSkillsResult
     },
 
     async getSkill(uri, options) {
-      await requireClientExtension(client, SKILLS, 'skills/get', options)
+      await requireClientExtension({ client, definition: SKILLS, method: 'skills/get', ...options })
       const result = await client.request('skills/get', { uri }, options)
       if (result.skill.uri !== uri) {
         throw new SkillVerificationError({
@@ -72,37 +77,42 @@ export function createSkillsClient<T extends ContextTypes>(client: ContextClient
 
     async readResourceDirectory(params) {
       const [, gateOptions] = splitRequestOptions(params)
-      const settings = await requireClientExtension(
+      const settings = await requireClientExtension({
         client,
-        SKILLS,
-        'resources/directory/read',
-        gateOptions,
-      )
+        definition: SKILLS,
+        method: 'resources/directory/read',
+        ...gateOptions,
+      })
       if (settings.directoryRead !== true) {
         throw new ExtensionNotDeclaredError({ extension: `${SKILLS.id}#directoryRead` })
       }
-      const result = await listPaged(
+      const result = await listPaged({
         client,
-        'resources/directory/read',
-        'resources',
-        (pageParams, options) => {
+        method: 'resources/directory/read',
+        key: 'resources',
+        send: (pageParams, options) => {
           return client.request(
             'resources/directory/read',
             pageParams as ReadResourceDirectoryRequest['params'],
             options,
           ) as Promise<PagedResult>
         },
-        params,
-      )
+        listParams: params,
+      })
       return result as ReadResourceDirectoryResult
     },
 
     async readSkillFile(entry, uri, options) {
       checkSkillEntry(entry)
       const listed = listedSkillFile(entry, uri)
-      await requireClientExtension(client, SKILLS, 'readSkillFile', options)
+      await requireClientExtension({
+        client,
+        definition: SKILLS,
+        method: 'readSkillFile',
+        ...options,
+      })
       const result = await client.readResource({ ...options, uri, allowInputRequired: false })
-      return await verifySkillFile(entry, uri, listed, result)
+      return await verifySkillFile({ entry, uri, listed, result })
     },
   }
 }

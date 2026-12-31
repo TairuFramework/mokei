@@ -17,7 +17,6 @@ import type {
   Implementation,
   InitializeRequest,
   InitializeResult,
-  InputRequest,
   InputRequiredResult,
   InputResponse,
   ListPromptsRequest,
@@ -123,7 +122,7 @@ import {
   SubscriptionProtocolError,
   type SubscriptionRetry,
 } from './subscriptions.js'
-import { TaskWaiter, type WaitForTaskParams } from './task-waiter.js'
+import { type FulfilInputRequestParams, TaskWaiter, type WaitForTaskParams } from './task-waiter.js'
 import { currentTraceMeta } from './trace.js'
 import { transportFailureOf } from './transport-failure.js'
 import {
@@ -257,20 +256,28 @@ type ClientTypes = {
 /** @internal */
 export type PagedResult = { nextCursor?: string } & Record<string, unknown>
 
+export type RequireClientExtensionParams<T extends ContextTypes = UnknownContextTypes> = {
+  client: ContextClient<T>
+  definition: ExtensionDefinition
+  method: string
+} & RequestOptions
+
 type RequireExtensionAccess = <T extends ContextTypes>(
-  client: ContextClient<T>,
-  definition: ExtensionDefinition,
-  method: string,
-  options?: RequestOptions,
+  params: RequireClientExtensionParams<T>,
 ) => Promise<Record<string, unknown>>
 
-type ListPagedAccess = <T extends ContextTypes>(
-  client: ContextClient<T>,
-  method: string,
-  key: string,
-  send: (params: Record<string, unknown>, options: RequestOptions) => Promise<PagedResult>,
-  listParams: ListParams<Record<string, unknown>>,
-) => Promise<PagedResult>
+type ListPagesParams = {
+  method: string
+  key: string
+  send: (params: Record<string, unknown>, options: RequestOptions) => Promise<PagedResult>
+  listParams: ListParams<Record<string, unknown>>
+}
+
+export type ListPagedParams<T extends ContextTypes = UnknownContextTypes> = {
+  client: ContextClient<T>
+} & ListPagesParams
+
+type ListPagedAccess = <T extends ContextTypes>(params: ListPagedParams<T>) => Promise<PagedResult>
 
 /** @internal */
 export type StreamExchangeHandlers = {
@@ -278,12 +285,19 @@ export type StreamExchangeHandlers = {
   onSettle: (reason: 'result' | 'error' | 'cancel' | 'closed', error?: Error) => void
 }
 
+type OpenStreamExchangeParams = {
+  method: string
+  params: Record<string, unknown>
+  handlers: StreamExchangeHandlers
+  signal: AbortSignal
+}
+
+type StreamExchangeAccessParams<T extends ContextTypes> = {
+  client: ContextClient<T>
+} & OpenStreamExchangeParams
+
 type StreamExchangeAccess = <T extends ContextTypes>(
-  client: ContextClient<T>,
-  method: string,
-  params: Record<string, unknown>,
-  handlers: StreamExchangeHandlers,
-  signal: AbortSignal,
+  params: StreamExchangeAccessParams<T>,
 ) => Promise<unknown>
 
 /** @internal */
@@ -364,12 +378,12 @@ export class ContextClient<
   }
 
   static {
-    requireExtensionAccess = (client, definition, method, options) =>
+    requireExtensionAccess = ({ client, definition, method, ...options }) =>
       client.#requireExtension(definition, method, options)
-    listPagedAccess = (client, method, key, send, listParams) =>
-      client.#listPaged(method, key, send, listParams)
-    streamExchangeAccess = (client, method, params, handlers, signal) =>
-      client.#openStreamExchange(method, params, handlers, signal)
+    listPagedAccess = ({ client, method, key, send, listParams }) =>
+      client.#listPaged({ method, key, send, listParams })
+    streamExchangeAccess = ({ client, method, params, handlers, signal }) =>
+      client.#openStreamExchange({ method, params, handlers, signal })
     listenContributionAccess = (client, contribution) => client.#addListenContribution(contribution)
   }
 
@@ -650,7 +664,12 @@ export class ContextClient<
           startedAt,
           signal: flowAbort.signal,
           dispatch: (key, inputRequest, signal) =>
-            this.#fulfilInputRequest(key, inputRequest, signal, options?.elicit),
+            this.#fulfilInputRequest({
+              key,
+              request: inputRequest,
+              signal,
+              elicit: options?.elicit,
+            }),
           retry: async (retryParams, timeout) => {
             const round = legs++
             suspended = false
@@ -1111,12 +1130,12 @@ export class ContextClient<
     }
   }
 
-  async #openStreamExchange(
-    method: string,
-    params: Record<string, unknown>,
-    handlers: StreamExchangeHandlers,
-    signal: AbortSignal,
-  ): Promise<unknown> {
+  async #openStreamExchange({
+    method,
+    params,
+    handlers,
+    signal,
+  }: OpenStreamExchangeParams): Promise<unknown> {
     await raceSignal(this.#ready, signal)
     const protocol = this.#requireProtocol()
     const definition = extensionForClientMethod(method, this.#registry)
@@ -1127,10 +1146,10 @@ export class ContextClient<
     signal.throwIfAborted()
     const traced = this.#exchangeTracer.startOutgoing(method, params)
     return withActiveContext(traced.context, () => {
-      const exchange = this._registerStreamExchange(
+      const exchange = this._registerStreamExchange({
         method,
-        this.#decorateParams(protocol, params),
-        {
+        params: this.#decorateParams(protocol, params),
+        handlers: {
           onProgress: (value) => handlers.onNotification(value as ServerNotification),
           onSettle: (settle) => {
             if (settle.reason === 'error' && settle.error instanceof RPCError) {
@@ -1148,8 +1167,9 @@ export class ContextClient<
             handlers.onSettle(settle.reason, settle.error)
           },
         },
-        { signal, onRequestID: (id) => traced.setID(id) },
-      )
+        signal,
+        onRequestID: (id) => traced.setID(id),
+      })
       exchange.then(
         (value) => traced.succeed(value),
         () => {},
@@ -1198,10 +1218,10 @@ export class ContextClient<
 
       const controller = new AbortController()
       let subscriptionId: RequestID | undefined
-      const exchange = this._registerStreamExchange(
-        'subscriptions/listen',
+      const exchange = this._registerStreamExchange({
+        method: 'subscriptions/listen',
         params,
-        {
+        handlers: {
           onProgress: (value) => {
             const notification = value as SubscriptionNotification
             if ((notification as { method?: unknown }).method === ACKNOWLEDGED_METHOD) {
@@ -1242,8 +1262,9 @@ export class ContextClient<
             }
           },
         },
-        { signal: controller.signal, onRequestID: (id) => traced.setID(id) },
-      )
+        signal: controller.signal,
+        onRequestID: (id) => traced.setID(id),
+      })
       exchange.catch(() => {})
       return {
         exchange,
@@ -1307,12 +1328,12 @@ export class ContextClient<
     } catch {}
   }
 
-  async #fulfilInputRequest(
-    key: string,
-    request: InputRequest,
-    signal: AbortSignal,
-    elicit?: ElicitHandler,
-  ): Promise<InputResponse> {
+  async #fulfilInputRequest({
+    key,
+    request,
+    signal,
+    elicit,
+  }: FulfilInputRequestParams): Promise<InputResponse> {
     switch (request.method) {
       case 'sampling/createMessage':
         if (this.#createMessage != null) {
@@ -1339,12 +1360,12 @@ export class ContextClient<
   }
 
   async _handleRequest(request: ServerRequest, signal: AbortSignal): Promise<ClientResult> {
-    const exchange = this.#exchangeTracer.startIncoming(
-      request.method,
-      request.params,
-      request.id,
-      request.params?._meta,
-    )
+    const exchange = this.#exchangeTracer.startIncoming({
+      method: request.method,
+      params: request.params,
+      id: request.id,
+      meta: request.params?._meta,
+    })
     const abort = () => queueMicrotask(() => exchange.fail('cancelled'))
     if (signal.aborted) abort()
     else signal.addEventListener('abort', abort, { once: true })
@@ -1532,12 +1553,7 @@ export class ContextClient<
     return await this.request('completion/complete', wireParams, options)
   }
 
-  async #listPaged(
-    method: string,
-    key: string,
-    send: (params: Record<string, unknown>, options: RequestOptions) => Promise<PagedResult>,
-    listParams: ListParams<Record<string, unknown>>,
-  ): Promise<PagedResult> {
+  async #listPaged({ method, key, send, listParams }: ListPagesParams): Promise<PagedResult> {
     await this.#ready
 
     const [params, { maxPages: maxPagesParam, ...options }] = splitListOptions(listParams)
@@ -1579,18 +1595,18 @@ export class ContextClient<
   async listPrompts(
     params: ListParams<ListPromptsRequest['params']> = {},
   ): Promise<ListPromptsResult> {
-    const result = await this.#listPaged(
-      'prompts/list',
-      'prompts',
-      (pageParams, options) => {
+    const result = await this.#listPaged({
+      method: 'prompts/list',
+      key: 'prompts',
+      send: (pageParams, options) => {
         return this.request(
           'prompts/list',
           pageParams as ListPromptsRequest['params'],
           options,
         ) as Promise<PagedResult>
       },
-      params,
-    )
+      listParams: params,
+    })
     return result as ListPromptsResult
   }
 
@@ -1618,36 +1634,36 @@ export class ContextClient<
   async listResources(
     params: ListParams<ListResourcesRequest['params']> = {},
   ): Promise<ListResourcesResult> {
-    const result = await this.#listPaged(
-      'resources/list',
-      'resources',
-      (pageParams, options) => {
+    const result = await this.#listPaged({
+      method: 'resources/list',
+      key: 'resources',
+      send: (pageParams, options) => {
         return this.request(
           'resources/list',
           pageParams as ListResourcesRequest['params'],
           options,
         ) as Promise<PagedResult>
       },
-      params,
-    )
+      listParams: params,
+    })
     return result as ListResourcesResult
   }
 
   async listResourceTemplates(
     params: ListParams<ListResourceTemplatesRequest['params']> = {},
   ): Promise<ListResourceTemplatesResult> {
-    const result = await this.#listPaged(
-      'resources/templates/list',
-      'resourceTemplates',
-      (pageParams, options) => {
+    const result = await this.#listPaged({
+      method: 'resources/templates/list',
+      key: 'resourceTemplates',
+      send: (pageParams, options) => {
         return this.request(
           'resources/templates/list',
           pageParams as ListResourceTemplatesRequest['params'],
           options,
         ) as Promise<PagedResult>
       },
-      params,
-    )
+      listParams: params,
+    })
     return result as ListResourceTemplatesResult
   }
 
@@ -1675,18 +1691,18 @@ export class ContextClient<
     await this.#ready
     const [, gateOptions] = splitRequestOptions(params)
     await this.#requireServerCapabilityAsync('tools', gateOptions)
-    const result = (await this.#listPaged(
-      'tools/list',
-      'tools',
-      (pageParams, options) => {
+    const result = (await this.#listPaged({
+      method: 'tools/list',
+      key: 'tools',
+      send: (pageParams, options) => {
         return this.request(
           'tools/list',
           pageParams as ListToolsRequest['params'],
           options,
         ) as Promise<PagedResult>
       },
-      params,
-    )) as ListToolsResult
+      listParams: params,
+    })) as ListToolsResult
     this._cacheToolOutputSchemas(result.tools)
     return result
   }
@@ -1736,8 +1752,8 @@ export class ContextClient<
         return await this.request('tasks/cancel', { taskId: requestParams.taskId })
       },
       openListen: (filter, handlers) => this.#openListen(filter, handlers),
-      fulfil: async (key, request, signal, elicit) => {
-        return await this.#fulfilInputRequest(key, request, signal, elicit)
+      fulfil: async (fulfilParams) => {
+        return await this.#fulfilInputRequest(fulfilParams)
       },
       validate: (result, toolName) => this.#validateToolOutput(result, toolName),
     })

@@ -34,6 +34,13 @@ export type SetupIO = {
   handBackFrame(message: ServerMessage): void
 }
 
+type TraceExchangeParams<T> = {
+  method: string
+  id: RequestID
+  params: unknown
+  run: () => Promise<T>
+}
+
 export type SetupReaderParams = { io: SetupIO; setupTimeout: number }
 
 export class SetupReader {
@@ -84,12 +91,12 @@ export class SetupReader {
     }
   }
 
-  async #traceExchange<T extends { result: unknown }>(
-    method: string,
-    id: RequestID,
-    params: unknown,
-    run: () => Promise<T>,
-  ): Promise<T> {
+  async #traceExchange<T extends { result: unknown }>({
+    method,
+    id,
+    params,
+    run,
+  }: TraceExchangeParams<T>): Promise<T> {
     const exchange = this.#io.trace?.(method, id, params)
     const execute = async () => {
       try {
@@ -124,28 +131,33 @@ export class SetupReader {
       clientInfo: request.clientInfo,
       protocolVersion: request.protocolVersion,
     }
-    return this.#traceExchange('initialize', id, params, async () => {
-      const trace = currentTraceMeta()
-      await this.#io.write({
-        jsonrpc: '2.0',
-        id,
-        method: 'initialize',
-        params: {
-          ...(trace.traceparent == null ? {} : { _meta: { ...trace } }),
-          ...params,
-        },
-      } as ClientMessage)
-      const deadline = this.#setupDeadline('initialize')
-      const message = await this.#readMatching(
-        (candidate) => candidate.id === id,
-        deadline,
-        'initialize',
-      )
-      if ('error' in message) {
-        throw RPCError.fromResponse(message as ErrorResponse)
-      }
-      const result = message.result as InitializeResult
-      return { result, negotiatedRevision: result.protocolVersion as ProtocolVersion }
+    return this.#traceExchange({
+      method: 'initialize',
+      id,
+      params,
+      run: async () => {
+        const trace = currentTraceMeta()
+        await this.#io.write({
+          jsonrpc: '2.0',
+          id,
+          method: 'initialize',
+          params: {
+            ...(trace.traceparent == null ? {} : { _meta: { ...trace } }),
+            ...params,
+          },
+        } as ClientMessage)
+        const deadline = this.#setupDeadline('initialize')
+        const message = await this.#readMatching(
+          (candidate) => candidate.id === id,
+          deadline,
+          'initialize',
+        )
+        if ('error' in message) {
+          throw RPCError.fromResponse(message as ErrorResponse)
+        }
+        const result = message.result as InitializeResult
+        return { result, negotiatedRevision: result.protocolVersion as ProtocolVersion }
+      },
     })
   }
 
@@ -165,33 +177,38 @@ export class SetupReader {
         logLevel: request.logLevel,
       },
     ) as Record<string, unknown>
-    return this.#traceExchange('server/discover', id, params, async () => {
-      const trace = currentTraceMeta()
-      await this.#io.write({
-        jsonrpc: '2.0',
-        id,
-        method: 'server/discover',
-        params: {
-          ...params,
-          ...(trace.traceparent == null
-            ? {}
-            : { _meta: { ...(params._meta as Record<string, unknown>), ...trace } }),
-        },
-      } as ClientMessage)
-      const deadline = this.#setupDeadline('server/discover')
-      const message = await this.#readMatching(
-        (candidate) => candidate.id === id,
-        deadline,
-        'server/discover',
-      )
-      if ('error' in message) {
-        throw RPCError.fromResponse(message as ErrorResponse)
-      }
-      const discovered = validateDiscoverResult(message.result)
-      if (discovered.issues != null) {
-        throw new RPCError({ code: INVALID_REQUEST, message: 'Invalid server/discover result' })
-      }
-      return { result: discovered.value, negotiatedRevision: protocol.version }
+    return this.#traceExchange({
+      method: 'server/discover',
+      id,
+      params,
+      run: async () => {
+        const trace = currentTraceMeta()
+        await this.#io.write({
+          jsonrpc: '2.0',
+          id,
+          method: 'server/discover',
+          params: {
+            ...params,
+            ...(trace.traceparent == null
+              ? {}
+              : { _meta: { ...(params._meta as Record<string, unknown>), ...trace } }),
+          },
+        } as ClientMessage)
+        const deadline = this.#setupDeadline('server/discover')
+        const message = await this.#readMatching(
+          (candidate) => candidate.id === id,
+          deadline,
+          'server/discover',
+        )
+        if ('error' in message) {
+          throw RPCError.fromResponse(message as ErrorResponse)
+        }
+        const discovered = validateDiscoverResult(message.result)
+        if (discovered.issues != null) {
+          throw new RPCError({ code: INVALID_REQUEST, message: 'Invalid server/discover result' })
+        }
+        return { result: discovered.value, negotiatedRevision: protocol.version }
+      },
     })
   }
 }

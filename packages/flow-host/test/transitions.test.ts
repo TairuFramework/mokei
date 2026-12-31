@@ -21,7 +21,7 @@ describe('transitions', () => {
   test('does not change terminal records', async () => {
     const store = createMemoryRunStore()
     await store.create({ ...record(), state: 'completed' })
-    const result = await transition(store, 'one', () => ({ state: 'failed' }))
+    const result = await transition({ store, runID: 'one', compute: () => ({ state: 'failed' }) })
     expect(result.changed).toBe(false)
     expect(result.record.state).toBe('completed')
   })
@@ -30,10 +30,16 @@ describe('transitions', () => {
     const store = createMemoryRunStore()
     await store.create(record())
     await Promise.all([
-      transition(store, 'one', (item) => ({ plan: { tools: [...item.plan.tools, 'a'] } }), {
+      transition({
+        store,
+        runID: 'one',
+        compute: (item) => ({ plan: { tools: [...item.plan.tools, 'a'] } }),
         now: () => 2,
       }),
-      transition(store, 'one', (item) => ({ plan: { tools: [...item.plan.tools, 'b'] } }), {
+      transition({
+        store,
+        runID: 'one',
+        compute: (item) => ({ plan: { tools: [...item.plan.tools, 'b'] } }),
         now: () => 2,
       }),
     ])
@@ -52,17 +58,22 @@ describe('transitions', () => {
         throw conflict
       },
     }
-    await expect(transition(conflicted, 'one', () => ({ state: 'failed' }))).rejects.toBe(conflict)
+    await expect(
+      transition({ store: conflicted, runID: 'one', compute: () => ({ state: 'failed' }) }),
+    ).rejects.toBe(conflict)
     expect(calls).toBe(5)
   })
 
   test('reports state changes only when state differs', async () => {
     const store = createMemoryRunStore()
     await store.create(record())
-    expect((await transition(store, 'one', () => ({ updatedAt: 2 }))).stateChanged).toBe(false)
-    expect((await transition(store, 'one', () => ({ state: 'input_required' }))).stateChanged).toBe(
-      true,
-    )
+    expect(
+      (await transition({ store, runID: 'one', compute: () => ({ updatedAt: 2 }) })).stateChanged,
+    ).toBe(false)
+    expect(
+      (await transition({ store, runID: 'one', compute: () => ({ state: 'input_required' }) }))
+        .stateChanged,
+    ).toBe(true)
   })
 })
 
