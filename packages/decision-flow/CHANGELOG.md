@@ -1,5 +1,13 @@
 # @mokei/decision-flow
 
+## 0.17.1
+
+### Patch Changes
+
+- Give `InvalidDecisionStateError` the code `MK02` and the reason `INVALID_DECISION_STATE`. This replaces the code `invalid_state` on the error. Run records keep `invalid_state`.
+
+- Move to the current Enkaku, Hozon, Kokuin, Sozai, Teikyo and Tejika releases, so that an installation has only one copy of each.
+
 ## 0.17.0
 
 ### Minor Changes

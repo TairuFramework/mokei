@@ -1,5 +1,15 @@
 # @mokei/host-desktop
 
+## 0.17.2
+
+### Patch Changes
+
+- `notifyBackendFor` now takes a single params object, and the package exports its `NotifyBackendForParams` type.
+
+  Before: `notifyBackendFor(request, group, selection, availability)`
+
+  After: `notifyBackendFor({ request, group, selection, availability })`
+
 ## 0.17.1
 
 ### Patch Changes

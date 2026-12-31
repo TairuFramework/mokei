@@ -1,5 +1,13 @@
 # @mokei/http-client
 
+## 0.17.3
+
+### Patch Changes
+
+- Give unreadable task records, run records and stored credentials the coded errors `TASK_RECORD_UNREADABLE`, `RUN_RECORD_UNREADABLE` and `STORED_VALUE_UNREADABLE`.
+
+- Move to the current Enkaku, Hozon, Kokuin, Sozai, Teikyo and Tejika releases, so that an installation has only one copy of each.
+
 ## 0.17.2
 
 ### Patch Changes

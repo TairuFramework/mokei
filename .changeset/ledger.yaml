@@ -41,6 +41,10 @@
   dir: packages/app-node
   intents:
     - unreadable-flow-records
+"@mokei/app-node@0.17.2":
+  dir: packages/app-node
+  intents:
+    - updated-stack-packages
 "@mokei/context-client@0.11.0":
   dir: packages/context-client
   intents:
@@ -101,6 +105,11 @@
   dir: packages/context-client
   intents:
     - report-listener-errors
+"@mokei/context-client@0.17.2":
+  dir: packages/context-client
+  intents:
+    - params-objects-context
+    - updated-stack-packages
 "@mokei/context-protocol@0.11.0":
   dir: packages/context-protocol
   intents:
@@ -186,6 +195,11 @@
   dir: packages/context-rpc
   intents:
     - report-listener-errors
+"@mokei/context-rpc@0.17.2":
+  dir: packages/context-rpc
+  intents:
+    - params-objects-context
+    - updated-stack-packages
 "@mokei/context-server-node@0.15.0":
   dir: packages/context-server-node
   intents:
@@ -198,6 +212,10 @@
   dir: packages/context-server-node
   intents:
     - coded-errors
+"@mokei/context-server-node@0.17.1":
+  dir: packages/context-server-node
+  intents:
+    - updated-stack-packages
 "@mokei/context-server@0.11.0":
   dir: packages/context-server
   intents:
@@ -257,6 +275,11 @@
   dir: packages/context-server
   intents:
     - unreadable-flow-records
+"@mokei/context-server@0.17.3":
+  dir: packages/context-server
+  intents:
+    - coded-unreadable-records
+    - updated-stack-packages
 "@mokei/decision-flow-server@0.15.0":
   dir: packages/decision-flow-server
   intents:
@@ -288,6 +311,10 @@
   intents:
     - checked-flow-input
     - unreadable-flow-records
+"@mokei/decision-flow-server@0.17.2":
+  dir: packages/decision-flow-server
+  intents:
+    - updated-stack-packages
 "@mokei/decision-flow@0.15.0":
   dir: packages/decision-flow
   intents:
@@ -308,6 +335,11 @@
   intents:
     - coded-errors
     - refuse-wait-nodes
+"@mokei/decision-flow@0.17.1":
+  dir: packages/decision-flow
+  intents:
+    - coded-decision-state
+    - updated-stack-packages
 "@mokei/extension-events-client@0.16.2":
   dir: packages/extension-events-client
   intents:
@@ -316,6 +348,10 @@
   dir: packages/extension-events-client
   intents:
     - coded-errors
+"@mokei/extension-events-client@0.17.1":
+  dir: packages/extension-events-client
+  intents:
+    - params-objects-context
 "@mokei/extension-events-server@0.16.2":
   dir: packages/extension-events-server
   intents:
@@ -333,6 +369,10 @@
   dir: packages/extension-skills-client
   intents:
     - coded-errors
+"@mokei/extension-skills-client@0.17.1":
+  dir: packages/extension-skills-client
+  intents:
+    - params-objects-context
 "@mokei/extension-skills-node@0.16.2":
   dir: packages/extension-skills-node
   intents:
@@ -385,6 +425,10 @@
   dir: packages/flow-client
   intents:
     - unreadable-flow-records
+"@mokei/flow-client@0.17.3":
+  dir: packages/flow-client
+  intents:
+    - updated-stack-packages
 "@mokei/flow-host-node@0.15.0":
   dir: packages/flow-host-node
   intents:
@@ -421,6 +465,10 @@
   dir: packages/flow-host-node
   intents:
     - unreadable-flow-records
+"@mokei/flow-host-node@0.17.3":
+  dir: packages/flow-host-node
+  intents:
+    - updated-stack-packages
 "@mokei/flow-host@0.15.0":
   dir: packages/flow-host
   intents:
@@ -450,6 +498,12 @@
   dir: packages/flow-host
   intents:
     - unreadable-flow-records
+"@mokei/flow-host@0.17.3":
+  dir: packages/flow-host
+  intents:
+    - coded-unreadable-records
+    - params-objects-context
+    - updated-stack-packages
 "@mokei/host-desktop@0.15.0":
   dir: packages/host-desktop
   intents:
@@ -468,6 +522,10 @@
   dir: packages/host-desktop
   intents:
     - checked-desktop-answers
+"@mokei/host-desktop@0.17.2":
+  dir: packages/host-desktop
+  intents:
+    - params-objects-host
 "@mokei/host-monitor@0.15.0":
   dir: packages/host-monitor
   intents:
@@ -495,6 +553,10 @@
   dir: packages/host-monitor
   intents:
     - coded-errors
+"@mokei/host-monitor@0.17.1":
+  dir: packages/host-monitor
+  intents:
+    - updated-stack-packages
 "@mokei/host-node@0.14.0":
   dir: packages/host-node
   intents:
@@ -542,6 +604,11 @@
   dir: packages/host-node
   intents:
     - unreadable-stored-tokens
+"@mokei/host-node@0.17.3":
+  dir: packages/host-node
+  intents:
+    - params-objects-context
+    - updated-stack-packages
 "@mokei/host-protocol@0.15.0":
   dir: packages/host-protocol
   intents:
@@ -562,6 +629,10 @@
   dir: packages/host-protocol
   intents:
     - coded-errors
+"@mokei/host-protocol@0.17.1":
+  dir: packages/host-protocol
+  intents:
+    - updated-stack-packages
 "@mokei/host@0.11.0":
   dir: packages/host
   intents:
@@ -617,6 +688,11 @@
   dir: packages/host
   intents:
     - refused-notification-stream
+"@mokei/host@0.17.3":
+  dir: packages/host
+  intents:
+    - params-objects-context
+    - updated-stack-packages
 "@mokei/http-client@0.11.0":
   dir: packages/http-client
   intents:
@@ -679,6 +755,11 @@
   dir: packages/http-client
   intents:
     - refused-notification-stream
+"@mokei/http-client@0.17.3":
+  dir: packages/http-client
+  intents:
+    - coded-unreadable-records
+    - updated-stack-packages
 "@mokei/http-server@0.11.0":
   dir: packages/http-server
   intents:
@@ -736,6 +817,10 @@
   dir: packages/http-server
   intents:
     - checked-http-messages
+"@mokei/http-server@0.17.2":
+  dir: packages/http-server
+  intents:
+    - updated-stack-packages
 "@mokei/llama-provider@0.15.0":
   dir: packages/llama-provider
   intents:
@@ -931,6 +1016,10 @@
   dir: packages/session
   intents:
     - checked-model-answers
+"@mokei/session@0.17.3":
+  dir: packages/session
+  intents:
+    - params-objects-context
 "@mokei/system-one-client@0.14.0":
   dir: packages/system-one-client
   intents:
@@ -1010,3 +1099,7 @@ mokei@0.17.2:
   dir: packages/cli
   intents:
     - unreadable-stored-tokens
+mokei@0.17.3:
+  dir: packages/cli
+  intents:
+    - updated-stack-packages

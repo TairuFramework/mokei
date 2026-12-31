@@ -1,5 +1,11 @@
 # @mokei/host-monitor
 
+## 0.17.1
+
+### Patch Changes
+
+- Move to the current Enkaku, Hozon, Kokuin, Sozai, Teikyo and Tejika releases, so that an installation has only one copy of each.
+
 ## 0.17.0
 
 ### Minor Changes

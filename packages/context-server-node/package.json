@@ -1,6 +1,6 @@
 {
   "name": "@mokei/context-server-node",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Mokei Context server Node stdio entry",
   "keywords": [
     "model",

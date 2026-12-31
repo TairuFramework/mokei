@@ -1,6 +1,6 @@
 {
   "name": "@mokei/http-client",
-  "version": "0.17.2",
+  "version": "0.17.3",
   "description": "Mokei MCP HTTP client transport",
   "keywords": [
     "model",

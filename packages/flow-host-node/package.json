@@ -1,6 +1,6 @@
 {
   "name": "@mokei/flow-host-node",
-  "version": "0.17.2",
+  "version": "0.17.3",
   "description": "Mokei Node flow host: durable storage and observability for decision flows",
   "keywords": [
     "model",

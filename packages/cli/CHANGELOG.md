@@ -1,5 +1,11 @@
 # mokei
 
+## 0.17.3
+
+### Patch Changes
+
+- Move to the current Enkaku, Hozon, Kokuin, Sozai, Teikyo and Tejika releases, so that an installation has only one copy of each.
+
 ## 0.17.2
 
 ### Patch Changes
